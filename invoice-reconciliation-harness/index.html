@@ -1,0 +1,1067 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Invoice Reconciliation Harness</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: operations console. Control bar, three agent lanes, KPI strip, pipeline board beside an invoice dossier, then stakeholder queue + audit log. */
+:root {
+  --bg: #eef2f3;
+  --surface: #ffffff;
+  --sunk: #f6f8f9;
+  --ink: #15222b;
+  --muted: #5a6a74;
+  --line: #d6dfe3;
+  --accent: #1d4e89;
+  --accent-ink: #ffffff;
+  --intake: #4a55c4;
+  --recon: #107a86;
+  --review: #974089;
+  --harness: #4d5a63;
+  --ok: #1d7f47;
+  --ok-bg: #e3f3e9;
+  --warn: #9a6412;
+  --warn-bg: #fbf0dc;
+  --crit: #b83a28;
+  --crit-bg: #fbe6e2;
+  --info-bg: #e7eef8;
+  --t-procurement: #2f6db5;
+  --t-operations: #a35d12;
+  --t-business: #6d4bb8;
+  --t-finance: #107a63;
+  --t-budget: #8a3a5c;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-head: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f171c; --surface: #172229; --sunk: #121c22; --ink: #e3eaee; --muted: #93a4ae; --line: #2a3a43;
+    --accent: #6ea4e6; --accent-ink: #0b1620;
+    --intake: #8c95f0; --recon: #4cc0cc; --review: #d68ac9; --harness: #9aa8b1;
+    --ok: #5cc98a; --ok-bg: #173327; --warn: #e3b05c; --warn-bg: #352a15; --crit: #f08572; --crit-bg: #3a1f1a; --info-bg: #1b2a3b;
+    --t-procurement: #7fb0ec; --t-operations: #e3a35a; --t-business: #b49cf0; --t-finance: #5fd0b0; --t-budget: #e08fb1;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f171c; --surface: #172229; --sunk: #121c22; --ink: #e3eaee; --muted: #93a4ae; --line: #2a3a43;
+  --accent: #6ea4e6; --accent-ink: #0b1620;
+  --intake: #8c95f0; --recon: #4cc0cc; --review: #d68ac9; --harness: #9aa8b1;
+  --ok: #5cc98a; --ok-bg: #173327; --warn: #e3b05c; --warn-bg: #352a15; --crit: #f08572; --crit-bg: #3a1f1a; --info-bg: #1b2a3b;
+  --t-procurement: #7fb0ec; --t-operations: #e3a35a; --t-business: #b49cf0; --t-finance: #5fd0b0; --t-budget: #e08fb1;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.45; }
+.wrap { max-width: 1520px; margin: 0 auto; padding-block: 16px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 14px; }
+h1, h2, h3 { font-family: var(--f-head); font-weight: 600; margin: 0; text-wrap: balance; letter-spacing: 0.01em; }
+h1 { font-size: 22px; }
+h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+h3 { font-size: 16px; }
+.mono, .num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+button { font: inherit; cursor: pointer; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 6px 12px; }
+button:hover { border-color: var(--muted); }
+button:focus-visible, select:focus-visible, .card:focus-visible, .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 500; }
+button.primary:hover { filter: brightness(1.08); }
+button.ghost { background: transparent; }
+select { font: inherit; padding: 5px 8px; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+label.toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+
+/* Top bar */
+.topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand-mark { width: 34px; height: 34px; border-radius: 8px; background: var(--ink); color: var(--bg); display: grid; place-items: center; font-family: var(--f-mono); font-size: 13px; font-weight: 500; flex: none; }
+.brand p { margin: 0; font-size: 12px; color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.clock { font-family: var(--f-mono); font-size: 13px; padding: 6px 10px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); display: inline-flex; gap: 8px; align-items: center; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
+.dot.live { background: var(--ok); box-shadow: 0 0 0 0 var(--ok); animation: pulse 1.6s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); } 100% { box-shadow: 0 0 0 7px transparent; } }
+@media (prefers-reduced-motion: reduce) { .dot.live { animation: none; } .card.flash { animation: none !important; } }
+
+/* Agents */
+.agents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.agent { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; display: grid; gap: 6px; border-top: 3px solid var(--c); min-width: 0; }
+.agent-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.agent-head h3 { color: var(--c); }
+.agent .role { font-size: 12px; color: var(--muted); }
+.agent .now { font-size: 13px; min-height: 2.9em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.agent .stats { display: flex; gap: 14px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.agent .stats b { color: var(--ink); font-family: var(--f-mono); font-weight: 500; }
+
+/* KPIs */
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.kpi { background: var(--surface); padding: 10px 14px; display: grid; gap: 2px; min-width: 0; }
+.kpi .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.kpi .value { font-family: var(--f-mono); font-size: 20px; font-variant-numeric: tabular-nums; }
+.kpi .sub { font-size: 12px; color: var(--muted); }
+
+/* Main split */
+.main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 470px); gap: 14px; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+
+/* Board */
+.board-scroll { overflow-x: auto; }
+.board { display: grid; grid-template-columns: repeat(5, minmax(170px, 1fr)); min-width: 880px; }
+.col { border-right: 1px solid var(--line); min-height: 420px; display: flex; flex-direction: column; }
+.col:last-child { border-right: none; }
+.col-head { padding: 10px 10px 8px; display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); gap: 6px; }
+.col-head .t { font-family: var(--f-head); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; }
+.col-head .who { font-size: 11px; color: var(--muted); display: block; text-transform: none; letter-spacing: 0; font-family: var(--f-body); font-weight: 400; }
+.col-head .count { font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
+.col-body { padding: 8px; display: flex; flex-direction: column; gap: 8px; background: var(--sunk); flex: 1; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; display: grid; gap: 4px; cursor: pointer; text-align: left; position: relative; }
+.card:hover { border-color: var(--muted); }
+.card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.card.flash { animation: flash 0.9s ease-out; }
+@keyframes flash { from { background: var(--info-bg); } to { background: var(--surface); } }
+.card .v { font-weight: 600; font-size: 13px; line-height: 1.25; }
+.card .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; font-size: 12px; color: var(--muted); }
+.card .row .num { color: var(--ink); }
+.card .row .mono { white-space: nowrap; }
+.empty { font-size: 12px; color: var(--muted); padding: 6px 4px; }
+
+/* Pills & chips */
+.pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 500; padding: 2px 7px; border-radius: 999px; background: var(--sunk); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.pill.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+.pill.crit { background: var(--crit-bg); color: var(--crit); border-color: transparent; }
+.pill.info { background: var(--info-bg); color: var(--accent); border-color: transparent; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.team { font-size: 11px; font-weight: 500; padding: 1px 6px; border-radius: 4px; color: var(--tc); border: 1px solid color-mix(in srgb, var(--tc) 45%, transparent); background: color-mix(in srgb, var(--tc) 9%, transparent); white-space: nowrap; }
+.agent-tag { font-size: 11px; font-weight: 600; color: var(--c); white-space: nowrap; }
+
+/* Dossier */
+.dossier { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); max-height: calc(100vh - 24px); display: flex; flex-direction: column; }
+.dossier-head { padding: 12px 14px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.dossier-head .top { display: flex; justify-content: space-between; gap: 10px; align-items: start; }
+.dossier-head .gross { font-family: var(--f-mono); font-size: 18px; text-align: right; white-space: nowrap; }
+.progress { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.progress span { height: 4px; border-radius: 2px; background: var(--line); }
+.progress span.done { background: var(--ok); }
+.progress span.cur { background: var(--accent); }
+.progress span.bad { background: var(--crit); }
+.progress-labels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tab { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 12px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.tab.on { color: var(--ink); border-bottom-color: var(--accent); }
+.tab .n { font-family: var(--f-mono); font-size: 11px; margin-left: 4px; padding: 0 5px; border-radius: 8px; background: var(--sunk); }
+.tab .n.alert { background: var(--crit-bg); color: var(--crit); }
+.dossier-body { padding: 14px; overflow-y: auto; display: grid; gap: 14px; align-content: start; min-height: 0; }
+.sec { display: grid; gap: 8px; }
+.sec-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 600; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
+.field { display: grid; gap: 1px; min-width: 0; }
+.field .k { font-size: 11px; color: var(--muted); }
+.field .val { font-size: 13px; overflow-wrap: anywhere; }
+.conf { font-size: 10px; color: var(--muted); font-family: var(--f-mono); }
+.docs { display: grid; gap: 6px; }
+.doc { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sunk); }
+.doc .ico { width: 26px; height: 32px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); font-family: var(--f-mono); font-size: 9px; display: grid; place-items: center; color: var(--muted); }
+.doc .name { font-size: 13px; }
+.doc .ref { font-family: var(--f-mono); font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); }
+table { border-collapse: collapse; width: 100%; font-size: 12px; }
+th { text-align: left; font-weight: 600; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; padding: 7px 8px; background: var(--sunk); border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.checks { display: grid; gap: 4px; }
+.check { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; font-size: 13px; align-items: start; }
+.mark { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; margin-top: 1px; }
+.mark.ok { background: var(--ok-bg); color: var(--ok); }
+.mark.warn { background: var(--warn-bg); color: var(--warn); }
+.mark.crit { background: var(--crit-bg); color: var(--crit); }
+.mark.info { background: var(--info-bg); color: var(--accent); }
+.finding { border: 1px solid var(--line); border-left: 3px solid var(--fc); border-radius: var(--r); padding: 10px 12px; display: grid; gap: 6px; }
+.finding .ft { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.finding p { margin: 0; font-size: 13px; }
+.reason { font-size: 12.5px; color: var(--muted); }
+.exc { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.exc-head { padding: 9px 12px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; background: var(--sunk); border-bottom: 1px solid var(--line); }
+.exc-body { padding: 12px; display: grid; gap: 10px; }
+.msg { border-radius: var(--r); padding: 10px 12px; background: var(--info-bg); font-size: 13px; display: grid; gap: 4px; }
+.msg .from { font-size: 11px; color: var(--muted); }
+.msg.reply { background: var(--ok-bg); }
+.msg.reply.rej { background: var(--crit-bg); }
+.evidence { margin: 0; padding-left: 18px; font-size: 12.5px; display: grid; gap: 2px; }
+.opts { display: grid; gap: 6px; }
+.opts button { text-align: left; display: grid; gap: 1px; }
+.opts button small { font-size: 11px; opacity: 0.8; font-weight: 400; }
+.timeline { display: grid; gap: 0; }
+.tl { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 12.5px; }
+.tl:last-child { border-bottom: none; }
+.tl .when { font-family: var(--f-mono); font-size: 11px; color: var(--muted); }
+.callout { padding: 10px 12px; border-radius: var(--r); font-size: 13px; display: grid; gap: 8px; }
+.callout.info { background: var(--info-bg); }
+.callout.ok { background: var(--ok-bg); }
+.callout.crit { background: var(--crit-bg); }
+.callout .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Bottom */
+.bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; align-items: start; }
+.queue { display: grid; }
+.q { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.q:last-child { border-bottom: none; }
+.avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; color: var(--tc); background: color-mix(in srgb, var(--tc) 14%, transparent); }
+.q .what { font-size: 13px; }
+.q .meta { font-size: 12px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.log { max-height: 440px; overflow-y: auto; }
+.le { display: grid; grid-template-columns: 50px 128px minmax(0, 1fr); gap: 10px; padding: 7px 14px; border-bottom: 1px solid var(--line); font-size: 12.5px; align-items: baseline; }
+.le .when { font-family: var(--f-mono); font-size: 11px; color: var(--muted); }
+.le a { color: var(--accent); cursor: pointer; text-decoration: none; font-family: var(--f-mono); font-size: 11.5px; }
+.le a:hover { text-decoration: underline; }
+.le.fresh { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.filters { display: flex; gap: 4px; flex-wrap: wrap; }
+.filters button { padding: 3px 9px; font-size: 12px; }
+.filters button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.foot { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 16px; }
+
+@media (max-width: 1180px) {
+  .main { grid-template-columns: minmax(0, 1fr); }
+  .dossier { position: static; max-height: none; }
+  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bottom { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .agents { grid-template-columns: minmax(0, 1fr); }
+  .agent .now { min-height: 0; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  .le { grid-template-columns: 44px minmax(0, 1fr); }
+  .le .who { grid-column: 2; }
+  .le .m { grid-column: 1 / -1; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">IRH</div>
+      <div>
+        <h1>Invoice Reconciliation Harness</h1>
+        <p>Corvane B.V. · Accounts payable · Prototype with simulated invoices, vendors and people</p>
+      </div>
+    </div>
+    <div class="controls">
+      <span class="clock"><span class="dot" id="liveDot"></span><span id="clock">–</span></span>
+      <button class="primary" id="btnPlay" type="button">Pause</button>
+      <button id="btnStep" type="button">Step</button>
+      <select id="speed" aria-label="Simulation speed">
+        <option value="2200">Slow</option>
+        <option value="1300" selected>Normal</option>
+        <option value="600">Fast</option>
+      </select>
+      <button id="btnNew" type="button">Receive new invoice</button>
+      <button class="ghost" id="btnReset" type="button">Reset</button>
+      <label class="toggle"><input type="checkbox" id="autoReply" checked> Simulate stakeholder replies</label>
+    </div>
+  </header>
+
+  <section class="agents" id="agents" aria-label="Agents"></section>
+  <section class="kpis" id="kpis" aria-label="Key figures"></section>
+
+  <section class="main">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Invoice pipeline</h2>
+        <span class="small muted">Select an invoice to open its dossier</span>
+      </div>
+      <div class="board-scroll"><div class="board" id="board"></div></div>
+    </div>
+    <aside class="panel dossier" id="dossier" aria-label="Invoice dossier"></aside>
+  </section>
+
+  <section class="bottom">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Waiting on people</h2>
+        <span class="small muted" id="queueCount"></span>
+      </div>
+      <div class="queue" id="queue"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Orchestration log</h2>
+        <div class="filters" id="filters"></div>
+      </div>
+      <div class="log" id="log"></div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>Tolerances: unit price ±2% and ≤ €50 per line · quantity: exact against receipt · AP delegation: net ≤ €25,000</span>
+    <span>1 simulation step = 12 minutes</span>
+    <span>All companies, people and documents are fictional.</span>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ---------------- Reference data ---------------- */
+const START = Date.UTC(2026, 10, 16, 8, 0);
+const TICK_MIN = 12;
+const TOL = { pricePct: 2, priceAbs: 50, approvalLimit: 25000 };
+
+const AGENTS = {
+  intake: { name: "Intake Agent", role: "Invoice processing & document discovery", color: "var(--intake)" },
+  recon: { name: "Reconciliation Agent", role: "Document matching & financial verification", color: "var(--recon)" },
+  review: { name: "Exception & Review Agent", role: "Resolution & human coordination", color: "var(--review)" },
+  harness: { name: "Orchestrator", role: "Approvals, ERP posting, payment", color: "var(--harness)" },
+};
+
+const TEAMS = {
+  procurement: { label: "Procurement", color: "var(--t-procurement)" },
+  operations: { label: "Operations", color: "var(--t-operations)" },
+  business: { label: "Business owner", color: "var(--t-business)" },
+  finance: { label: "Finance", color: "var(--t-finance)" },
+  budget: { label: "Budget owner", color: "var(--t-budget)" },
+};
+
+const PEOPLE = {
+  procurement: { name: "Sofia Marin", role: "Category Manager, Packaging & MRO", team: "procurement" },
+  operations: { name: "Daan Visser", role: "Receiving Lead, Tilburg DC", team: "operations" },
+  business: { name: "Lena Hoffmann", role: "Program Director, Digital", team: "business" },
+  facilities: { name: "Priya Raman", role: "Facilities Manager", team: "business" },
+  tax: { name: "Ruben de Groot", role: "Indirect Tax Lead", team: "finance" },
+  production: { name: "Marco Bianchi", role: "Head of Production", team: "budget" },
+};
+
+const VENDORS = {
+  NWI: { id: "V-100231", name: "Northwind Industrial Supply B.V.", short: "Northwind", vat: "NL853201447B01", tax: { rate: 21, label: "NL domestic VAT 21%" }, terms: "Net 30" },
+  HPK: { id: "V-100388", name: "Halvorsen Packaging B.V.", short: "Halvorsen", vat: "NL861044903B01", tax: { rate: 21, label: "NL domestic VAT 21%" }, terms: "Net 45" },
+  CEC: { id: "V-100412", name: "Cobalt Electrical Components B.V.", short: "Cobalt", vat: "NL857719022B01", tax: { rate: 21, label: "NL domestic VAT 21%" }, terms: "Net 30" },
+  KCG: { id: "V-100517", name: "Kestrel Consulting Group B.V.", short: "Kestrel", vat: "NL864330118B01", tax: { rate: 21, label: "NL domestic VAT 21%" }, terms: "Net 30" },
+  MCS: { id: "V-100602", name: "Meridian Cloud Services Ltd", short: "Meridian", vat: "IE3812207KH", tax: { rate: 0, label: "EU B2B service, reverse charge (VAT Directive art. 196)" }, terms: "Net 30" },
+  AFM: { id: "V-100145", name: "Atlas Facility Management B.V.", short: "Atlas", vat: "NL850066271B01", tax: { rate: 21, label: "NL domestic VAT 21%" }, terms: "Net 30" },
+  BLL: { id: "V-100290", name: "Brightline Logistics B.V.", short: "Brightline", vat: "NL859902334B01", tax: { rate: 21, label: "NL domestic VAT 21%" }, terms: "Net 30" },
+  PCO: { id: "V-100077", name: "Pinecrest Office Products B.V.", short: "Pinecrest", vat: "NL852210985B01", tax: { rate: 21, label: "NL domestic VAT 21%" }, terms: "Net 30" },
+};
+
+const MODE_LABEL = {
+  "3-way-goods": "3-way match · invoice ↔ PO ↔ goods receipt",
+  "3-way-service": "3-way match · invoice ↔ PO ↔ service evidence",
+  "2-way": "2-way match · invoice ↔ PO",
+};
+
+const CODE = {
+  PRICE_VARIANCE: { title: "Unit price above PO", owner: () => "procurement" },
+  QTY_OVER_PO: { title: "Quantity above PO", owner: () => "procurement" },
+  QTY_OVER_RECEIPT: { title: "Billed more than received", owner: () => "operations" },
+  NO_RECEIPT: { title: "No goods receipt", owner: () => "operations" },
+  HOURS_OVER_TIMESHEET: { title: "Hours above approved timesheet", owner: (inv) => inv.owner },
+  RATE_MISMATCH: { title: "Rate above contract terms", owner: (inv) => inv.owner },
+  TAX_ERROR: { title: "Incorrect VAT treatment", owner: () => "tax" },
+  TOLERATED: { title: "Variance within tolerance", owner: () => null },
+};
+
+/* ---------------- Scenarios (dummy invoices) ---------------- */
+function mk(o) {
+  const base = JSON.parse(JSON.stringify(o));
+  base.lines = base.po.lines.map((p) => ({ poLine: p.line, sku: p.sku, desc: p.desc, qty: p.qty, uom: p.uom, price: p.price, contractRef: !!p.contractRef, timesheet: !!p.timesheet }));
+  for (const [ln, ov] of Object.entries(o.override || {})) Object.assign(base.lines.find((l) => l.poLine === +ln), ov);
+  delete base.override;
+  return base;
+}
+
+const NW_PO = { ref: "PO-4500018231", date: "2026-10-28", lines: [
+  { line: 10, sku: "HHA-12-1500", desc: "Hydraulic hose assembly 1/2″ × 1.5 m", qty: 120, uom: "EA", price: 38.5 },
+  { line: 20, sku: "BRG-6205-2RS", desc: "Deep groove ball bearing 6205-2RS", qty: 400, uom: "EA", price: 6.18 },
+  { line: 30, sku: "GLV-NIT-L", desc: "Nitrile gloves, size L (case of 1,000)", qty: 60, uom: "CS", price: 22.0 },
+] };
+
+const SCENARIOS = [
+  { key: "nw", arrive: 0, number: "NW-20931", vendor: "NWI", channel: "Supplier portal", date: "2026-11-12", taxRate: 21, mode: "3-way-goods", costCenter: "CC-4100 Maintenance",
+    po: NW_PO, grn: { ref: "GRN-5000094410", date: "2026-11-11", lines: { 10: 120, 20: 400, 30: 60 } } },
+  { key: "bl", arrive: 0, number: "BL-40417", vendor: "BLL", channel: "EDI (UBL 2.1)", date: "2026-11-13", taxRate: 21, mode: "3-way-service", costCenter: "CC-5200 Inbound logistics",
+    po: { ref: "PO-4500018275", date: "2026-11-02", lines: [{ line: 10, sku: "FRT-RTM-TLB", desc: "Inbound freight Rotterdam → Tilburg DC, week 45", qty: 1, uom: "LOT", price: 3200 }] },
+    service: { ref: "DC-W45-BLL", text: "Delivery confirmations: 6 of 6 loads received at Tilburg DC" },
+    override: { 10: { price: 3212.4 } },
+    notes: { TOLERATED: "The €12.40 difference is the diesel surcharge index rounding for week 45 (DSI 2026-W45). Brightline applies it every week; it sits inside freight tolerance." } },
+  { key: "hp", arrive: 1, number: "HP-7781", vendor: "HPK", channel: "Peppol e-invoice", date: "2026-11-13", taxRate: 21, mode: "3-way-goods", costCenter: "CC-4300 Packaging",
+    po: { ref: "PO-4500018260", date: "2026-10-30", lines: [
+      { line: 10, sku: "BOX-600-400-400", desc: "Corrugated shipper box 600×400×400, double wall", qty: 5000, uom: "EA", price: 2.61 },
+      { line: 20, sku: "FLM-500-23", desc: "Stretch film 500 mm × 23 µm, machine roll", qty: 240, uom: "RL", price: 14.2 },
+      { line: 30, sku: "LBL-PAL-A5", desc: "Pallet labels A5, thermal (roll of 500)", qty: 20, uom: "RL", price: 18.0 }] },
+    grn: { ref: "GRN-5000094466", date: "2026-11-12", lines: { 10: 5000, 20: 240, 30: 20 } },
+    contract: { ref: "HPK-PL-2026", clause: "price list", basis: "price list valid to 31 Mar 2027" },
+    override: { 10: { price: 2.84 } },
+    notes: { PRICE_VARIANCE: "Price list HPK-PL-2026 on file keeps €2.61 valid until 31 Mar 2027. No price-change notice from Halvorsen in the vendor mailbox or supplier portal. Other lines are at PO price, so this is not a currency or rounding effect." },
+    replies: { PRICE_VARIANCE: "Checked with Halvorsen: their billing team applied the 2027 list price early. They are issuing a credit note for the difference." },
+    replyAfter: 6 },
+  { key: "cb", arrive: 1, number: "CB-55102", vendor: "CEC", channel: "AP mailbox (PDF)", date: "2026-11-13", taxRate: 21, mode: "3-way-goods", costCenter: "CC-4100 Maintenance",
+    po: { ref: "PO-4500018302", date: "2026-11-03", lines: [
+      { line: 10, sku: "MCB-C16-1P", desc: "Miniature circuit breaker C16, 1-pole", qty: 200, uom: "EA", price: 9.75 },
+      { line: 20, sku: "DIN-35-2000", desc: "DIN rail 35 mm, 2 m", qty: 150, uom: "EA", price: 4.1 },
+      { line: 30, sku: "TB-4MM-GRY", desc: "Terminal block 4 mm², grey", qty: 1000, uom: "EA", price: 0.62 }] },
+    grn: { ref: "GRN-5000094471", date: "2026-11-12", lines: { 10: 180, 20: 150, 30: 1000 } },
+    extraDocs: [{ type: "Advance shipping notice", ref: "ASN-CEC-88213", note: "Line 10: 180 shipped, 20 backordered, ETA 24 Nov" }],
+    notes: { QTY_OVER_RECEIPT: "Cobalt's own shipping notice ASN-CEC-88213 lists 180 breakers shipped and 20 on backorder. The invoice bills the full 200, so the gap is a billing error rather than a missed receipt." },
+    replies: { QTY_OVER_RECEIPT: "Confirmed: only 180 arrived, the other 20 are on backorder. Please ask Cobalt for a credit and they can invoice the rest on delivery." },
+    replyAfter: 5 },
+  { key: "kc", arrive: 2, number: "KC-2026-118", vendor: "KCG", channel: "AP mailbox (PDF)", date: "2026-11-03", taxRate: 21, mode: "3-way-service", costCenter: "CC-7100 Digital programme", owner: "business", approver: "business",
+    po: { ref: "PO-4500017950", date: "2026-07-01", lines: [{ line: 10, sku: "SVC-SRCONS", desc: "Senior consultant, data platform — October 2026", qty: 200, uom: "H", price: 165, contractRef: true, timesheet: true }] },
+    contract: { ref: "KCG-SOW-07", clause: "Schedule B", basePrice: 165, allowedPrice: 165, basis: "fixed hourly rate" },
+    timesheet: { ref: "TS-2026-10-KCG", approvedHours: 152, approver: "Lena Hoffmann" },
+    override: { 10: { qty: 168 } },
+    notes: { HOURS_OVER_TIMESHEET: "The timesheet portal shows 168 h logged, of which 16 h (30–31 Oct) are marked “not approved — outside SOW scope”. Rate €165/h matches SOW Schedule B, so only the hours are in question." },
+    replies: { HOURS_OVER_TIMESHEET: "The 16 h on 30–31 Oct were for the migration workshop, which is not in this SOW. Pay the 152 approved hours only." },
+    replyAfter: 7 },
+  { key: "mcs", arrive: 3, number: "MCS-IE-00871", vendor: "MCS", channel: "Peppol e-invoice", date: "2026-11-01", taxRate: 23, mode: "3-way-service", costCenter: "CC-7100 Digital programme",
+    po: { ref: "PO-4500018120", date: "2026-10-15", lines: [{ line: 10, sku: "SUB-DATA-ENT", desc: "Data platform subscription, Nov 2026 – Oct 2027", qty: 1, uom: "YR", price: 12000 }] },
+    service: { ref: "SC-2211", text: "Subscription activation confirmed 1 Nov 2026 by IT service desk" },
+    notes: { TAX_ERROR: "Meridian is established in Ireland and Corvane B.V. is VAT-registered in the Netherlands. For a B2B electronically supplied service the place of supply is NL, so the invoice should show 0% with the reverse-charge note, and Corvane self-assesses 21% NL VAT." },
+    replies: { TAX_ERROR: "Correct, this must be reverse charged. Do not pay Irish VAT — request a corrected invoice with the art. 196 wording." },
+    replyAfter: 6 },
+  { key: "afm", arrive: 4, number: "AFM-1102", vendor: "AFM", channel: "Supplier portal", date: "2026-11-01", taxRate: 21, mode: "3-way-service", costCenter: "CC-9100 Facilities", owner: "facilities",
+    po: { ref: "PO-4500017002", date: "2026-01-05", lines: [{ line: 10, sku: "FM-INT-MONTH", desc: "Integrated facility services — November 2026", qty: 1, uom: "MO", price: 18000, contractRef: true }] },
+    contract: { ref: "AFM-FSA-2023", clause: "clause 7.2", basePrice: 18000, allowedPrice: 18558, basis: "annual indexation capped at CBS CPI, 3.1% for 2026" },
+    service: { ref: "SLA-NOV-AFM", text: "November service report signed off, SLA score 96%" },
+    override: { 10: { price: 18900 } },
+    notes: { RATE_MISMATCH: "Atlas applied a flat 5.0% uplift (€18,000 → €18,900). Contract AFM-FSA-2023 clause 7.2 caps indexation at the CBS CPI figure, published at 3.1% for 2026, giving €18,558. No contract amendment is on file." },
+    replies: { RATE_MISMATCH: "We never agreed to 5%. Apply the CPI cap from clause 7.2 and ask Atlas for a credit note." },
+    replyAfter: 6 },
+  { key: "nwdup", arrive: 5, number: "NW20931", vendor: "NWI", channel: "AP mailbox (PDF)", date: "2026-11-12", taxRate: 21, mode: "3-way-goods", costCenter: "CC-4100 Maintenance",
+    po: NW_PO, grn: { ref: "GRN-5000094410", date: "2026-11-11", lines: { 10: 120, 20: 400, 30: 60 } } },
+  { key: "pc", arrive: 6, number: "PC-88210", vendor: "PCO", channel: "Supplier portal", date: "2026-11-14", taxRate: 21, mode: "2-way", costCenter: "CC-9200 Office",
+    po: { ref: "PO-4500018333", date: "2026-11-09", lines: [
+      { line: 10, sku: "PAP-A4-80", desc: "Copy paper A4 80 g/m², box of 5 reams", qty: 40, uom: "BX", price: 21.9 },
+      { line: 20, sku: "TNR-HP-59A", desc: "Toner cartridge, black, high yield", qty: 6, uom: "EA", price: 54.0 }] } },
+  { key: "cb2", arrive: 7, number: "CB-55140", vendor: "CEC", channel: "Peppol e-invoice", date: "2026-11-14", taxRate: 21, mode: "3-way-goods", costCenter: "CC-4100 Maintenance",
+    po: { ref: "PO-4500018311", date: "2026-11-05", lines: [
+      { line: 10, sku: "CTR-300-3000", desc: "Cable tray 300 mm, galvanised, 3 m", qty: 80, uom: "EA", price: 42.0 },
+      { line: 20, sku: "CGL-M20-NY", desc: "Cable gland M20, nylon", qty: 500, uom: "EA", price: 1.15 }] },
+    grn: null,
+    extraDocs: [{ type: "Carrier proof of delivery", ref: "POD-77120", note: "Signed at dock 4, Sat 14 Nov 15:12" }],
+    notes: { NO_RECEIPT: "A signed proof of delivery exists (dock 4, Saturday 14 Nov), but no goods receipt was posted. Weekend deliveries are often booked late, so this looks like a timing gap rather than missing goods." },
+    replies: { NO_RECEIPT: "Found it: the delivery came in on Saturday and wasn't booked. Counted and complete, GRN posted now." },
+    replyAfter: 4 },
+  { key: "hp2", arrive: 8, number: "HP-7790", vendor: "HPK", channel: "Peppol e-invoice", date: "2026-11-15", taxRate: 21, mode: "3-way-goods", costCenter: "CC-4300 Packaging", approver: "production",
+    po: { ref: "PO-4500018240", date: "2026-10-26", lines: [
+      { line: 10, sku: "BOX-600-400-400", desc: "Corrugated shipper box 600×400×400, double wall", qty: 12000, uom: "EA", price: 2.61 },
+      { line: 20, sku: "FLM-500-23", desc: "Stretch film 500 mm × 23 µm, machine roll", qty: 700, uom: "RL", price: 14.2 },
+      { line: 30, sku: "EDG-50-1200", desc: "Edge protector 50×50 mm, 1.2 m", qty: 2000, uom: "EA", price: 0.17 }] },
+    grn: { ref: "GRN-5000094502", date: "2026-11-14", lines: { 10: 12000, 20: 700, 30: 2000 } } },
+];
+
+/* ---------------- Helpers ---------------- */
+const eurF = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
+const eur = (n) => eurF.format(n);
+const r2 = (n) => Math.round(n * 100) / 100;
+const fmtQty = (n) => n.toLocaleString("en-IE");
+const pct = (n) => (n > 0 ? "+" : "") + n.toFixed(1) + "%";
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function simDate(t) { return new Date(START + t * TICK_MIN * 60000); }
+function fmtClock(t) { return simDate(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }); }
+function fmtTime(t) { return simDate(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }); }
+function fmtDay(iso) { return new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }); }
+function fmtWait(ticks) { const m = ticks * TICK_MIN; return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60 ? (m % 60) + " min" : ""); }
+function initials(n) { const w = n.split(" "); return (w[0][0] + w[w.length - 1][0]).toUpperCase(); }
+function net(inv) { return r2(inv.lines.reduce((s, l) => s + l.qty * l.price, 0)); }
+function vat(inv) { return r2(net(inv) * inv.taxRate / 100); }
+function gross(inv) { return r2(net(inv) + vat(inv)); }
+function normNo(s) { return s.toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+function poLine(inv, ln) { return inv.po.lines.find((p) => p.line === ln.poLine); }
+let seq = 7000;
+function nextRef(prefix) { seq += 7; return prefix + seq; }
+
+/* ---------------- State ---------------- */
+let S;
+function freshState() {
+  return { t: 0, invoices: [], pending: SCENARIOS.map((s) => ({ ...s })), log: [], playing: true, autoReply: true, selected: null, tab: "overview", filter: "all", exSeq: 100, newCount: 0,
+    agents: { intake: { last: "Watching AP mailbox, supplier portal, EDI and Peppol access point.", n: 0 }, recon: { last: "Idle. Waiting for structured invoice records.", n: 0 }, review: { last: "No open discrepancies.", n: 0 }, harness: { last: "Harness started.", n: 0 } } };
+}
+
+function log(agent, inv, msg) {
+  S.log.unshift({ t: S.t, agent, inv: inv ? inv.number : null, msg });
+  if (S.log.length > 400) S.log.pop();
+  S.agents[agent].last = (inv ? inv.number + ": " : "") + msg;
+  if (inv) inv.timeline.push({ t: S.t, agent, msg });
+}
+
+function receive(sc) {
+  const inv = mk(sc);
+  Object.assign(inv, { stage: "intake", phase: "extract", arrivedAt: S.t, timeline: [], docs: [], exceptions: [], round: 0, match: null, saved: 0, approval: null, flash: true, hadException: false });
+  inv.approver = inv.approver || "production";
+  S.invoices.push(inv);
+  log("intake", inv, `Received from ${VENDORS[inv.vendor].short} via ${inv.channel}.`);
+  if (!S.selected) S.selected = inv.number;
+}
+
+function addDoc(inv, type, ref, note, added) { inv.docs.push({ type, ref, note, status: added ? "added" : "found" }); }
+
+/* ---------------- Reconciliation logic ---------------- */
+function reconcile(inv) {
+  const rows = [], findings = [];
+  let receiptMissingFlagged = false;
+  inv.lines.forEach((ln, i) => {
+    const pl = poLine(inv, ln);
+    const row = { i, ln, pl, ref: null, evidence: null, checks: [] };
+    let refPrice = pl.price, refLabel = "PO";
+    if (ln.contractRef && inv.contract) { refPrice = inv.contract.allowedPrice; refLabel = "Contract"; }
+    row.ref = { label: refLabel, price: refPrice, qty: pl.qty };
+    const diff = r2(ln.price - refPrice), p = refPrice ? diff / refPrice * 100 : 0, impact = r2(diff * ln.qty);
+    if (Math.abs(diff) < 0.005) row.checks.push({ level: "ok", label: "Price" });
+    else if (diff < 0 || (Math.abs(p) <= TOL.pricePct && Math.abs(impact) <= TOL.priceAbs)) {
+      row.checks.push({ level: "warn", label: "Price tolerated" });
+      findings.push({ code: "TOLERATED", level: "tolerated", line: i, expected: refPrice, actual: ln.price, impact, p });
+    } else {
+      row.checks.push({ level: "crit", label: "Price" });
+      findings.push({ code: refLabel === "Contract" ? "RATE_MISMATCH" : "PRICE_VARIANCE", level: "block", line: i, expected: refPrice, actual: ln.price, impact, p });
+    }
+    if (ln.qty > pl.qty) { row.checks.push({ level: "crit", label: "Qty vs PO" }); findings.push({ code: "QTY_OVER_PO", level: "block", line: i, expected: pl.qty, actual: ln.qty, impact: r2((ln.qty - pl.qty) * ln.price) }); }
+    if (inv.mode === "3-way-goods") {
+      if (!inv.grn) {
+        row.evidence = { label: "No receipt", qty: null };
+        row.checks.push({ level: "crit", label: "Receipt" });
+        if (!receiptMissingFlagged) { receiptMissingFlagged = true; findings.push({ code: "NO_RECEIPT", level: "block", line: null, expected: 0, actual: null, impact: net(inv) }); }
+      } else {
+        const rq = inv.grn.lines[ln.poLine] || 0;
+        row.evidence = { label: inv.grn.ref, qty: rq };
+        if (ln.qty > rq) { row.checks.push({ level: "crit", label: "Qty vs receipt" }); findings.push({ code: "QTY_OVER_RECEIPT", level: "block", line: i, expected: rq, actual: ln.qty, impact: r2((ln.qty - rq) * ln.price) }); }
+        else row.checks.push({ level: "ok", label: "Qty" });
+      }
+    } else if (inv.mode === "3-way-service") {
+      if (ln.timesheet && inv.timesheet) {
+        const ah = inv.timesheet.approvedHours;
+        row.evidence = { label: inv.timesheet.ref, qty: ah };
+        if (ln.qty > ah) { row.checks.push({ level: "crit", label: "Hours" }); findings.push({ code: "HOURS_OVER_TIMESHEET", level: "block", line: i, expected: ah, actual: ln.qty, impact: r2((ln.qty - ah) * ln.price) }); }
+        else row.checks.push({ level: "ok", label: "Hours" });
+      } else if (inv.service) { row.evidence = { label: inv.service.ref, qty: ln.qty }; row.checks.push({ level: "ok", label: "Service" }); }
+    } else { row.evidence = { label: "Not required", qty: null }; }
+    rows.push(row);
+  });
+  const vend = VENDORS[inv.vendor];
+  const header = [
+    { level: "ok", label: "Vendor & bank details", detail: `Matches vendor master ${vend.id}; IBAN unchanged since last payment` },
+    { level: "ok", label: "Duplicate check", detail: "Cleared at intake" },
+    { level: "ok", label: "Arithmetic", detail: `Lines sum to ${eur(net(inv))} net; VAT and gross recomputed` },
+    { level: "ok", label: "Payment terms", detail: `${vend.terms} matches vendor master` },
+  ];
+  if (inv.taxRate !== vend.tax.rate) {
+    const imp = r2(net(inv) * (inv.taxRate - vend.tax.rate) / 100);
+    header.push({ level: "crit", label: "VAT treatment", detail: `${inv.taxRate}% charged; expected ${vend.tax.label}` });
+    findings.push({ code: "TAX_ERROR", level: "block", line: null, expected: vend.tax.rate, actual: inv.taxRate, impact: imp });
+  } else header.push({ level: "ok", label: "VAT treatment", detail: `${inv.taxRate}% · ${vend.tax.label}` });
+  if (inv.mode === "2-way") header.push({ level: "info", label: "Receipt", detail: "Not required: non-stock order under €2,500 (AP policy 4.3)" });
+  return { round: inv.round, at: S.t, rows, header, findings };
+}
+
+function reasoning(inv, f) {
+  const ln = f.line != null ? inv.lines[f.line] : null;
+  const note = (inv.notes || {})[f.code];
+  switch (f.code) {
+    case "TOLERATED": return `Line ${ln.poLine} is ${eur(f.impact)} (${pct(f.p)}) away from the reference price. That is inside the ±${TOL.pricePct}% / ${eur(TOL.priceAbs)} tolerance, so it is accepted and recorded. ${note || ""}`;
+    case "PRICE_VARIANCE": return `Line ${ln.poLine} is billed at ${eur(f.actual)} against ${eur(f.expected)} on the PO (${pct(f.p)}), ${eur(f.impact)} over in total. ${note || ""} Outside tolerance: genuine discrepancy.`;
+    case "RATE_MISMATCH": return `Billed ${eur(f.actual)} against ${eur(f.expected)} allowed by ${inv.contract.ref} ${inv.contract.clause} (${inv.contract.basis}). ${note || ""}`;
+    case "QTY_OVER_RECEIPT": return `Line ${ln.poLine} bills ${fmtQty(f.actual)} ${ln.uom} but ${inv.grn.ref} records ${fmtQty(f.expected)} received, a gap of ${eur(f.impact)}. ${note || ""}`;
+    case "NO_RECEIPT": return `No goods receipt exists against ${inv.po.ref}, so the invoice cannot be three-way matched and payment would be unsupported. ${note || ""}`;
+    case "HOURS_OVER_TIMESHEET": return `${fmtQty(f.actual)} h billed against ${fmtQty(f.expected)} h approved on ${inv.timesheet.ref}, ${eur(f.impact)} over. ${note || ""}`;
+    case "TAX_ERROR": return `${f.actual}% VAT (${eur(f.impact)}) charged; expected treatment is ${VENDORS[inv.vendor].tax.label}. ${note || ""}`;
+    case "QTY_OVER_PO": return `Billed quantity ${fmtQty(f.actual)} exceeds ordered quantity ${fmtQty(f.expected)}.`;
+  }
+  return "";
+}
+
+/* ---------------- Exceptions ---------------- */
+function questionFor(inv, f) {
+  const v = VENDORS[inv.vendor].short, ln = f.line != null ? inv.lines[f.line] : null;
+  switch (f.code) {
+    case "PRICE_VARIANCE": return `${v} billed “${ln.desc}” at ${eur(f.actual)} per unit. ${inv.po.ref} line ${ln.poLine} agreed ${eur(f.expected)} (${pct(f.p)}), which is ${eur(f.impact)} over on ${fmtQty(ln.qty)} units. Is there an approved price change, or should we ask for a credit note?`;
+    case "QTY_OVER_PO": return `${v} billed ${fmtQty(f.actual)} units on line ${ln.poLine} but ${inv.po.ref} only ordered ${fmtQty(f.expected)}. Was the order increased?`;
+    case "QTY_OVER_RECEIPT": return `${v} invoiced ${fmtQty(f.actual)} × “${ln.desc}”, but ${inv.grn.ref} records ${fmtQty(f.expected)} received. Can you confirm whether the other ${fmtQty(f.actual - f.expected)} were delivered?`;
+    case "NO_RECEIPT": return `There is no goods receipt for ${inv.po.ref}, so ${inv.number} (${eur(net(inv))} net) cannot be three-way matched. A carrier proof of delivery shows it was signed for at dock 4. Have these goods been received?`;
+    case "HOURS_OVER_TIMESHEET": return `${v} billed ${fmtQty(f.actual)} h for October, but timesheet ${inv.timesheet.ref} has ${fmtQty(f.expected)} h approved. Should we pay for the approved hours only (${eur(f.impact)} less)?`;
+    case "RATE_MISMATCH": return `${v} invoiced ${eur(f.actual)} for “${ln.desc}”. ${inv.contract.ref} ${inv.contract.clause} allows ${eur(f.expected)} (${inv.contract.basis}). Should we request a credit note for ${eur(f.impact)}?`;
+    case "TAX_ERROR": return `${v} charged ${f.actual}% Irish VAT (${eur(f.impact)}) on ${inv.number}. This supply should be reverse charged: 0% on the invoice, NL VAT self-assessed by us. Should we request a corrected invoice?`;
+  }
+}
+
+function evidenceFor(inv, f) {
+  const ln = f.line != null ? inv.lines[f.line] : null, ev = [];
+  if (ln) ev.push(`Invoice ${inv.number} line ${ln.poLine}: ${fmtQty(ln.qty)} ${ln.uom} × ${eur(ln.price)}`);
+  if (ln) { const pl = poLine(inv, ln); ev.push(`${inv.po.ref} line ${pl.line}: ${fmtQty(pl.qty)} ${pl.uom} × ${eur(pl.price)}`); }
+  else ev.push(`${inv.po.ref}: ${inv.po.lines.length} lines, ${eur(inv.po.lines.reduce((s, p) => s + p.qty * p.price, 0))} net`);
+  if (f.code === "QTY_OVER_RECEIPT") ev.push(`${inv.grn.ref} (${fmtDay(inv.grn.date)}): ${fmtQty(f.expected)} ${ln.uom} received`);
+  if (f.code === "HOURS_OVER_TIMESHEET") ev.push(`${inv.timesheet.ref}: ${fmtQty(f.expected)} h approved by ${inv.timesheet.approver}`);
+  if (f.code === "RATE_MISMATCH" || f.code === "PRICE_VARIANCE") if (inv.contract) ev.push(`${inv.contract.ref}: ${inv.contract.basis}`);
+  if (f.code === "TAX_ERROR") ev.push(`Vendor master ${VENDORS[inv.vendor].id}: established in IE, VAT ${VENDORS[inv.vendor].vat}`);
+  (inv.extraDocs || []).forEach((d) => ev.push(`${d.ref}: ${d.note}`));
+  return ev;
+}
+
+function optionsFor(inv, ex) {
+  const f = ex.f, ln = f.line != null ? inv.lines[f.line] : null;
+  const vs = VENDORS[inv.vendor].short.slice(0, 3).toUpperCase();
+  const reject = { id: "reject", label: "Reject the invoice", desc: "Return to vendor, close in AP", reject: true, apply() {} };
+  switch (f.code) {
+    case "PRICE_VARIANCE": return [
+      { id: "credit", rec: true, label: `Request credit note at PO price (${eur(f.expected)})`, desc: `Reduces payable by ${eur(f.impact)}`, apply() { ln.price = f.expected; inv.saved += f.impact; addDoc(inv, "Credit note", nextRef(vs + "-CN-"), `−${eur(f.impact)} on line ${ln.poLine}`, true); } },
+      { id: "amend", label: `Accept ${eur(f.actual)} and amend the PO`, desc: "Procurement updates the agreed price", apply() { poLine(inv, ln).price = f.actual; addDoc(inv, "PO revision", inv.po.ref + " rev 2", `Line ${ln.poLine} price ${eur(f.actual)}`, true); } },
+      reject];
+    case "QTY_OVER_PO": return [
+      { id: "credit", rec: true, label: `Pay ordered quantity (${fmtQty(f.expected)})`, desc: `Reduces payable by ${eur(f.impact)}`, apply() { ln.qty = f.expected; inv.saved += f.impact; addDoc(inv, "Credit note", nextRef(vs + "-CN-"), `−${eur(f.impact)}`, true); } },
+      { id: "amend", label: "Increase the PO quantity", desc: "Procurement amends the order", apply() { poLine(inv, ln).qty = f.actual; addDoc(inv, "PO revision", inv.po.ref + " rev 2", "Quantity increased", true); } }, reject];
+    case "QTY_OVER_RECEIPT": return [
+      { id: "credit", rec: true, label: `Short shipment: credit ${fmtQty(f.actual - f.expected)} units`, desc: `Reduces payable by ${eur(f.impact)}; vendor re-invoices on delivery`, apply() { ln.qty = f.expected; inv.saved += f.impact; addDoc(inv, "Credit note", nextRef(vs + "-CN-"), `−${eur(f.impact)} for ${fmtQty(f.actual - f.expected)} backordered units`, true); } },
+      { id: "receipt", label: "All units arrived: update the receipt", desc: "Operations posts the missing quantity", apply() { inv.grn.lines[ln.poLine] = f.actual; addDoc(inv, "Goods receipt (adjusted)", inv.grn.ref + "-A", `Line ${ln.poLine} now ${fmtQty(f.actual)}`, true); } },
+      reject];
+    case "NO_RECEIPT": return [
+      { id: "receipt", rec: true, label: "Goods received: post the goods receipt", desc: "Operations books the delivery in the ERP", apply() { const lines = {}; inv.lines.forEach((l) => (lines[l.poLine] = l.qty)); inv.grn = { ref: nextRef("GRN-500009"), date: "2026-11-16", lines }; addDoc(inv, "Goods receipt", inv.grn.ref, "Posted by Operations after follow-up", true); } },
+      { id: "reject", label: "Not received: reject the invoice", desc: "Vendor asked to investigate delivery", reject: true, apply() {} }];
+    case "HOURS_OVER_TIMESHEET": return [
+      { id: "credit", rec: true, label: `Pay approved hours only (${fmtQty(f.expected)} h)`, desc: `Revised invoice, ${eur(f.impact)} less`, apply() { ln.qty = f.expected; inv.saved += f.impact; addDoc(inv, "Revised invoice", inv.number + "-R1", `${fmtQty(f.expected)} h × ${eur(ln.price)}`, true); } },
+      { id: "amend", label: `Approve all ${fmtQty(f.actual)} h`, desc: "Business owner amends the timesheet", apply() { inv.timesheet.approvedHours = f.actual; addDoc(inv, "Timesheet (amended)", inv.timesheet.ref + "-A", `${fmtQty(f.actual)} h approved`, true); } }, reject];
+    case "RATE_MISMATCH": return [
+      { id: "credit", rec: true, label: `Apply contract rate (${eur(f.expected)})`, desc: `Credit note for ${eur(f.impact)}`, apply() { ln.price = f.expected; inv.saved += f.impact; addDoc(inv, "Credit note", nextRef(vs + "-CN-"), `−${eur(f.impact)} indexation above cap`, true); } },
+      { id: "amend", label: `Accept ${eur(f.actual)} as agreed`, desc: "Contract owner records an amendment", apply() { inv.contract.allowedPrice = f.actual; addDoc(inv, "Contract amendment", inv.contract.ref + "-A1", `Rate ${eur(f.actual)} accepted`, true); } }, reject];
+    case "TAX_ERROR": return [
+      { id: "credit", rec: true, label: "Request corrected invoice under reverse charge", desc: `Removes ${eur(f.impact)} foreign VAT; NL VAT self-assessed`, apply() { inv.taxRate = f.expected; inv.saved += f.impact; addDoc(inv, "Corrected invoice", inv.number + "-C", "0% VAT, reverse-charge wording (art. 196)", true); } },
+      reject];
+  }
+  return [reject];
+}
+
+function openException(inv, f) {
+  const ownerKey = CODE[f.code].owner(inv);
+  const ex = { id: "EX-" + (++S.exSeq), f, code: f.code, owner: ownerKey, status: "open", askedAt: S.t, followups: 0, replyAfter: inv.replyAfter || 5 };
+  ex.question = questionFor(inv, f);
+  ex.evidence = evidenceFor(inv, f);
+  ex.options = optionsFor(inv, ex);
+  inv.exceptions.push(ex);
+  inv.hadException = true;
+  const p = PEOPLE[ownerKey];
+  log("review", inv, `${ex.id} ${CODE[f.code].title.toLowerCase()} routed to ${p.name} (${TEAMS[p.team].label}) with evidence and a recommended fix.`);
+  S.agents.review.n++;
+}
+
+function resolveException(inv, ex, optId, human) {
+  if (ex.status !== "open") return;
+  const opt = ex.options.find((o) => o.id === optId);
+  const p = PEOPLE[ex.owner];
+  ex.status = "resolved"; ex.resolvedAt = S.t; ex.choice = opt.id; ex.choiceLabel = opt.label; ex.reject = !!opt.reject; ex.human = human;
+  ex.reply = human ? `Decision recorded: ${opt.label}.` : (opt.rec && (inv.replies || {})[ex.code]) || `Go ahead: ${opt.label.toLowerCase()}.`;
+  opt.apply();
+  log("review", inv, `${p.name} replied${human ? " (entered by you)" : ""}: “${ex.reply}” Action: ${opt.label}.`);
+}
+
+/* ---------------- Orchestration loop ---------------- */
+function step(inv) {
+  const v = VENDORS[inv.vendor];
+  if (inv.stage === "intake") {
+    if (inv.phase === "extract") {
+      const conf = inv.channel.includes("PDF") ? "94%" : "99%";
+      log("intake", inv, `Extracted header and ${inv.lines.length} line items (field confidence ${conf}). Vendor matched to ${v.id} by VAT no. ${v.vat}; ${inv.po.ref} referenced.`);
+      inv.phase = "dedupe";
+    } else if (inv.phase === "dedupe") {
+      const other = S.invoices.find((o) => o !== inv && o.arrivedAt <= inv.arrivedAt && o.vendor === inv.vendor && normNo(o.number) === normNo(inv.number) && o.stage !== "rejected");
+      if (other) {
+        inv.stage = "rejected"; inv.phase = "duplicate"; inv.closeReason = `Duplicate of ${other.number}`; inv.dupOf = other.number;
+        log("intake", inv, `Duplicate of ${other.number} (received ${fmtClock(other.arrivedAt)} via ${other.channel}): same vendor, normalised invoice number, PO and gross amount. Confidence 98%. Blocked before reconciliation; vendor notified.`);
+      } else {
+        log("intake", inv, `Duplicate check against 1,284 invoices from the last 18 months and ${S.invoices.length - 1} in flight: no match.`);
+        inv.phase = "docs";
+      }
+      S.agents.intake.n++;
+    } else if (inv.phase === "docs") {
+      addDoc(inv, "Purchase order", inv.po.ref, `${inv.po.lines.length} lines · ${fmtDay(inv.po.date)}`);
+      if (inv.mode === "3-way-goods") { if (inv.grn) addDoc(inv, "Goods receipt", inv.grn.ref, `Posted ${fmtDay(inv.grn.date)}`); else inv.docs.push({ type: "Goods receipt", ref: "not found", note: "No receipt posted against PO", status: "missing" }); }
+      if (inv.contract) addDoc(inv, inv.contract.clause === "price list" ? "Price list" : "Contract", inv.contract.ref, inv.contract.basis);
+      if (inv.timesheet) addDoc(inv, "Timesheet", inv.timesheet.ref, `${inv.timesheet.approvedHours} h approved by ${inv.timesheet.approver}`);
+      if (inv.service) addDoc(inv, "Service confirmation", inv.service.ref, inv.service.text);
+      (inv.extraDocs || []).forEach((d) => addDoc(inv, d.type, d.ref, d.note));
+      const missing = inv.docs.filter((d) => d.status === "missing");
+      log("intake", inv, `Retrieved ${inv.docs.filter((d) => d.status !== "missing").map((d) => d.type.toLowerCase()).join(", ")}${missing.length ? "; goods receipt missing" : ""}. Structured record handed to Reconciliation.`);
+      inv.stage = "recon"; inv.phase = "match";
+    }
+  } else if (inv.stage === "recon") {
+    inv.round++;
+    const m = reconcile(inv); inv.match = m; S.agents.recon.n++;
+    const block = m.findings.filter((f) => f.level === "block"), tol = m.findings.filter((f) => f.level === "tolerated");
+    const pre = inv.round > 1 ? `Revalidation round ${inv.round}: ` : `${MODE_LABEL[inv.mode].split(" · ")[0]}: `;
+    if (block.length) {
+      log("recon", inv, `${pre}${block.length} discrepanc${block.length > 1 ? "ies" : "y"} (${block.map((f) => CODE[f.code].title.toLowerCase()).join("; ")}), ${eur(block.reduce((s, f) => s + f.impact, 0))} at stake. Passed to Exception & Review.`);
+      inv.stage = "exception"; inv.phase = "triage";
+    } else {
+      log("recon", inv, `${pre}${m.rows.length} line${m.rows.length > 1 ? "s" : ""} and ${m.header.length} header checks pass${tol.length ? `; ${tol.length} variance accepted within tolerance (${eur(tol[0].impact)}, ${pct(tol[0].p)})` : ""}${inv.round > 1 ? " after corrections" : ""}. Cleared for approval.`);
+      inv.stage = "approval"; inv.phase = "route";
+    }
+  } else if (inv.stage === "exception") {
+    if (inv.phase === "triage") {
+      inv.match.findings.filter((f) => f.level === "block").forEach((f) => openException(inv, f));
+      inv.phase = "waiting";
+    } else if (inv.phase === "waiting") {
+      const open = inv.exceptions.filter((e) => e.status === "open");
+      if (!open.length) {
+        if (inv.exceptions.some((e) => e.reject)) {
+          inv.stage = "rejected"; inv.phase = "rejected"; inv.closeReason = "Rejected by stakeholder";
+          log("review", inv, `Invoice rejected on stakeholder instruction. Vendor notified with the reason and evidence.`);
+        } else {
+          log("review", inv, `All exceptions resolved (${inv.docs.filter((d) => d.status === "added").map((d) => d.type.toLowerCase()).join(", ")}). Returned to Reconciliation for revalidation.`);
+          inv.stage = "recon"; inv.phase = "match";
+        }
+        return;
+      }
+      if (S.autoReply) for (const ex of open) {
+        const age = S.t - ex.askedAt;
+        if (age >= ex.replyAfter) resolveException(inv, ex, ex.options.find((o) => o.rec).id, false);
+        else if (age === 3) { ex.followups++; log("review", inv, `No reply from ${PEOPLE[ex.owner].name} on ${ex.id} after ${fmtWait(3)}. Reminder sent with the question and evidence attached.`); }
+      }
+    }
+  } else if (inv.stage === "approval") {
+    if (inv.phase === "route") {
+      const n = net(inv);
+      if (n > TOL.approvalLimit) {
+        const p = PEOPLE[inv.approver];
+        inv.approval = { who: inv.approver, status: "pending", askedAt: S.t };
+        log("harness", inv, `Net ${eur(n)} exceeds the ${eur(TOL.approvalLimit)} AP delegation. Approval requested from ${p.name} (${p.role}) for ${inv.costCenter}.`);
+        inv.phase = "awaiting";
+      } else {
+        inv.approval = { who: null, status: "auto", askedAt: S.t };
+        log("harness", inv, `Net ${eur(n)} is within AP delegation. Approved automatically against ${inv.costCenter}.`);
+        inv.phase = "post";
+      }
+    } else if (inv.phase === "awaiting") {
+      if (inv.approval.status === "approved") inv.phase = "post";
+      else if (inv.approval.status === "rejected") { inv.stage = "rejected"; inv.phase = "rejected"; inv.closeReason = "Approval declined"; log("harness", inv, "Approval declined. Invoice closed and vendor notified."); }
+      else if (S.autoReply && S.t - inv.approval.askedAt >= 4) approve(inv, true, false);
+    } else if (inv.phase === "post") {
+      inv.erpDoc = "5105" + String(400000 + Math.floor((inv.arrivedAt * 7919 + inv.number.length * 131) % 99999)).padStart(6, "0");
+      const days = parseInt(v.terms.replace(/\D/g, ""), 10);
+      const due = new Date(Date.parse(inv.date + "T00:00:00Z") + days * 86400000);
+      while (due.getUTCDay() !== 2 && due.getUTCDay() !== 5) due.setUTCDate(due.getUTCDate() + 1);
+      inv.payRun = due.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+      inv.stage = "posted"; inv.phase = "posted"; inv.postedAt = S.t; S.agents.harness.n++;
+      log("harness", inv, `Posted to ERP as document ${inv.erpDoc} (${eur(gross(inv))}). Scheduled for payment run ${inv.payRun} (${v.terms}).`);
+    }
+  }
+}
+
+function approve(inv, ok, human) {
+  if (!inv.approval || inv.approval.status !== "pending") return;
+  inv.approval.status = ok ? "approved" : "rejected"; inv.approval.human = human; inv.approval.at = S.t;
+  const p = PEOPLE[inv.approval.who];
+  log("harness", inv, `${p.name} ${ok ? "approved" : "declined"} ${eur(net(inv))} against ${inv.costCenter}${human ? " (entered by you)" : ""}.`);
+}
+
+function tick() {
+  S.t++;
+  S.invoices.forEach((i) => (i.flash = false));
+  const before = S.invoices.map((i) => i.stage);
+  for (const inv of S.invoices.slice()) if (inv.arrivedAt < S.t) step(inv);
+  S.invoices.forEach((i, k) => { if (before[k] !== i.stage) i.flash = true; });
+  const due = S.pending.filter((s) => s.arrive <= S.t);
+  S.pending = S.pending.filter((s) => s.arrive > S.t);
+  due.forEach(receive);
+  if (!S.invoices.some((i) => !["posted", "rejected"].includes(i.stage)) && !S.pending.length && !S.idleLogged) {
+    S.idleLogged = true; log("harness", null, "Every invoice has reached a verified outcome. Watching intake channels for new invoices.");
+  }
+}
+
+/* ---------------- Rendering ---------------- */
+const $ = (id) => document.getElementById(id);
+const STAGES = [
+  { key: "intake", label: "Intake", who: "Intake Agent" },
+  { key: "recon", label: "Reconciliation", who: "Reconciliation Agent" },
+  { key: "exception", label: "Exceptions", who: "Exception & Review Agent" },
+  { key: "approval", label: "Approval", who: "Orchestrator + approvers" },
+  { key: "done", label: "Posted / closed", who: "ERP & payment" },
+];
+const stageIdx = (inv) => ({ intake: 0, recon: 1, exception: 2, approval: 3, posted: 4, rejected: 4 })[inv.stage];
+
+function phaseLabel(inv) {
+  switch (inv.stage) {
+    case "intake": return { t: { extract: "Reading invoice", dedupe: "Duplicate check", docs: "Gathering evidence" }[inv.phase], c: "info" };
+    case "recon": return { t: inv.round >= 1 ? "Revalidating" : "Matching", c: "info" };
+    case "exception": {
+      if (inv.phase === "triage") return { t: "Triaging", c: "warn" };
+      const open = inv.exceptions.filter((e) => e.status === "open").length;
+      return open ? { t: `${open} open question${open > 1 ? "s" : ""}`, c: "crit" } : { t: "Corrections in", c: "warn" };
+    }
+    case "approval": return { t: inv.phase === "awaiting" ? `Awaiting ${PEOPLE[inv.approval.who].name.split(" ")[0]}` : inv.phase === "post" ? "Posting to ERP" : "Routing approval", c: inv.phase === "awaiting" ? "warn" : "info" };
+    case "posted": return { t: inv.hadException ? "Posted · corrected" : "Posted · touchless", c: "ok" };
+    case "rejected": return { t: inv.dupOf ? "Blocked · duplicate" : "Rejected", c: "crit" };
+  }
+}
+
+function teamChip(key) { const t = TEAMS[key]; return `<span class="team" style="--tc:${t.color}">${t.label}</span>`; }
+
+function renderAgents() {
+  const inStage = (s) => S.invoices.filter((i) => i.stage === s).length;
+  const openEx = S.invoices.reduce((s, i) => s + i.exceptions.filter((e) => e.status === "open").length, 0);
+  const cards = [
+    ["intake", `<span>In intake <b>${inStage("intake")}</b></span><span>Processed <b>${S.agents.intake.n}</b></span><span>Duplicates blocked <b>${S.invoices.filter((i) => i.dupOf).length}</b></span>`],
+    ["recon", `<span>Match runs <b>${S.agents.recon.n}</b></span><span>Revalidations <b>${S.invoices.reduce((s, i) => s + Math.max(0, i.round - 1), 0)}</b></span><span>Passed first time <b>${S.invoices.filter((i) => i.round >= 1 && !i.hadException && i.stage !== "rejected").length}</b></span>`],
+    ["review", `<span>Open questions <b>${openEx}</b></span><span>Raised <b>${S.agents.review.n}</b></span><span>Follow-ups <b>${S.invoices.reduce((s, i) => s + i.exceptions.reduce((a, e) => a + e.followups, 0), 0)}</b></span>`],
+  ];
+  $("agents").innerHTML = cards.map(([k, stats]) => `
+    <div class="agent" style="--c:${AGENTS[k].color}">
+      <div class="agent-head"><h3>${AGENTS[k].name}</h3></div>
+      <div class="role">${AGENTS[k].role}</div>
+      <div class="now">${esc(S.agents[k].last)}</div>
+      <div class="stats">${stats}</div>
+    </div>`).join("");
+}
+
+function renderKpis() {
+  const arrived = S.invoices.length;
+  const posted = S.invoices.filter((i) => i.stage === "posted");
+  const touchless = posted.filter((i) => !i.hadException).length;
+  const openEx = S.invoices.flatMap((i) => i.exceptions.filter((e) => e.status === "open"));
+  const teams = [...new Set(openEx.map((e) => TEAMS[PEOPLE[e.owner].team].label))];
+  const awaitingAppr = S.invoices.filter((i) => i.approval && i.approval.status === "pending").length;
+  const saved = S.invoices.reduce((s, i) => s + i.saved, 0);
+  const dupValue = S.invoices.filter((i) => i.dupOf).reduce((s, i) => s + gross(i), 0);
+  const k = [
+    ["Received", arrived, `${S.invoices.filter((i) => !["posted", "rejected"].includes(i.stage)).length} in flight`],
+    ["Touchless rate", posted.length ? Math.round(touchless / posted.length * 100) + "%" : "–", `${touchless} of ${posted.length} posted`],
+    ["Open questions", openEx.length, teams.length ? teams.join(", ") : "Nobody is blocked"],
+    ["Awaiting approval", awaitingAppr, `Above ${eur(TOL.approvalLimit)} net`],
+    ["Posted to ERP", eur(posted.reduce((s, i) => s + gross(i), 0)), `${posted.length} invoice${posted.length === 1 ? "" : "s"} gross`],
+    ["Overbilling stopped", eur(saved + dupValue), `${eur(saved)} corrected · ${eur(dupValue)} duplicates`],
+  ];
+  $("kpis").innerHTML = k.map(([l, v, s]) => `<div class="kpi"><span class="label">${l}</span><span class="value">${v}</span><span class="sub">${esc(s)}</span></div>`).join("");
+}
+
+function renderBoard() {
+  $("board").innerHTML = STAGES.map((st) => {
+    const items = S.invoices.filter((i) => (st.key === "done" ? ["posted", "rejected"].includes(i.stage) : i.stage === st.key));
+    if (st.key === "done") items.sort((a, b) => (b.postedAt || b.arrivedAt) - (a.postedAt || a.arrivedAt));
+    return `<div class="col">
+      <div class="col-head"><span class="t">${st.label}<span class="who">${st.who}</span></span><span class="count">${items.length}</span></div>
+      <div class="col-body">${items.length ? items.map(cardHtml).join("") : `<div class="empty">Nothing here</div>`}</div>
+    </div>`;
+  }).join("");
+}
+
+function cardHtml(inv) {
+  const ph = phaseLabel(inv);
+  const openTeams = [...new Set(inv.exceptions.filter((e) => e.status === "open").map((e) => PEOPLE[e.owner].team))];
+  return `<button type="button" class="card${S.selected === inv.number ? " sel" : ""}${inv.flash ? " flash" : ""}" data-inv="${esc(inv.number)}">
+    <span class="v">${esc(VENDORS[inv.vendor].short)}</span>
+    <span class="row"><span class="mono">${esc(inv.number)}</span><span class="num">${eur(gross(inv))}</span></span>
+    <span class="chips"><span class="pill ${ph.c}">${esc(ph.t)}</span>${openTeams.map(teamChip).join("")}</span>
+  </button>`;
+}
+
+function renderDossier() {
+  const inv = S.invoices.find((i) => i.number === S.selected);
+  const el = $("dossier");
+  const key = S.selected + "|" + S.tab, oldBody = el.querySelector(".dossier-body");
+  const keepScroll = el.dataset.key === key && oldBody ? oldBody.scrollTop : 0;
+  el.dataset.key = key;
+  if (!inv) { el.innerHTML = `<div class="dossier-body"><p class="muted">Select an invoice from the pipeline.</p></div>`; return; }
+  const v = VENDORS[inv.vendor], ph = phaseLabel(inv), si = stageIdx(inv);
+  const progress = [0, 1, 2, 3, 4].map((k) => {
+    let c = "";
+    if (inv.stage === "rejected" && k === si) c = "bad";
+    else if (k < si || inv.stage === "posted") c = "done";
+    else if (k === si) c = "cur";
+    if (k === 2 && !inv.hadException && si > 2) c = "";
+    return `<span class="${c}"></span>`;
+  }).join("");
+  const openEx = inv.exceptions.filter((e) => e.status === "open").length;
+  const tabs = [["overview", "Overview", null], ["match", "Match", inv.match ? inv.match.findings.filter((f) => f.level === "block").length || null : null], ["exceptions", "Exceptions", inv.exceptions.length ? { n: inv.exceptions.length, alert: openEx > 0 } : null], ["timeline", "Timeline", inv.timeline.length]];
+  el.innerHTML = `
+    <div class="dossier-head">
+      <div class="top">
+        <div style="min-width:0">
+          <h3>${esc(v.name)}</h3>
+          <div class="small muted"><span class="mono">${esc(inv.number)}</span> · ${esc(inv.channel)} · received ${fmtClock(inv.arrivedAt)}</div>
+        </div>
+        <div><div class="gross">${eur(gross(inv))}</div><div style="text-align:right"><span class="pill ${ph.c}">${esc(ph.t)}</span></div></div>
+      </div>
+      <div class="progress">${progress}</div>
+      <div class="progress-labels"><span>Intake</span><span>Match</span><span>Resolve</span><span>Approve</span><span>Post</span></div>
+    </div>
+    <div class="tabs" role="tablist">${tabs.map(([k, l, n]) => {
+      const badge = n == null ? "" : typeof n === "object" ? `<span class="n${n.alert ? " alert" : ""}">${n.n}</span>` : `<span class="n">${n}</span>`;
+      return `<button type="button" class="tab${S.tab === k ? " on" : ""}" role="tab" aria-selected="${S.tab === k}" data-tab="${k}">${l}${badge}</button>`;
+    }).join("")}</div>
+    <div class="dossier-body">${({ overview: tabOverview, match: tabMatch, exceptions: tabExceptions, timeline: tabTimeline })[S.tab](inv)}</div>`;
+  el.querySelector(".dossier-body").scrollTop = keepScroll;
+}
+
+function statusCallout(inv) {
+  if (inv.stage === "posted") return `<div class="callout ok"><div><b>Posted to ERP</b> as document <span class="mono">${inv.erpDoc}</span>. Payment run ${inv.payRun}.${inv.saved ? ` Corrections reduced the payable by <b>${eur(inv.saved)}</b>.` : ""}</div></div>`;
+  if (inv.stage === "rejected") return `<div class="callout crit"><div><b>${inv.dupOf ? "Blocked as duplicate" : "Closed without payment"}.</b> ${esc(inv.closeReason)}.${inv.dupOf ? ` The original invoice continues through the pipeline. Prevented payment of ${eur(gross(inv))}.` : ""}</div>${inv.dupOf ? `<div class="btns"><button type="button" data-goto="${esc(inv.dupOf)}">Open ${esc(inv.dupOf)}</button></div>` : ""}</div>`;
+  if (inv.approval && inv.approval.status === "pending") {
+    const p = PEOPLE[inv.approval.who];
+    return `<div class="callout info"><div><b>Approval requested from ${p.name}</b>, ${p.role}. Net ${eur(net(inv))} exceeds the ${eur(TOL.approvalLimit)} AP delegation. All matching checks have passed.</div>
+      <div class="btns"><button type="button" class="primary" data-approve="1">Approve as ${p.name.split(" ")[0]}</button><button type="button" data-approve="0">Decline</button></div></div>`;
+  }
+  const open = inv.exceptions.filter((e) => e.status === "open");
+  if (open.length) return `<div class="callout crit"><div><b>${open.length} question${open.length > 1 ? "s" : ""} waiting</b> on ${[...new Set(open.map((e) => PEOPLE[e.owner].name))].join(", ")}. Only the disputed lines are in question; the rest of the invoice is matched.</div><div class="btns"><button type="button" data-tabgo="exceptions">View exceptions</button></div></div>`;
+  return "";
+}
+
+function tabOverview(inv) {
+  const v = VENDORS[inv.vendor];
+  const pdf = inv.channel.includes("PDF");
+  const f = (k, val, c) => `<div class="field"><span class="k">${k}</span><span class="val">${val}${c && inv.phase !== "extract" ? ` <span class="conf">${c}</span>` : ""}</span></div>`;
+  const extracted = inv.phase !== "extract" || inv.stage !== "intake";
+  return `${statusCallout(inv)}
+  <div class="sec"><div class="sec-title">Extracted invoice record</div>
+    ${extracted ? `<div class="fields">
+      ${f("Invoice number", `<span class="mono">${esc(inv.number)}</span>`, pdf ? "0.97" : "1.00")}
+      ${f("Invoice date", fmtDay(inv.date), pdf ? "0.95" : "1.00")}
+      ${f("Vendor", `${esc(v.name)}<br><span class="mono small muted">${v.id} · ${v.vat}</span>`, "1.00")}
+      ${f("Purchase order", `<span class="mono">${inv.po.ref}</span>`, pdf ? "0.92" : "1.00")}
+      ${f("Net", `<span class="mono">${eur(net(inv))}</span>`, pdf ? "0.96" : "1.00")}
+      ${f("VAT", `<span class="mono">${eur(vat(inv))}</span> (${inv.taxRate}%)`, pdf ? "0.94" : "1.00")}
+      ${f("Cost centre", esc(inv.costCenter))}
+      ${f("Payment terms", v.terms)}
+      ${f("Match type", MODE_LABEL[inv.mode])}
+      ${f("Currency", "EUR")}
+    </div>` : `<p class="muted small">The Intake Agent is reading this invoice.</p>`}
+  </div>
+  <div class="sec"><div class="sec-title">Supporting documents</div>
+    ${inv.docs.length ? `<div class="docs">${inv.docs.map(docHtml).join("")}</div>` : `<p class="muted small">Documents are retrieved after the duplicate check.</p>`}
+  </div>`;
+}
+
+function docHtml(d) {
+  const abbr = { "Purchase order": "PO", "Goods receipt": "GRN", "Goods receipt (adjusted)": "GRN", Contract: "CTR", "Price list": "PL", Timesheet: "TS", "Service confirmation": "SC", "Credit note": "CN", "PO revision": "PO", "Revised invoice": "INV", "Corrected invoice": "INV", "Advance shipping notice": "ASN", "Carrier proof of delivery": "POD", "Timesheet (amended)": "TS", "Contract amendment": "CTR" }[d.type] || "DOC";
+  const st = d.status === "missing" ? `<span class="pill crit">Missing</span>` : d.status === "added" ? `<span class="pill info">Added in review</span>` : `<span class="pill ok">Found</span>`;
+  return `<div class="doc"><span class="ico">${abbr}</span><span style="min-width:0"><span class="name">${esc(d.type)}</span><br><span class="ref">${esc(d.ref)} · ${esc(d.note)}</span></span>${st}</div>`;
+}
+
+function tabMatch(inv) {
+  const m = inv.match;
+  if (!m) return `<p class="muted">Matching starts once the Intake Agent hands over the structured record.</p>`;
+  const lvl = (checks) => checks.some((c) => c.level === "crit") ? "crit" : checks.some((c) => c.level === "warn") ? "warn" : "ok";
+  const rows = m.rows.map((r) => {
+    const l = lvl(r.checks);
+    const ref = `${r.ref.label === "Contract" ? "Contract " : ""}${eur(r.ref.price)}<br><span class="muted">${fmtQty(r.pl.qty)} ordered</span>`;
+    const evid = r.evidence ? (r.evidence.qty == null ? `<span class="muted">${esc(r.evidence.label)}</span>` : `${fmtQty(r.evidence.qty)}<br><span class="muted mono" style="font-size:10.5px">${esc(r.evidence.label)}</span>`) : "–";
+    const label = { ok: "Match", warn: "Tolerated", crit: r.checks.filter((c) => c.level === "crit").map((c) => c.label).join(", ") }[l];
+    return `<tr><td class="mono">${r.ln.poLine}</td><td style="min-width:150px">${esc(r.ln.desc)}</td><td class="num">${fmtQty(r.ln.qty)} × ${eur(r.ln.price)}</td><td class="num">${ref}</td><td class="num">${evid}</td><td><span class="pill ${l}">${esc(label)}</span></td></tr>`;
+  }).join("");
+  const evidHead = inv.mode === "3-way-goods" ? "Received" : inv.mode === "3-way-service" ? "Evidence" : "Receipt";
+  const findings = m.findings.map((f) => {
+    const c = f.level === "block" ? "var(--crit)" : "var(--warn)";
+    return `<div class="finding" style="--fc:${c}"><div class="ft"><b>${CODE[f.code].title}</b><span class="mono small">${f.code === "TAX_ERROR" || f.code === "NO_RECEIPT" ? "" : f.line != null ? "line " + inv.lines[f.line].poLine + " · " : ""}${eur(f.impact)}</span></div>
+      <p class="reason">${esc(reasoning(inv, f))}</p>
+      <div class="chips"><span class="pill ${f.level === "block" ? "crit" : "warn"}">${f.level === "block" ? "Genuine discrepancy" : "Acceptable variation"}</span>${f.level === "block" ? teamChip(PEOPLE[CODE[f.code].owner(inv)].team) : ""}</div></div>`;
+  }).join("");
+  return `<div class="sec"><div class="sec-title">${MODE_LABEL[inv.mode]} · round ${m.round} · ${fmtClock(m.at)}</div>
+    <div class="tbl-wrap"><table><thead><tr><th>Ln</th><th>Item</th><th class="num">Invoiced</th><th class="num">PO / contract</th><th class="num">${evidHead}</th><th>Result</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+  <div class="sec"><div class="sec-title">Header checks</div><div class="checks">${m.header.map((h) => `<div class="check"><span class="mark ${h.level === "crit" ? "crit" : h.level === "info" ? "info" : "ok"}">${h.level === "crit" ? "!" : h.level === "info" ? "i" : "✓"}</span><span><b>${h.label}</b> <span class="muted">${esc(h.detail)}</span></span></div>`).join("")}</div></div>
+  <div class="sec"><div class="sec-title">Agent findings</div>${findings || `<div class="callout ok">No discrepancies. Every line agrees with the order${inv.mode !== "2-way" ? " and the supporting evidence" : ""}.</div>`}</div>`;
+}
+
+function tabExceptions(inv) {
+  if (!inv.exceptions.length) return `<p class="muted">${inv.match ? "No exceptions were raised for this invoice." : "Exceptions appear here if Reconciliation finds a genuine discrepancy."}</p>`;
+  return inv.exceptions.map((ex) => {
+    const p = PEOPLE[ex.owner];
+    const open = ex.status === "open";
+    const opts = open ? `<div class="sec"><div class="sec-title">Respond as ${p.name}</div><div class="opts">${ex.options.map((o) => `<button type="button" class="${o.rec ? "primary" : ""}" data-ex="${ex.id}" data-opt="${o.id}">${esc(o.label)}${o.rec ? " · recommended" : ""}<small>${esc(o.desc)}</small></button>`).join("")}</div></div>` : "";
+    const reply = !open ? `<div class="msg reply${ex.reject ? " rej" : ""}"><span class="from">${p.name} · ${fmtClock(ex.resolvedAt)}${ex.human ? " · entered by you" : " · simulated reply"}</span><span>${esc(ex.reply)}</span><span class="small"><b>Applied:</b> ${esc(ex.choiceLabel)}</span></div>` : "";
+    const rec = ex.options.find((o) => o.rec);
+    return `<div class="exc">
+      <div class="exc-head"><span><span class="mono small">${ex.id}</span> <b>${CODE[ex.code].title}</b></span><span class="chips">${teamChip(p.team)}<span class="pill ${open ? "crit" : ex.reject ? "crit" : "ok"}">${open ? `Waiting ${fmtWait(S.t - ex.askedAt)}` : ex.reject ? "Rejected" : "Resolved"}</span></span></div>
+      <div class="exc-body">
+        <div class="msg"><span class="from">Exception & Review Agent → ${p.name}, ${p.role} · ${fmtClock(ex.askedAt)}${ex.followups ? ` · ${ex.followups} reminder` : ""}</span><span>${esc(ex.question)}</span></div>
+        <div class="sec"><div class="sec-title">Evidence attached</div><ul class="evidence">${ex.evidence.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>
+        ${rec ? `<div class="small"><b>Recommended:</b> ${esc(rec.label)}. ${esc(rec.desc)}.</div>` : ""}
+        ${reply}${opts}
+      </div></div>`;
+  }).join("");
+}
+
+function tabTimeline(inv) {
+  return `<div class="timeline">${inv.timeline.slice().reverse().map((e) => `<div class="tl"><span class="when">${fmtTime(e.t)}</span><span><span class="agent-tag" style="--c:${AGENTS[e.agent].color}">${AGENTS[e.agent].name}</span><br>${esc(e.msg)}</span></div>`).join("")}</div>`;
+}
+
+function renderQueue() {
+  const items = [];
+  S.invoices.forEach((inv) => {
+    inv.exceptions.filter((e) => e.status === "open").forEach((e) => items.push({ inv, who: PEOPLE[e.owner], what: CODE[e.code].title, since: e.askedAt, fu: e.followups, impact: e.f.impact, tab: "exceptions" }));
+    if (inv.approval && inv.approval.status === "pending") items.push({ inv, who: PEOPLE[inv.approval.who], what: "Invoice approval", since: inv.approval.askedAt, fu: 0, impact: net(inv), tab: "overview" });
+  });
+  items.sort((a, b) => a.since - b.since);
+  $("queueCount").textContent = items.length ? `${items.length} open` : "";
+  $("queue").innerHTML = items.length ? items.map((q) => `
+    <div class="q">
+      <span class="avatar" style="--tc:${TEAMS[q.who.team].color}">${initials(q.who.name)}</span>
+      <span style="min-width:0"><span class="what"><b>${q.who.name}</b> · ${esc(q.what)}</span>
+        <span class="meta"><span class="mono">${esc(q.inv.number)}</span><span>${eur(q.impact)}</span><span>waiting ${fmtWait(S.t - q.since)}</span>${q.fu ? `<span class="pill warn">${q.fu} reminder</span>` : ""}</span></span>
+      <button type="button" data-goto="${esc(q.inv.number)}" data-gotab="${q.tab}">Answer</button>
+    </div>`).join("") : `<div class="q"><span></span><span class="muted">Nobody owes a response right now.</span><span></span></div>`;
+}
+
+function renderLog() {
+  const fl = [["all", "All"], ["intake", "Intake"], ["recon", "Reconciliation"], ["review", "Review"], ["harness", "Orchestrator"]];
+  $("filters").innerHTML = fl.map(([k, l]) => `<button type="button" class="${S.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`).join("");
+  const rows = S.log.filter((e) => S.filter === "all" || e.agent === S.filter).slice(0, 120);
+  $("log").innerHTML = rows.map((e) => `<div class="le${e.t === S.t ? " fresh" : ""}"><span class="when">${fmtTime(e.t)}</span><span class="who agent-tag" style="--c:${AGENTS[e.agent].color}">${AGENTS[e.agent].name.replace(" Agent", "")}</span><span class="m">${e.inv ? `<a data-goto="${esc(e.inv)}">${esc(e.inv)}</a> ` : ""}${esc(e.msg)}</span></div>`).join("");
+}
+
+function render() {
+  $("clock").textContent = fmtClock(S.t);
+  $("liveDot").className = "dot" + (S.playing ? " live" : "");
+  $("btnPlay").textContent = S.playing ? "Pause" : "Run";
+  $("autoReply").checked = S.autoReply;
+  renderAgents(); renderKpis(); renderBoard(); renderDossier(); renderQueue(); renderLog();
+}
+
+/* ---------------- Events ---------------- */
+let timer = null;
+function schedule() { clearInterval(timer); if (S.playing) timer = setInterval(() => { tick(); render(); }, +$("speed").value); }
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-inv],[data-tab],[data-goto],[data-ex],[data-approve],[data-filter],[data-tabgo]");
+  if (!t) return;
+  const inv = S.invoices.find((i) => i.number === S.selected);
+  if (t.dataset.inv) { S.selected = t.dataset.inv; const i = S.invoices.find((x) => x.number === S.selected); S.tab = i && i.exceptions.some((x) => x.status === "open") ? "exceptions" : "overview"; }
+  else if (t.dataset.tab) S.tab = t.dataset.tab;
+  else if (t.dataset.tabgo) S.tab = t.dataset.tabgo;
+  else if (t.dataset.goto) { S.selected = t.dataset.goto; S.tab = t.dataset.gotab || "overview"; if (window.matchMedia("(max-width: 1180px)").matches) $("dossier").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  else if (t.dataset.ex && inv) { const ex = inv.exceptions.find((x) => x.id === t.dataset.ex); resolveException(inv, ex, t.dataset.opt, true); }
+  else if (t.dataset.approve && inv) approve(inv, t.dataset.approve === "1", true);
+  else if (t.dataset.filter) S.filter = t.dataset.filter;
+  render();
+});
+$("btnPlay").addEventListener("click", () => { S.playing = !S.playing; schedule(); render(); });
+$("btnStep").addEventListener("click", () => { tick(); render(); });
+$("speed").addEventListener("change", schedule);
+$("autoReply").addEventListener("change", (e) => { S.autoReply = e.target.checked; render(); });
+$("btnReset").addEventListener("click", () => { boot(); });
+$("btnNew").addEventListener("click", () => {
+  const pool = SCENARIOS.filter((s) => s.key !== "nwdup");
+  const sc = JSON.parse(JSON.stringify(pool[S.newCount % pool.length]));
+  S.newCount++;
+  sc.number = sc.number.replace(/[0-9]+$/, (d) => String(+d + 300 + S.newCount * 17));
+  sc.arrive = S.t;
+  receive(sc);
+  S.idleLogged = false;
+  S.selected = sc.number; S.tab = "overview";
+  render();
+});
+
+function boot() {
+  seq = 7000;
+  S = freshState();
+  SCENARIOS.filter((s) => s.arrive === 0).forEach(receive);
+  S.pending = S.pending.filter((s) => s.arrive > 0);
+  for (let i = 0; i < 10; i++) tick();
+  S.selected = "HP-7781"; S.tab = "exceptions";
+  S.invoices.forEach((i) => (i.flash = false));
+  render(); schedule();
+}
+boot();
+</script>
+</body>
+</html>
