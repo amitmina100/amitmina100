@@ -12,6 +12,8 @@
 //              to Scribe's batch endpoint instead.
 //   browserStt: Web Speech API (fallback, Chrome/Edge only).
 
+import { api } from "./api.js";
+
 // Set by app.js: UI callbacks and settings.
 export const hooks = {
   setOrb: () => {},
@@ -205,7 +207,7 @@ async function withTtsSlot(fn) {
 
 async function fetchTts(body) {
   for (let attempt = 0; ; attempt++) {
-    const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await api("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (r.ok) return r.blob();
     if (r.status === 429 && attempt < 4) {
       await new Promise((res) => setTimeout(res, 300 * (attempt + 1)));
@@ -299,7 +301,7 @@ export const elevenStt = {
 
   async connect() {
     try {
-      const r = await fetch("/api/stt-token", { method: "POST" });
+      const r = await api("/api/stt-token", { method: "POST" });
       const data = await r.json();
       if (!r.ok || !data.token) throw new Error(data.error || "no token");
       if (!this.listening) return;
@@ -419,15 +421,21 @@ export const elevenStt = {
   },
 
   async batchTranscribe() {
-    const total = this.pcm.reduce((n, b) => n + b.byteLength, 0);
-    const all = new Uint8Array(total);
-    let off = 0;
-    for (const b of this.pcm) { all.set(new Uint8Array(b), off); off += b.byteLength; }
+    // Send in pieces of up to 60 s (1.9 MB): hosted functions cap request bodies at 4.5 MB.
+    const PIECE = 600; // chunks of 100 ms
+    const texts = [];
     try {
-      const r = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: all });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error);
-      return data.text || "";
+      for (let i = 0; i < this.pcm.length; i += PIECE) {
+        const part = this.pcm.slice(i, i + PIECE);
+        const all = new Uint8Array(part.reduce((n, b) => n + b.byteLength, 0));
+        let off = 0;
+        for (const b of part) { all.set(new Uint8Array(b), off); off += b.byteLength; }
+        const r = await api("/api/transcribe", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: all });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error);
+        if (data.text) texts.push(data.text);
+      }
+      return texts.join(" ");
     } catch (e) {
       hooks.warn(`Transcription failed: ${e.message}. Type the answer below.`);
       return "";

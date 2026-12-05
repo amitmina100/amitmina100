@@ -2,6 +2,7 @@
 // Voice: ElevenLabs (TTS + Scribe realtime STT) when a key is configured, otherwise
 // the browser's Web Speech API. Video: getUserMedia preview + MediaRecorder.
 
+import { api, password, setUnauthorizedHandler } from "./api.js";
 import { hooks, audioGraph, elevenTts, elevenStt, browserTts, browserStt, browserVoices } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
@@ -53,7 +54,7 @@ $("gen-plan").addEventListener("click", async () => {
   btn.disabled = true;
   btn.textContent = "Designing interview (~30s)…";
   try {
-    const r = await fetch("/api/plan", {
+    const r = await api("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ profile: S.profile, role: $("role").value.trim(), durationMin: S.durationMin }),
@@ -104,6 +105,13 @@ $("silence").addEventListener("input", () => ($("silence-label").textContent = `
 let config = { openrouterConfigured: false, elevenlabsConfigured: false, voiceId: "" };
 
 function renderSettings() {
+  if (config.hosted) {
+    $("settings").classList.add("hosted");
+    $("settings-summary").textContent = `Hosted · OpenRouter ${config.openrouterConfigured ? "✓" : "✗ missing"} · ElevenLabs ${config.elevenlabsConfigured ? "✓" : "– (browser voices)"}`;
+    $("settings-note").textContent = "On this deployment the API keys are set in the Vercel project's environment variables (OPENROUTER_API_KEY, ELEVENLABS_API_KEY).";
+    $("settings").open = !config.openrouterConfigured;
+    return;
+  }
   const badge = (ok) => ok ? `<span class="ok">✓ configured</span>` : `<span class="warn">not set</span>`;
   $("or-status").innerHTML = badge(config.openrouterConfigured);
   $("el-status").innerHTML = badge(config.elevenlabsConfigured);
@@ -115,16 +123,40 @@ function renderSettings() {
 
 async function loadConfig() {
   try {
-    config = await (await fetch("/api/health")).json();
+    config = await (await api("/api/health")).json();
   } catch { /* server unreachable: keep defaults */ }
+  if (config.setupError) return lock(config.setupError, false);
+  if (config.passwordRequired && !config.authorized) return lock(password.get() ? "That password didn't work." : "", true);
+  document.body.classList.remove("locked");
   renderSettings();
   setupVoiceEngine();
 }
 
+// ---------- access password (hosted deployments)
+
+function lock(message, canUnlock) {
+  document.body.classList.add("locked");
+  $("unlock-error").textContent = message;
+  $("unlock-form").hidden = !canUnlock;
+  if (canUnlock) $("pw").focus();
+}
+
+$("unlock-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  password.set($("pw").value);
+  $("pw").value = "";
+  loadConfig();
+});
+
+setUnauthorizedHandler(() => {
+  if (S.active) $("interview-error").textContent = "The access password is no longer valid. Reload the page to sign in again.";
+  else loadConfig();
+});
+
 $("save-keys").addEventListener("click", async () => {
   const body = { openrouterKey: $("or-key").value.trim(), elevenlabsKey: $("el-key").value.trim() };
   if (!body.openrouterKey && !body.elevenlabsKey) return;
-  const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const r = await api("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = await r.json();
   if (!r.ok) return ($("settings-msg").textContent = data.error);
   config = data;
@@ -152,8 +184,9 @@ async function applyEngine() {
   voiceEngine = $("engine").value;
   tts = voiceEngine === "elevenlabs" ? elevenTts : browserTts;
   if (voiceEngine === "elevenlabs") {
-    if (!elevenVoices.length) elevenVoices = (await (await fetch("/api/voices")).json()).voices;
-    fillVoices(elevenVoices.map((v) => ({ id: v.voice_id, name: v.name, preferred: v.voice_id === config.voiceId })), true);
+    if (!elevenVoices.length) elevenVoices = (await (await api("/api/voices")).json()).voices;
+    const saved = localStorage.getItem("interviewer.voice") || config.voiceId;
+    fillVoices(elevenVoices.map((v) => ({ id: v.voice_id, name: v.name, preferred: v.voice_id === saved })), true);
     $("browser-support").textContent = "✓ ElevenLabs voice + Scribe live transcription";
   } else {
     fillVoices(browserVoices(), false);
@@ -173,10 +206,8 @@ function fillVoices(list, allowCustom) {
 $("engine").addEventListener("change", () => { $("engine").dataset.touched = "1"; applyEngine(); });
 $("voice").addEventListener("change", () => {
   $("custom-voice").hidden = $("voice").value !== "__custom";
-  if (voiceEngine === "elevenlabs" && $("voice").value !== "__custom") {
-    // Remember the choice for next time.
-    fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voiceId: $("voice").value }) });
-  }
+  // Remember the choice in this browser.
+  if (voiceEngine === "elevenlabs" && $("voice").value !== "__custom") localStorage.setItem("interviewer.voice", $("voice").value);
 });
 speechSynthesis.onvoiceschanged = () => { if (voiceEngine === "browser") fillVoices(browserVoices(), false); };
 
@@ -351,7 +382,7 @@ async function runInterviewerTurn() {
   let final = null;
   tts.begin();
   try {
-    const r = await fetch("/api/turn", {
+    const r = await api("/api/turn", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -476,7 +507,7 @@ async function endInterview() {
   }
 
   try {
-    const r = await fetch("/api/report", {
+    const r = await api("/api/report", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ plan: S.plan, transcript: S.transcript, profile: S.profile }),

@@ -1,0 +1,366 @@
+// Shared request handlers, used by both the local server (server.js) and the
+// Vercel functions (api/*.js). They call OpenRouter (LLM) and ElevenLabs (voice)
+// so API keys never reach the browser.
+
+import crypto from "node:crypto";
+import { planMessages, turnMessages, reportMessages } from "./prompts.js";
+
+const env = process.env;
+const BASE_URL = () => env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
+const EL_BASE = () => env.ELEVENLABS_BASE_URL || "https://api.elevenlabs.io";
+
+export const MODELS = {
+  get plan() { return env.PLAN_MODEL || "anthropic/claude-opus-5.5"; },
+  get turn() { return env.TURN_MODEL || "anthropic/claude-sonnet-5.5"; },
+  get report() { return env.REPORT_MODEL || "anthropic/claude-opus-5.5"; },
+  toJSON() { return { plan: this.plan, turn: this.turn, report: this.report }; },
+};
+
+export const EL = {
+  get ttsModel() { return env.ELEVENLABS_TTS_MODEL || "eleven_flash_v2_5"; },
+  get sttRealtimeModel() { return env.ELEVENLABS_STT_REALTIME_MODEL || "scribe_v2_realtime"; },
+  get sttBatchModel() { return env.ELEVENLABS_STT_BATCH_MODEL || "scribe_v2"; },
+  toJSON() { return { ttsModel: this.ttsModel, sttRealtimeModel: this.sttRealtimeModel, sttBatchModel: this.sttBatchModel }; },
+};
+
+export const keys = {
+  get openrouter() { return env.OPENROUTER_API_KEY || ""; },
+  get elevenlabs() { return env.ELEVENLABS_API_KEY || ""; },
+};
+
+export const isHosted = () => Boolean(env.VERCEL);
+
+// ElevenLabs premade voices. Used when the key can't list the account's voices.
+export const DEFAULT_VOICES = [
+  { voice_id: "JBFqnCBsd6RMkjVDRZzb", name: "George (warm, British)" },
+  { voice_id: "EXAVITQu4vr4xnSDxMaL", name: "Sarah (confident, American)" },
+  { voice_id: "nPczCjzI2devNBz1zQrb", name: "Brian (deep, American)" },
+  { voice_id: "cgSgspJ2msm6clMCkdW9", name: "Jessica (friendly, American)" },
+  { voice_id: "onwK4e9ZLuTAKqWW03F9", name: "Daniel (authoritative, British)" },
+  { voice_id: "Xb7hH8MSUJpSbSDYk0k2", name: "Alice (clear, British)" },
+  { voice_id: "FGY2WhTYpPnrIDTdsKH5", name: "Laura (upbeat, American)" },
+  { voice_id: "iP95p4xoKVk53GoZ742B", name: "Chris (casual, American)" },
+  { voice_id: "TX3LPaxmHKxFdv7VOQHJ", name: "Liam (articulate, American)" },
+  { voice_id: "pNInz6obpgDQGcFmaJgB", name: "Adam (dominant, American)" },
+];
+
+// ---------------------------------------------------------------- request helpers
+
+// Vercel pre-parses request bodies into req.body; the local server doesn't.
+export async function readJson(req) {
+  if (req.body !== undefined) {
+    if (Buffer.isBuffer(req.body)) return JSON.parse(req.body.toString("utf8") || "{}");
+    if (typeof req.body === "string") return JSON.parse(req.body || "{}");
+    return req.body || {};
+  }
+  let body = "";
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 2_000_000) throw new Error("Request body too large");
+  }
+  return body ? JSON.parse(body) : {};
+}
+
+export async function readRaw(req, limit = 10_000_000) {
+  if (req.body !== undefined) {
+    if (Buffer.isBuffer(req.body)) return req.body;
+    if (typeof req.body === "string") return Buffer.from(req.body, "binary");
+    return Buffer.alloc(0);
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw new Error("Request body too large");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+export function sendJson(res, status, obj) {
+  res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(obj));
+}
+
+// ---------------------------------------------------------------- access password
+// A hosted deployment is reachable by anyone with the link, and every call spends
+// OpenRouter and ElevenLabs credit, so it requires APP_PASSWORD.
+
+function passwordOk(req) {
+  const expected = env.APP_PASSWORD || "";
+  const given = String(req.headers["x-app-password"] || "");
+  const a = crypto.createHash("sha256").update(given).digest();
+  const b = crypto.createHash("sha256").update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function authError(req) {
+  if (env.APP_PASSWORD) return passwordOk(req) ? null : { status: 401, error: "Access password required." };
+  if (isHosted()) return { status: 503, error: "This deployment has no APP_PASSWORD set. Add it in the Vercel project's environment variables." };
+  return null; // local use without a password
+}
+
+// ---------------------------------------------------------------- LLM (OpenRouter)
+
+function llmRequest(model, messages, { stream = false, maxTokens = 4000, temperature = 0.4 } = {}) {
+  return fetch(`${BASE_URL()}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${keys.openrouter || "missing-key"}`,
+      "Content-Type": "application/json",
+      "X-Title": "AI Video Interviewer",
+    },
+    body: JSON.stringify({ model, messages, stream, max_tokens: maxTokens, temperature }),
+  });
+}
+
+async function llmText(model, messages, opts) {
+  const r = await llmRequest(model, messages, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`LLM error ${r.status}: ${JSON.stringify(data.error || data).slice(0, 500)}`);
+  return data.choices?.[0]?.message?.content ?? "";
+}
+
+// Pull the first {...} JSON object out of a model reply (tolerates ```json fences).
+function extractJson(text) {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start === -1 || end <= start) throw new Error("Model did not return JSON");
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+async function llmJson(model, messages, opts) {
+  const text = await llmText(model, messages, opts);
+  try {
+    return extractJson(text);
+  } catch {
+    // One repair attempt: ask the model to return valid JSON only.
+    const fixed = await llmText(model, [
+      ...messages,
+      { role: "assistant", content: text },
+      { role: "user", content: "That was not valid JSON. Return only the corrected JSON object, nothing else." },
+    ], opts);
+    return extractJson(fixed);
+  }
+}
+
+function tagContent(text, tag) {
+  const m = text.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
+  return m ? m[1].trim() : null;
+}
+
+// ---------------------------------------------------------------- ElevenLabs helpers
+
+function elFetch(pathname, init = {}) {
+  return fetch(`${EL_BASE()}${pathname}`, {
+    ...init,
+    headers: { "xi-api-key": keys.elevenlabs || "missing-key", ...(init.headers || {}) },
+  });
+}
+
+async function elError(r) {
+  const text = await r.text();
+  try {
+    const d = JSON.parse(text).detail;
+    return `ElevenLabs ${r.status}: ${d?.message || (typeof d === "string" ? d : text)}`.slice(0, 400);
+  } catch {
+    return `ElevenLabs ${r.status}: ${text.slice(0, 300)}`;
+  }
+}
+
+// ---------------------------------------------------------------- handlers
+
+async function plan(req, res) {
+  const { profile, role, durationMin = 20 } = await readJson(req);
+  if (!profile || profile.trim().length < 20) return sendJson(res, 400, { error: "Please paste a candidate profile." });
+  const result = await llmJson(MODELS.plan, planMessages({ profile, role, durationMin }), { maxTokens: 6000 });
+  sendJson(res, 200, result);
+}
+
+// Streams the interviewer's next utterance as Server-Sent Events:
+//   event: say    data: {"text": "..."}       (incremental spoken text)
+//   event: final  data: {decision, say, question_id, coverage}
+//   event: error  data: {"error": "..."}
+async function turn(req, res) {
+  const body = await readJson(req);
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+  try {
+    const r = await llmRequest(MODELS.turn, turnMessages(body), { stream: true, maxTokens: 1500 });
+    if (!r.ok) throw new Error(`LLM error ${r.status}: ${(await r.text()).slice(0, 500)}`);
+
+    let full = "";        // everything the model has produced
+    let emitted = 0;      // how many chars of <say> content we've already sent
+    let sseBuf = "";
+    const decoder = new TextDecoder();
+
+    const flushSay = (final) => {
+      const open = full.indexOf("<say>");
+      if (open === -1) return;
+      const startIdx = open + 5;
+      const close = full.indexOf("</say>", startIdx);
+      let endIdx = close === -1 ? full.length : close;
+      // Hold back a few chars that might be the start of "</say>".
+      if (close === -1 && !final) endIdx = Math.max(startIdx, endIdx - 6);
+      const content = full.slice(startIdx, endIdx);
+      if (content.length > emitted) {
+        send("say", { text: content.slice(emitted) });
+        emitted = content.length;
+      }
+    };
+
+    for await (const chunk of r.body) {
+      sseBuf += decoder.decode(chunk, { stream: true });
+      const lines = sseBuf.split("\n");
+      sseBuf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith("data: ")) continue;
+        const payload = line.slice(6).trim();
+        if (payload === "[DONE]") continue;
+        try {
+          const delta = JSON.parse(payload).choices?.[0]?.delta?.content;
+          if (delta) {
+            full += delta;
+            flushSay(false);
+          }
+        } catch { /* ignore keep-alive / partial lines */ }
+      }
+    }
+    flushSay(true);
+
+    const decision = tagContent(full, "decision") || "next_question";
+    const say = tagContent(full, "say") || "";
+    let state = {};
+    try { state = extractJson(tagContent(full, "state") || "{}"); } catch { /* keep previous coverage */ }
+    send("final", { decision, say, question_id: state.question_id || null, coverage: state.coverage || null });
+  } catch (err) {
+    console.error(err);
+    send("error", { error: String(err.message || err) });
+  }
+  res.end();
+}
+
+async function report(req, res) {
+  const body = await readJson(req);
+  const result = await llmJson(MODELS.report, reportMessages(body), { maxTokens: 8000, temperature: 0.2 });
+  sendJson(res, 200, result);
+}
+
+// Text-to-speech: streams MP3 for one sentence.
+async function tts(req, res) {
+  const { text, voiceId, previousText, speed = 1 } = await readJson(req);
+  if (!text?.trim()) return sendJson(res, 400, { error: "No text" });
+  if (text.length > 1000) return sendJson(res, 400, { error: "Text too long" });
+  const voice = voiceId || env.ELEVENLABS_VOICE_ID || DEFAULT_VOICES[0].voice_id;
+  const r = await elFetch(`/v1/text-to-speech/${encodeURIComponent(voice)}/stream?output_format=mp3_44100_128`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      text,
+      model_id: EL.ttsModel,
+      ...(previousText ? { previous_text: String(previousText).slice(-500) } : {}),
+      voice_settings: { stability: 0.5, similarity_boost: 0.75, speed: Math.min(1.2, Math.max(0.7, Number(speed) || 1)) },
+    }),
+  });
+  if (!r.ok) return sendJson(res, r.status, { error: await elError(r) });
+  res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" });
+  for await (const chunk of r.body) res.write(chunk);
+  res.end();
+}
+
+// Single-use token so the browser can open a Scribe realtime WebSocket without the API key.
+async function sttToken(req, res) {
+  const r = await elFetch("/v1/single-use-token/realtime_scribe?max_session_duration_seconds=600", { method: "POST" });
+  if (!r.ok) return sendJson(res, r.status, { error: await elError(r) });
+  const { token } = await r.json();
+  sendJson(res, 200, { token, modelId: EL.sttRealtimeModel, wsBase: EL_BASE().replace(/^http/, "ws") });
+}
+
+// Batch transcription fallback: body is raw 16 kHz mono 16-bit PCM (the browser
+// sends long answers in pieces, because Vercel caps request bodies at 4.5 MB).
+async function transcribe(req, res) {
+  const pcm = await readRaw(req);
+  if (pcm.length < 3200) return sendJson(res, 200, { text: "" });
+  const form = new FormData();
+  form.append("model_id", EL.sttBatchModel);
+  form.append("file_format", "pcm_s16le_16");
+  form.append("language_code", "en");
+  form.append("tag_audio_events", "false");
+  form.append("file", new Blob([pcm]), "answer.pcm");
+  const r = await elFetch("/v1/speech-to-text", { method: "POST", body: form });
+  if (!r.ok) return sendJson(res, r.status, { error: await elError(r) });
+  const data = await r.json();
+  sendJson(res, 200, { text: (data.text || "").trim() });
+}
+
+async function voices(req, res) {
+  if (keys.elevenlabs) {
+    try {
+      const r = await elFetch("/v2/voices?page_size=100");
+      if (r.ok) {
+        const data = await r.json();
+        if (data.voices?.length) return sendJson(res, 200, { voices: data.voices.map((v) => ({ voice_id: v.voice_id, name: v.name })) });
+      }
+    } catch { /* fall through to defaults */ }
+  }
+  sendJson(res, 200, { voices: DEFAULT_VOICES });
+}
+
+export function status(req) {
+  return {
+    ok: true,
+    hosted: isHosted(),
+    passwordRequired: Boolean(env.APP_PASSWORD) || isHosted(),
+    authorized: !authError(req),
+    setupError: isHosted() && !env.APP_PASSWORD ? authError(req).error : null,
+    openrouterConfigured: Boolean(keys.openrouter),
+    elevenlabsConfigured: Boolean(keys.elevenlabs),
+    voiceId: env.ELEVENLABS_VOICE_ID || DEFAULT_VOICES[0].voice_id,
+    models: MODELS,
+    voice: EL,
+  };
+}
+
+async function health(req, res) {
+  sendJson(res, 200, status(req));
+}
+
+// ---------------------------------------------------------------- routing
+
+// name -> [method, handler, needsAuth]
+export const ROUTES = {
+  plan: ["POST", plan, true],
+  turn: ["POST", turn, true],
+  report: ["POST", report, true],
+  tts: ["POST", tts, true],
+  "stt-token": ["POST", sttToken, true],
+  transcribe: ["POST", transcribe, true],
+  voices: ["GET", voices, true],
+  health: ["GET", health, false],
+};
+
+// Wraps a route with method check, access password and error handling.
+// Used directly as a Vercel function: export default handler("plan").
+export function handler(name) {
+  const [method, fn, needsAuth] = ROUTES[name];
+  return async (req, res) => {
+    if (req.method !== method) return sendJson(res, 405, { error: "Method not allowed" });
+    if (needsAuth) {
+      const err = authError(req);
+      if (err) return sendJson(res, err.status, { error: err.error });
+    }
+    try {
+      await fn(req, res);
+    } catch (err) {
+      console.error(err);
+      if (!res.headersSent) sendJson(res, 500, { error: String(err.message || err) });
+      else res.end();
+    }
+  };
+}

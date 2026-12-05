@@ -6,9 +6,27 @@ An adaptive voice and video interviewer, with ElevenLabs for the interviewer's v
 2. **Runs a live voice interview**: speaks the questions, listens, and after each answer decides whether to **follow up**, **move on**, **clarify** or **wrap up**. It tracks how much evidence it has per focus area.
 3. **Writes a report**: scores each focus area with **verbatim quotes** as evidence, checks the answers against the Veblen profile, and suggests what a human interviewer should probe next.
 
-## Run it
+## Deploy to Vercel
 
-Requires Node 18+, an [OpenRouter](https://openrouter.ai/keys) key and an [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) key. There are no npm dependencies.
+1. In Vercel, choose **Add New → Project** and import this GitHub repository.
+2. Set **Root Directory** to `ai-interviewer`. Leave Framework Preset as **Other** and the build settings empty.
+3. Add these **Environment Variables**:
+
+   | Name | Value |
+   |---|---|
+   | `OPENROUTER_API_KEY` | your OpenRouter key |
+   | `ELEVENLABS_API_KEY` | your ElevenLabs key |
+   | `APP_PASSWORD` | a password of your choice. **Required:** without it, the hosted app refuses to run, because anyone with the link could spend your credit |
+
+4. Click **Deploy**. When you open the site, it asks for the password once per browser.
+
+Vercel deploys the repository's production branch (usually `main`). To deploy another branch, merge it first or change **Settings → Git → Production Branch**.
+
+What runs where: `public/` is served as static files, and each file in `api/` is a serverless function. Both use the shared code in `lib/`. `vercel.json` sets the function timeout and allows camera and mic access.
+
+## Run it locally
+
+Requires Node 20+, an [OpenRouter](https://openrouter.ai/keys) key and an [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) key. There are no npm dependencies.
 
 ```bash
 cd ai-interviewer
@@ -39,12 +57,14 @@ mic ─► PCM worklet (16 kHz) ─── WebSocket (single-use token) ───
 - **End of answer:** the answer ends after a configurable pause (2.5 seconds by default), detected from the mic level. There's a backup that ends it when no new words have arrived for a while, for noisy rooms. The candidate can also press **Space** or click **I'm done answering**.
 - **Recording:** the downloadable video has the camera plus *both* voices, the candidate and the ElevenLabs interviewer.
 - **Guardrails:** a follow-up budget per question, a time budget that forces a wrap-up, candidate speech treated as data (prompt-injection attempts get declined and flagged in the report), and no questions on protected characteristics.
-- **Prompts** are all in `prompts.js`. Tune them there.
+- **Prompts** are all in `lib/prompts.js`. Tune them there.
 
 | File | Purpose |
 |---|---|
-| `server.js` | Static server and the API routes; proxies to OpenRouter so the key stays server-side |
-| `prompts.js` | Plan, turn and report prompts |
+| `lib/core.js` | All API handlers (OpenRouter + ElevenLabs), access password check |
+| `lib/prompts.js` | Plan, turn and report prompts |
+| `api/*.js` | One-line Vercel function per route, wrapping `lib/core.js` |
+| `server.js` | Local runner: static files, the same handlers, and the in-app key settings |
 | `public/app.js` | Interview loop, camera and recording, UI |
 | `public/voice.js` | Voice engines: ElevenLabs TTS and Scribe (with browser fallbacks), end-of-answer detection |
 | `public/pcm-worklet.js` | Converts mic audio to 16 kHz PCM for Scribe |
@@ -53,7 +73,8 @@ mic ─► PCM worklet (16 kHz) ─── WebSocket (single-use token) ───
 
 - **Turn-based speech:** the candidate can't interrupt the interviewer mid-sentence (no barge-in). The mic is only transcribed while it's the candidate's turn.
 - **ElevenLabs plan limits:** the app prefetches at most 2 sentences at a time and retries when ElevenLabs answers 429 (too many requests). The free tier's character quota can run out quickly.
-- **Local only:** the recording and transcript stay in the browser as downloads. There's no database or candidate login yet.
+- **No storage:** the recording, transcript and report stay in the browser as downloads. There's no database yet.
+- **One shared password:** the hosted version has a single access password, not individual accounts. A candidate taking the interview remotely needs the link and the password.
 - **Shared screen:** the interviewer panel (coverage and transcript) is on the same screen as the candidate. A real deployment would split the candidate view from the recruiter view.
 
 ## Responsible use

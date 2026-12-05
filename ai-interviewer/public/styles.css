@@ -167,3 +167,9 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; font-si
 .level { height: 4px; background: var(--panel-2); border-radius: 2px; margin-top: 8px; overflow: hidden; max-width: 240px; }
 #level-fill { height: 100%; width: 0; background: var(--accent-2); transition: width .1s; }
 @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+
+/* access password + hosted mode */
+.unlock { display: none; }
+body.locked .unlock { display: block; }
+body.locked #view-setup > :not(.unlock) { display: none; }
+.settings.hosted .local-only { display: none; }
