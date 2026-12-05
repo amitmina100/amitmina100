@@ -176,6 +176,7 @@ let tts = browserTts;
 let stt = browserStt;
 let voiceEngine = "browser";
 let elevenVoices = [];
+let elevenUsable = true; // false when the voice check found a problem with the ElevenLabs key
 
 async function setupVoiceEngine() {
   const engineSel = $("engine");
@@ -191,13 +192,58 @@ async function applyEngine() {
     if (!elevenVoices.length) elevenVoices = (await (await api("/api/voices")).json()).voices;
     const saved = localStorage.getItem("interviewer.voice") || config.voiceId;
     fillVoices(elevenVoices.map((v) => ({ id: v.voice_id, name: v.name, preferred: v.voice_id === saved })), true);
-    $("browser-support").textContent = "✓ ElevenLabs voice + Scribe live transcription";
+    checkVoice();
   } else {
     fillVoices(browserVoices(), false);
     $("browser-support").textContent = browserStt.available
       ? "✓ Browser speech recognition available"
       : "⚠ This browser has no speech recognition. Use Chrome or Edge, or type answers.";
   }
+}
+
+// ---------- ElevenLabs key check (runs when the plan screen loads)
+
+async function checkVoice() {
+  const el = $("browser-support");
+  el.className = "muted small";
+  el.textContent = "Checking ElevenLabs…";
+  let result;
+  try {
+    const r = await api("/api/voice-check");
+    result = await r.json();
+    if (!r.ok) result = { ok: false, tts: { error: result.error || `voice check failed (${r.status})` } };
+  } catch (e) {
+    result = { ok: false, tts: { error: e.message } };
+  }
+  if (voiceEngine !== "elevenlabs") return;
+  if (result.ok) {
+    elevenUsable = true;
+    tts = elevenTts;
+    el.className = "ok small";
+    el.textContent = "✓ ElevenLabs voice and live transcription are working";
+    return;
+  }
+  elevenUsable = false;
+  tts = browserTts; // don't hit a failing ElevenLabs request for every sentence
+  showVoiceProblem([...new Set([result.tts?.error, result.stt?.error].filter(Boolean))].join(" "));
+}
+
+// Turns an ElevenLabs error into what to do about it.
+function voiceFixHint(msg) {
+  const where = config.hosted
+    ? "Update ELEVENLABS_API_KEY in Vercel (Settings → Environment Variables), then redeploy."
+    : "Update the ElevenLabs key in the API keys panel on the first screen.";
+  if (/API key ID/i.test(msg)) return `The ElevenLabs key is the key's ID, not the secret key. Use the secret key, which starts with sk_ and is shown only when the key is created. ${where}`;
+  if (/missing the permission|missing_permissions/i.test(msg)) return `The ElevenLabs key is missing a permission (${msg.replace(/^ElevenLabs \d+: /, "")}). In ElevenLabs, give the key Text to Speech and Speech to Text access.`;
+  if (/invalid.?api.?key|ElevenLabs 401/i.test(msg)) return `The ElevenLabs key isn't valid. ${where}`;
+  if (/quota|credit/i.test(msg)) return `ElevenLabs reports a quota or credit problem: ${msg}`;
+  return msg;
+}
+
+function showVoiceProblem(msg) {
+  const el = $("browser-support");
+  el.className = "warn small";
+  el.textContent = `⚠ ${voiceFixHint(msg)} Until it's fixed, the interview uses the browser's built-in voice.`;
 }
 
 function fillVoices(list, allowCustom) {
@@ -228,7 +274,10 @@ Object.assign(hooks, {
   },
   onLevel: (v) => { $("level-fill").style.width = `${Math.round(v * 100)}%`; },
   onAutoEnd: () => endAnswer(),
-  warn: (msg) => { $("voice-warning").textContent = msg; },
+  warn: (msg) => {
+    if (S.active) $("voice-warning").textContent = voiceFixHint(msg);
+    else showVoiceProblem(msg);
+  },
 });
 
 $("test-voice").addEventListener("click", () => tts.say("Hi, I'm your AI interviewer. This is how I'll sound during the conversation."));
@@ -297,7 +346,7 @@ async function startCamera() {
     console.warn("Audio setup failed", e);
   }
   // ElevenLabs transcription needs the mic pipeline; otherwise fall back to the browser.
-  stt = voiceEngine === "elevenlabs" && elevenStt.available ? elevenStt : browserStt;
+  stt = voiceEngine === "elevenlabs" && elevenUsable && elevenStt.available ? elevenStt : browserStt;
   if (!media.stream) return;
   try {
     $("camera").srcObject = media.stream;

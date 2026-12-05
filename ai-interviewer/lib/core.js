@@ -331,6 +331,29 @@ async function health(req, res) {
   sendJson(res, 200, status(req));
 }
 
+// Checks that the ElevenLabs key works for both features the interview needs:
+// text-to-speech (a 3-character sample) and realtime transcription (a token, free).
+async function voiceCheck(req, res) {
+  if (!keys.elevenlabs) return sendJson(res, 200, { configured: false });
+  const probe = async (fn) => {
+    try {
+      const r = await fn();
+      return r.ok ? { ok: true } : { ok: false, error: await elError(r) };
+    } catch (e) {
+      return { ok: false, error: `Couldn't reach ElevenLabs: ${e.message}` };
+    }
+  };
+  const [tts, stt] = await Promise.all([
+    probe(() => elFetch(`/v1/text-to-speech/${encodeURIComponent(env.ELEVENLABS_VOICE_ID || DEFAULT_VOICES[0].voice_id)}?output_format=mp3_22050_32`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "Hi.", model_id: EL.ttsModel }),
+    })),
+    probe(() => elFetch("/v1/single-use-token/realtime_scribe", { method: "POST" })),
+  ]);
+  sendJson(res, 200, { configured: true, ok: tts.ok && stt.ok, tts, stt });
+}
+
 // ---------------------------------------------------------------- routing
 
 // name -> [method, handler, needsAuth]
@@ -342,6 +365,7 @@ export const ROUTES = {
   "stt-token": ["POST", sttToken, true],
   transcribe: ["POST", transcribe, true],
   voices: ["GET", voices, true],
+  "voice-check": ["GET", voiceCheck, true],
   health: ["GET", health, false],
 };
 
