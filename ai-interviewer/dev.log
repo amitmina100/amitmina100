@@ -1,5 +1,0 @@
-(node:2717) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
-(Use `node --trace-warnings ...` to show where the warning was created)
-AI Video Interviewer running at http://localhost:3123
-LLM:   plan=anthropic/claude-opus-5.5 turn=anthropic/claude-sonnet-5.5 report=anthropic/claude-opus-5.5
-Voice: ElevenLabs (tts=eleven_flash_v2_5, stt=scribe_v2_realtime)
