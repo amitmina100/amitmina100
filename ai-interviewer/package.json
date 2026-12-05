@@ -1,0 +1,14 @@
+{
+  "name": "ai-video-interviewer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Adaptive AI voice/video interviewer that builds its questions from a Veblen candidate profile",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
