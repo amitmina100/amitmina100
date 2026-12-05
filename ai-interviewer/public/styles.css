@@ -138,6 +138,10 @@ kbd { font-size: 10.5px; border: 1px solid currentColor; opacity: .6; border-rad
   background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 10px;
 }
 .consent input { margin-top: 3px; flex: none; }
+.check { display: flex; align-items: flex-start; gap: 10px; margin-top: 18px; font-size: 14px; font-weight: 400; color: var(--text); }
+.check input { margin-top: 4px; flex: none; }
+.latency { font: 11.5px 'Geist Mono', ui-monospace, monospace; color: var(--text-3); margin-top: 6px; }
+.latency:empty { display: none; }
 
 /* plan */
 .areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }

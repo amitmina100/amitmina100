@@ -3,6 +3,7 @@
 // Text-to-speech (interviewer voice), same interface for both engines:
 //   begin() / feed(textChunk) / end() for streamed text, say(text), finished(), cancel()
 //   elevenTts: ElevenLabs Flash, fetched sentence by sentence, played in order.
+//   spokenText(): the sentences that actually started playing (for interruptions).
 //   browserTts: the browser's speechSynthesis (fallback).
 //
 // Speech-to-text (candidate), same interface for both engines:
@@ -24,7 +25,66 @@ export const hooks = {
   warn: () => {},            // (message)
   rate: () => 1,
   voice: () => "",
-  silenceMs: () => 2500,
+  silenceMs: () => 2000,      // patience when the answer sounds unfinished
+  onFirstSound: () => {},     // (kind: "filler" | "reply") first audio of an interviewer turn
+};
+
+// ======================================================= end-of-turn timing
+// How long a pause ends the answer depends on what the candidate just said:
+// a finished-sounding sentence ends quickly, a trailing "and…" waits, "let me think" waits longer.
+
+const FAST_END_MS = 850;
+const THINKING_MS = 7000;
+const TRAILING = /\b(and|but|so|because|cause|or|um+|uh+|er+|erm|like|the|a|an|to|of|with|that|which|who|then|if|when|while|my|our|their|we|i|i'm|is|was|were|are|for|in|on|at|from|by|about|basically|actually|kind of|sort of|you know)$/i;
+const THINKING = /\b(let me think|let me see|give me a (second|sec|moment|minute)|hold on|one (second|sec|moment)|just a (second|sec|moment)|good question|tough question|hmm+|that's a (good|tough|hard|great) (one|question))$/i;
+
+export function endOfTurnMs(text) {
+  const t = (text || "").trim().toLowerCase().replace(/[\s.,!?…-]+$/, "");
+  if (!t) return hooks.silenceMs();
+  if (THINKING.test(t)) return THINKING_MS;
+  if (TRAILING.test(t)) return hooks.silenceMs();
+  return FAST_END_MS;
+}
+
+// ======================================================= barge-in (candidate interrupts)
+// While the interviewer is thinking or speaking, watch the mic. The browser's echo
+// cancellation removes most of the interviewer's own voice; the threshold also adapts to
+// whatever echo is left. Sustained speech (~0.4 s) triggers onTrigger(preroll), where
+// preroll is the last 0.8 s of audio so the candidate's first words aren't lost.
+
+export const bargeIn = {
+  enabled: true,
+  armed: false,
+  onTrigger: null,
+  ring: [],
+  score: 0,
+  floor: 0.008,
+  armedAt: 0,
+
+  arm(cb) {
+    if (!this.enabled || !audioGraph.worklet) return;
+    this.armed = true; this.onTrigger = cb; this.score = 0; this.armedAt = performance.now();
+  },
+  disarm() { this.armed = false; this.onTrigger = null; this.score = 0; },
+
+  push({ pcm, rms }) {
+    this.ring.push(pcm);
+    if (this.ring.length > 15) this.ring.shift();
+    if (!this.armed) return;
+    hooks.onLevel(Math.min(1, rms / 0.15));
+    const threshold = Math.max(0.03, this.floor * 3.5);
+    if (rms > threshold && performance.now() - this.armedAt > 300) {
+      this.score += 1;
+      if (this.score >= 4) {
+        const cb = this.onTrigger;
+        this.disarm();
+        cb?.(this.ring.slice(-8));
+      }
+    } else {
+      this.score = Math.max(0, this.score - 0.5); // brief dips between syllables don't reset it
+      if (rms <= threshold) this.floor = this.floor * 0.92 + rms * 0.08; // learn residual echo / room noise
+    }
+  },
 };
 
 const SENTENCE = /^([\s\S]*?[.!?])(\s+)/;
@@ -56,7 +116,7 @@ export const audioGraph = {
       this.worklet = new AudioWorkletNode(this.ctx, "pcm-capture");
       mic.connect(this.worklet);
       this.worklet.connect(this.ctx.destination); // outputs silence; keeps the node running
-      this.worklet.port.onmessage = (e) => this.onChunk?.(e.data);
+      this.worklet.port.onmessage = (e) => { bargeIn.push(e.data); this.onChunk?.(e.data); };
     }
   },
 
@@ -81,8 +141,20 @@ function makeQueueTts(speakOne) {
     waiters: [],
     gen: 0,
     spoken: "",
+    played: [],
+    filler: null,      // promise of a filler sound ("Mm-hm.") playing before the reply
+    sounded: false,
 
-    begin() { this.buffer = ""; this.streamDone = false; this.spoken = ""; },
+    begin() { this.buffer = ""; this.streamDone = false; this.spoken = ""; this.played = []; this.sounded = false; },
+    spokenText() { return this.played.join(" "); },
+    // Play a short pre-made sound right away while the reply is still being written.
+    playFiller(blob) {
+      if (this.playing || this.played.length || !speakOne.playFiller) return false;
+      if (!this.sounded) { this.sounded = true; hooks.onFirstSound("filler"); }
+      hooks.setOrb("speaking");
+      this.filler = speakOne.playFiller(blob).then(() => { if (!this.playing) hooks.setOrb("thinking"); });
+      return true;
+    },
     feed(text) {
       this.buffer += text;
       let m;
@@ -108,10 +180,15 @@ function makeQueueTts(speakOne) {
       if (this.playing) return;
       this.playing = true;
       const gen = this.gen;
+      if (this.filler) { await this.filler; this.filler = null; }
       while (this.queue.length && gen === this.gen) {
         const item = this.queue.shift();
+        const ready = await speakOne.ready?.(item);
+        if (gen !== this.gen) break;
         hooks.setOrb("speaking");
-        await speakOne.play(item);
+        this.played.push(item.text);
+        if (this.played.length === 1) hooks.onFirstSound("reply");
+        await speakOne.play(item, ready);
       }
       if (gen === this.gen) { this.playing = false; this.check(); }
     },
@@ -129,6 +206,7 @@ function makeQueueTts(speakOne) {
       this.buffer = "";
       this.playing = false;
       this.streamDone = true;
+      this.filler = null;
       speakOne.stop();
       this.check();
     },
@@ -223,8 +301,9 @@ export const elevenTts = makeQueueTts({
     const audio = withTtsSlot(() => fetchTts(body)).catch((e) => e);
     return { text, audio };
   },
-  async play(item) {
-    const result = await item.audio;
+  ready: (item) => item.audio,
+  playFiller: (blob) => playBlob(blob),
+  async play(item, result) {
     if (result instanceof Blob) return playBlob(result);
     // ElevenLabs failed for this sentence: say it with the browser voice so the interview continues.
     hooks.warn(`ElevenLabs voice error: ${result.message}. Using the browser voice for now.`);
@@ -233,8 +312,31 @@ export const elevenTts = makeQueueTts({
   stop() { stopCurrentAudio?.(); },
 });
 
+// Short backchannel sounds, generated once per voice at the start of an interview.
+const FILLER_TEXTS = ["Mm-hm.", "Okay.", "Mm.", "Right."];
+export const fillers = {
+  voice: null,
+  blobs: [],
+  last: -1,
+  async load() {
+    const voice = hooks.voice();
+    if (this.voice === voice && this.blobs.length) return;
+    this.voice = voice; this.blobs = [];
+    const results = await Promise.all(FILLER_TEXTS.map((text) =>
+      withTtsSlot(() => fetchTts({ text, voiceId: voice, speed: hooks.rate() })).catch(() => null)));
+    if (this.voice === voice) this.blobs = results.filter(Boolean);
+  },
+  pick() {
+    if (!this.blobs.length) return null;
+    let i = Math.floor(Math.random() * this.blobs.length);
+    if (i === this.last && this.blobs.length > 1) i = (i + 1) % this.blobs.length;
+    this.last = i;
+    return this.blobs[i];
+  },
+};
+
 // ======================================================= end-of-answer detection (local VAD)
-// Shared by ElevenLabs STT: the answer ends after `silenceMs` of quiet once speech was heard.
+// Shared by ElevenLabs STT: the answer ends after a pause (length from endOfTurnMs) once speech was heard.
 
 function makeVad() {
   return {
@@ -284,15 +386,17 @@ export const elevenStt = {
 
   get available() { return Boolean(audioGraph.worklet); },
 
-  start() {
+  // preroll: audio captured just before listening started (when the candidate interrupted).
+  start(preroll = []) {
     this.listening = true;
     this.committed = [];
     this.partial = "";
-    this.pcm = [];
-    this.pending = [];
+    this.pcm = [...preroll];
+    this.pending = [...preroll];
     this.live = false;
     this.startedAt = this.lastTextAt = performance.now();
     this.vad.reset();
+    if (preroll.length) this.vad.heard = true;
     this.render();
     audioGraph.onChunk = (d) => this.onChunk(d);
     this.ticker = setInterval(() => this.checkEnd(), 100);
@@ -376,11 +480,12 @@ export const elevenStt = {
 
   checkEnd() {
     if (!this.listening) return;
-    const silence = hooks.silenceMs();
-    const hasText = this.committed.length || this.partial;
-    const vadEnd = this.vad.heard && this.vad.silentFor() >= silence;
+    const text = [...this.committed, this.partial].join(" ");
+    // Without live captions we can't tell whether the sentence sounds finished: be patient.
+    const wait = this.live ? endOfTurnMs(text) : hooks.silenceMs();
+    const vadEnd = this.vad.heard && this.vad.silentFor() >= wait;
     // Backup for noisy rooms where the level never drops: no new words for a while.
-    const textEnd = this.live && hasText && performance.now() - this.lastTextAt >= silence + 2500;
+    const textEnd = this.live && text.trim() && performance.now() - this.lastTextAt >= Math.max(wait, hooks.silenceMs()) + 2500;
     const tooLong = performance.now() - this.startedAt > 5 * 60_000;
     if (vadEnd || textEnd || tooLong) hooks.onAutoEnd();
   },
@@ -404,7 +509,7 @@ export const elevenStt = {
     if (this.live && this.ws?.readyState === 1) {
       if (this.partial) {
         // Force-commit the last words and wait briefly for the final transcript.
-        const committed = new Promise((resolve) => { this.commitWaiter = resolve; setTimeout(resolve, 1500); });
+        const committed = new Promise((resolve) => { this.commitWaiter = resolve; setTimeout(resolve, 700); });
         this.send(new ArrayBuffer(3200), true);
         await committed;
         this.commitWaiter = null;
@@ -473,6 +578,7 @@ export const browserStt = {
 
   start() {
     this.listening = true;
+    clearTimeout(this.timer);
     this.finalText = "";
     this.interim = "";
     this.render();
@@ -491,7 +597,7 @@ export const browserStt = {
       this.interim = interim;
       this.render();
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => { if (this.listening && this.text()) hooks.onAutoEnd(); }, hooks.silenceMs());
+      this.timer = setTimeout(() => { if (this.listening && this.text()) hooks.onAutoEnd(); }, Math.max(1200, endOfTurnMs(this.text())));
     };
     this.rec.onerror = (e) => {
       if (["not-allowed", "service-not-allowed", "audio-capture", "network"].includes(e.error)) {

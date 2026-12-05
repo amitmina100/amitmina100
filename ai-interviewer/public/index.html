@@ -124,10 +124,14 @@
           <label>Speaking rate
             <input type="range" id="rate" min="0.8" max="1.2" step="0.05" value="1" />
           </label>
-          <label>End-of-answer pause <span class="muted" id="silence-label">2.5s</span>
-            <input type="range" id="silence" min="1" max="5" step="0.5" value="2.5" />
+          <label>Patience when an answer trails off <span class="muted" id="silence-label">2s</span>
+            <input type="range" id="silence" min="1" max="4" step="0.5" value="2" />
           </label>
         </div>
+        <label class="check">
+          <input type="checkbox" id="barge-in" checked />
+          <span>Let the candidate interrupt the interviewer <span class="muted">· works best when the candidate wears headphones</span></span>
+        </label>
         <div class="row">
           <button id="test-voice">▶ Test voice</button>
           <span class="muted small" id="browser-support"></span>
@@ -181,6 +185,7 @@
           <div class="side-head">
             <h3>Interviewer panel</h3>
             <span class="muted small">hide this from the candidate</span>
+            <div class="latency" id="latency"></div>
           </div>
           <div id="coverage"></div>
           <h3>Transcript</h3>

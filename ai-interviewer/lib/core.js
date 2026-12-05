@@ -192,7 +192,7 @@ async function turn(req, res) {
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
   try {
-    const r = await llmRequest(MODELS.turn, turnMessages(body), { stream: true, maxTokens: 1500 });
+    const r = await llmRequest(MODELS.turn, turnMessages(body), { stream: true, maxTokens: 1500, temperature: 0.7 });
     if (!r.ok) throw new Error(`LLM error ${r.status}: ${(await r.text()).slice(0, 500)}`);
 
     let full = "";        // everything the model has produced
@@ -265,7 +265,7 @@ async function tts(req, res) {
       text,
       model_id: EL.ttsModel,
       ...(previousText ? { previous_text: String(previousText).slice(-500) } : {}),
-      voice_settings: { stability: 0.5, similarity_boost: 0.75, speed: Math.min(1.2, Math.max(0.7, Number(speed) || 1)) },
+      voice_settings: { stability: 0.4, similarity_boost: 0.75, use_speaker_boost: true, speed: Math.min(1.2, Math.max(0.7, Number(speed) || 1)) },
     }),
   });
   if (!r.ok) return sendJson(res, r.status, { error: await elError(r) });

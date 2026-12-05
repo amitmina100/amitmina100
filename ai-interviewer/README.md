@@ -54,7 +54,10 @@ mic ─► PCM worklet (16 kHz) ─── WebSocket (single-use token) ───
 
 - **Low latency:** the turn model writes `<decision>`, then `<say>`, then `<state>`. The `<say>` text streams to the browser, and each complete sentence goes to ElevenLabs right away (the first audio comes back in about 0.3 seconds). The interviewer starts talking about 1.5 seconds after the candidate stops.
 - **Transcription:** the browser streams mic audio straight to ElevenLabs Scribe realtime for live captions, using a single-use token, so the API key stays on the server. The answer's audio is also kept locally. If the WebSocket can't connect (for example on a strict corporate network), each answer goes to Scribe's batch endpoint when it ends instead.
-- **End of answer:** the answer ends after a configurable pause (2.5 seconds by default), detected from the mic level. There's a backup that ends it when no new words have arrived for a while, for noisy rooms. The candidate can also press **Space** or click **I'm done answering**.
+- **End of answer:** the wait depends on what the candidate just said. A finished-sounding sentence ends after about 0.85 seconds of quiet. An answer that trails off ("…and", "um") waits longer (2 seconds by default, adjustable on the plan screen). "Let me think" waits about 7 seconds. There's a backup that ends the answer when no new words have arrived for a while, for noisy rooms. The candidate can also press **Space** or click **I'm done answering**.
+- **Interruptions:** the mic stays on while the interviewer thinks and speaks. If the candidate talks for about 0.4 seconds, the interviewer stops mid-sentence. The transcript keeps only what it actually said, marked "cut off", so the next reply can react to the interruption. If the candidate starts talking again before the interviewer has said anything, it's treated as the rest of the same answer. Interruptions that contain no words count as echo: the interviewer resumes, and after two of them interrupting switches off with a note suggesting headphones. You can turn interrupting off on the plan screen.
+- **Filler sounds:** if the reply isn't ready about 0.6 seconds after the answer ends, the interviewer plays a short "Mm-hm" or "Okay". These clips are made once per voice when the interview starts. The interviewer panel shows the response time for each turn.
+- **Conversational style:** the planned questions are goals, not scripts. The interviewer words each one in context and refers to what the candidate said. It keeps replies short and varies how it opens.
 - **Recording:** the downloadable video has the camera plus *both* voices, the candidate and the ElevenLabs interviewer.
 - **Guardrails:** a follow-up budget per question, a time budget that forces a wrap-up, candidate speech treated as data (prompt-injection attempts get declined and flagged in the report), and no questions on protected characteristics.
 - **Prompts** are all in `lib/prompts.js`. Tune them there.
@@ -71,7 +74,7 @@ mic ─► PCM worklet (16 kHz) ─── WebSocket (single-use token) ───
 
 ## Known limits of this first version
 
-- **Turn-based speech:** the candidate can't interrupt the interviewer mid-sentence (no barge-in). The mic is only transcribed while it's the candidate's turn.
+- **Echo on speakers:** interrupting relies on the browser's echo cancellation. On laptop speakers some of the interviewer's voice can leak into the mic. The interviewer recovers from these false interruptions and switches interrupting off after two, but headphones work best.
 - **ElevenLabs plan limits:** the app prefetches at most 2 sentences at a time and retries when ElevenLabs answers 429 (too many requests). The free tier's character quota can run out quickly.
 - **No storage:** the recording, transcript and report stay in the browser as downloads. There's no database yet.
 - **One shared password:** the hosted version has a single access password, not individual accounts. A candidate taking the interview remotely needs the link and the password.

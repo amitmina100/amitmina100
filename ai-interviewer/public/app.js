@@ -3,7 +3,7 @@
 // the browser's Web Speech API. Video: getUserMedia preview + MediaRecorder.
 
 import { api, password, setUnauthorizedHandler } from "./api.js";
-import { hooks, audioGraph, elevenTts, elevenStt, browserTts, browserStt, browserVoices } from "./voice.js";
+import { hooks, audioGraph, elevenTts, elevenStt, browserTts, browserStt, browserVoices, bargeIn, fillers } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -12,7 +12,7 @@ const S = {
   durationMin: 20,
   maxFollowUps: 2,
   plan: null,
-  transcript: [],          // [{role: 'interviewer'|'candidate', text, decision?}]
+  transcript: [],          // [{role: 'interviewer'|'candidate', text, decision?, interrupted?}]
   coverage: [],            // [{focus_area_id, evidence, note}]
   currentQuestionId: null,
   followUpsOnCurrent: 0,
@@ -21,6 +21,10 @@ const S = {
   active: false,
   report: null,
   busy: true,              // true while the interviewer is thinking or speaking
+  fromBarge: false,        // the current answer began by interrupting the interviewer
+  falseBarges: 0,          // interruptions that contained no words (likely echo of the interviewer)
+  answerPrefix: "",        // candidate kept talking after a pause: their earlier words, to join with the rest
+  turnClock: null,         // timings for the response-time readout
 };
 
 // ======================================================= navigation
@@ -267,6 +271,12 @@ Object.assign(hooks, {
   rate: () => Number($("rate").value),
   voice: () => ($("voice").value === "__custom" ? $("custom-voice").value.trim() : $("voice").value),
   silenceMs: () => Number($("silence").value) * 1000,
+  onFirstSound: (kind) => {
+    const c = S.turnClock;
+    if (!c || c[kind] != null) return;
+    c[kind] = (performance.now() - c.start) / 1000;
+    renderLatency();
+  },
   onLive: ({ final, interim, note }) => {
     $("live-text").innerHTML = note
       ? `<span class="interim">${esc(note)}</span>`
@@ -285,12 +295,33 @@ $("skip-speech").addEventListener("click", () => tts.cancel());
 
 // ======================================================= answering
 
-function startListening() {
+function startListening(preroll = []) {
   S.busy = false;
+  bargeIn.disarm();
   setOrb("listening");
-  setStatus("Listening…");
+  setStatus(S.answerPrefix ? "Go on…" : "Listening…");
   $("done-answer").disabled = false;
-  stt.start();
+  stt.start(preroll);
+}
+
+// The candidate started talking while the interviewer was thinking or speaking.
+let currentTurn = null;
+function onBargeIn(preroll) {
+  const turn = currentTurn;
+  if (!turn || !S.active) return;
+  turn.interrupted = true;
+  turn.preroll = preroll;
+  turn.controller?.abort();
+  tts.cancel();
+}
+
+function renderLatency() {
+  const c = S.turnClock;
+  if (!c) return;
+  const parts = [];
+  if (c.filler != null) parts.push(`sound ${c.filler.toFixed(1)}s`);
+  if (c.reply != null) parts.push(`reply ${c.reply.toFixed(1)}s`);
+  $("latency").textContent = parts.length ? `Response time: ${parts.join(" · ")}` : "";
 }
 
 // Called when the candidate finishes (pause detected, Space, or the button).
@@ -299,9 +330,33 @@ async function endAnswer() {
   S.busy = true;
   $("done-answer").disabled = true;
   setOrb("thinking");
+  setStatus("Thinking…");
+  S.turnClock = { start: performance.now() };
+  // A human says "mm-hm" within a beat. If the reply isn't ready in ~0.6 s, play a short sound.
+  clearTimeout(S.fillerTimer);
+  if (tts === elevenTts) {
+    S.fillerTimer = setTimeout(() => {
+      const blob = fillers.pick();
+      if (blob && S.active && S.busy && !tts.played.length) tts.playFiller(blob);
+    }, 600);
+  }
   const text = await stt.finish();
   if (!S.active) return;
+  if (!text && S.fromBarge) {
+    // Nothing was said: probably the mic picking up the interviewer's own voice.
+    S.fromBarge = false;
+    if (++S.falseBarges >= 2 && bargeIn.enabled) {
+      bargeIn.enabled = false;
+      S.stickyWarning = "Interrupting is now off: the microphone seems to pick up the interviewer's voice. Headphones fix this.";
+      $("voice-warning").textContent = S.stickyWarning;
+    }
+    if (S.answerPrefix) { const t = S.answerPrefix; S.answerPrefix = ""; return submitAnswer(t); }
+    return runInterviewerTurn(); // pick up where it left off
+  }
+  S.fromBarge = false;
   if (!text) {
+    clearTimeout(S.fillerTimer);
+    if (S.answerPrefix) { const t = S.answerPrefix; S.answerPrefix = ""; return submitAnswer(t); }
     $("interview-error").textContent = "I didn't catch that. Please answer again, or type below.";
     return startListening();
   }
@@ -321,6 +376,7 @@ $("type-form").addEventListener("submit", (e) => {
   if (!t || !S.active || S.busy) return;
   $("type-input").value = "";
   S.busy = true;
+  S.turnClock = { start: performance.now() };
   stt.stop();
   $("done-answer").disabled = true;
   submitAnswer(t);
@@ -408,35 +464,91 @@ $("start-interview").addEventListener("click", async () => {
   renderCoverage();
   renderTranscript();
   startTimer();
+  bargeIn.enabled = $("barge-in").checked;
+  Object.assign(S, { answerPrefix: "", fromBarge: false, falseBarges: 0, stickyWarning: "" });
+  $("latency").textContent = "";
   await startCamera();
+  if (tts === elevenTts) fillers.load(); // in the background
 
   const opening = S.plan.opening || `Hi, I'm an AI interviewer. ${S.plan.questions[0].text}`;
-  addTurn("interviewer", opening, "opening");
   $("caption").textContent = opening;
   setStatus("Speaking");
+  const turn = (currentTurn = { interrupted: false });
+  bargeIn.arm(onBargeIn);
   await tts.say(opening);
-  if (S.active) startListening();
+  currentTurn = null;
+  if (!S.active) return;
+  if (turn.interrupted) {
+    const spoken = tts.spokenText();
+    addTurn("interviewer", spoken ? `${spoken} …` : "(started to greet the candidate)", "opening", true);
+    S.fromBarge = true;
+    return startListening(turn.preroll);
+  }
+  addTurn("interviewer", opening, "opening");
+  startListening();
 });
 
 async function submitAnswer(text) {
+  if (S.answerPrefix) { text = `${S.answerPrefix} ${text}`; S.answerPrefix = ""; }
   addTurn("candidate", text);
   $("live-text").textContent = "";
   await runInterviewerTurn();
 }
 
+// The candidate interrupted. Record only what the interviewer actually said, then listen.
+function handleInterruption(turn, final) {
+  clearTimeout(S.fillerTimer);
+  const spoken = tts.spokenText();
+  if (!spoken) {
+    // Interrupted before saying anything: the candidate wasn't finished. Treat what comes
+    // next as the rest of the same answer.
+    const last = S.transcript.at(-1);
+    if (last?.role === "candidate") {
+      S.transcript.pop();
+      S.answerPrefix = last.text;
+      renderTranscript();
+    }
+    $("caption").textContent = "";
+    S.fromBarge = true;
+    return startListening(turn.preroll);
+  }
+  const decision = final?.decision || "follow_up";
+  // Only move the interview forward if most of the reply was heard.
+  if (final && spoken.length >= 0.7 * final.say.length) applyTurnState(final);
+  else if (final?.coverage?.length) { S.coverage = final.coverage; renderCoverage(); }
+  addTurn("interviewer", `${spoken} …`, decision, true);
+  $("caption").textContent = spoken + " …";
+  S.fromBarge = true;
+  startListening(turn.preroll);
+}
+
+function applyTurnState(final) {
+  if (final.coverage?.length) S.coverage = final.coverage;
+  if (final.decision === "follow_up") {
+    S.followUpsOnCurrent++;
+  } else if (final.decision === "next_question") {
+    if (final.question_id) { S.currentQuestionId = final.question_id; S.asked.add(final.question_id); }
+    S.followUpsOnCurrent = 0;
+  }
+  renderCoverage();
+}
+
 async function runInterviewerTurn() {
   $("retry-turn").hidden = true;
   $("interview-error").textContent = "";
-  $("voice-warning").textContent = "";
+  $("voice-warning").textContent = S.stickyWarning || "";
   setOrb("thinking");
   setStatus("Thinking…");
   $("caption").textContent = "";
 
   let final = null;
   tts.begin();
+  const turn = (currentTurn = { interrupted: false, controller: new AbortController() });
+  bargeIn.arm(onBargeIn);
   try {
     const r = await api("/api/turn", {
       method: "POST",
+      signal: turn.controller.signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         plan: S.plan,
@@ -468,8 +580,10 @@ async function runInterviewerTurn() {
         buf = buf.slice(idx + 2);
         const event = block.match(/^event: (.*)$/m)?.[1];
         const data = JSON.parse(block.match(/^data: (.*)$/m)?.[1] || "{}");
+        if (turn.interrupted) break;
         if (event === "say") {
           if (!S.active) continue;
+          clearTimeout(S.fillerTimer);
           setStatus("Speaking");
           $("caption").textContent += data.text;
           tts.feed(data.text);
@@ -479,6 +593,10 @@ async function runInterviewerTurn() {
     }
     if (!final || !final.say) throw new Error("The interviewer returned an empty reply.");
   } catch (e) {
+    if (turn.interrupted) { currentTurn = null; return handleInterruption(turn, final); }
+    clearTimeout(S.fillerTimer);
+    currentTurn = null;
+    bargeIn.disarm();
     tts.cancel();
     setOrb("");
     setStatus("Error");
@@ -486,21 +604,17 @@ async function runInterviewerTurn() {
     $("retry-turn").hidden = false;
     return;
   }
+  if (turn.interrupted) { currentTurn = null; return handleInterruption(turn, final); }
   tts.end();
 
-  // Update interview state from the model's decision.
-  if (final.coverage?.length) S.coverage = final.coverage;
-  if (final.decision === "follow_up") {
-    S.followUpsOnCurrent++;
-  } else if (final.decision === "next_question") {
-    if (final.question_id) { S.currentQuestionId = final.question_id; S.asked.add(final.question_id); }
-    S.followUpsOnCurrent = 0;
-  }
-  addTurn("interviewer", final.say, final.decision);
-  renderCoverage();
-
   await tts.finished();
+  currentTurn = null;
   if (!S.active) return;
+  if (turn.interrupted) return handleInterruption(turn, final);
+
+  // Update interview state from the model's decision.
+  applyTurnState(final);
+  addTurn("interviewer", final.say, final.decision);
   if (final.decision === "wrap_up") return endInterview();
   startListening();
 }
@@ -511,8 +625,8 @@ $("end-interview").addEventListener("click", () => {
   endInterview();
 });
 
-function addTurn(role, text, decision) {
-  S.transcript.push({ role, text, decision, atMin: Number(elapsedMin().toFixed(2)) });
+function addTurn(role, text, decision, interrupted = false) {
+  S.transcript.push({ role, text, decision, ...(interrupted ? { interrupted: true } : {}), atMin: Number(elapsedMin().toFixed(2)) });
   renderTranscript();
 }
 
@@ -520,7 +634,7 @@ function renderTranscript() {
   const labels = { follow_up: "follow-up", next_question: "new question", answer_candidate: "clarification", wrap_up: "wrap-up", opening: "opening" };
   $("transcript").innerHTML = S.transcript.map((t) => `
     <div class="t ${t.role}">
-      <div class="who">${t.role}${t.decision ? `<span class="badge">${labels[t.decision] || t.decision}</span>` : ""}</div>
+      <div class="who">${t.role}${t.decision ? `<span class="badge">${labels[t.decision] || t.decision}</span>` : ""}${t.interrupted ? `<span class="badge">cut off</span>` : ""}</div>
       <div>${esc(t.text)}</div>
     </div>`).join("");
   $("transcript").scrollTop = $("transcript").scrollHeight;
@@ -543,6 +657,10 @@ function renderCoverage() {
 async function endInterview() {
   if (!S.active) return;
   S.active = false;
+  bargeIn.disarm();
+  clearTimeout(S.fillerTimer);
+  currentTurn?.controller?.abort();
+  currentTurn = null;
   stt.stop();
   tts.cancel();
   clearInterval(timerHandle);
