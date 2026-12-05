@@ -3,17 +3,22 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AI Video Interviewer</title>
+  <title>Unturing Interview</title>
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="dot"></span> AI Video Interviewer</div>
+    <div class="brand serif"><svg width="22" height="22" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26 12H12v40h14M38 52h14V29"/><circle cx="50" cy="13" r="7" fill="var(--friend)" stroke="none"/></svg>Unturing <span class="brand-tag">Interview</span></div>
     <ol class="steps">
-      <li data-step="setup" class="active">1. Profile</li>
-      <li data-step="plan">2. Plan</li>
-      <li data-step="interview">3. Interview</li>
-      <li data-step="report">4. Report</li>
+      <li data-step="setup" class="active"><i>1</i>Profile</li>
+      <li data-step="plan"><i>2</i>Plan</li>
+      <li data-step="interview"><i>3</i>Interview</li>
+      <li data-step="report"><i>4</i>Report</li>
     </ol>
   </header>
 
@@ -21,7 +26,7 @@
     <!-- ============ 1. SETUP ============ -->
     <section id="view-setup" class="view active">
       <div class="card unlock" id="unlock">
-        <h1>Access password</h1>
+        <h1 class="serif">Access password</h1>
         <p class="muted">This interviewer is private. Enter the password you set as <code>APP_PASSWORD</code>.</p>
         <form id="unlock-form" class="row">
           <input id="pw" type="password" placeholder="Password" autocomplete="current-password" style="max-width:320px" />
@@ -47,8 +52,13 @@
         </div>
       </details>
 
+      <div class="hero">
+        <h1 class="serif">Interview the person behind the profile.</h1>
+        <p class="hero-sub">Paste a Veblen profile. An AI interviewer plans the conversation, asks adaptive follow-ups by voice, and scores every claim against what the candidate actually says.</p>
+      </div>
+
       <div class="card">
-        <h1>Candidate profile</h1>
+        <h2 class="card-title serif">Candidate profile</h2>
         <p class="muted">Paste the Veblen-generated profile. The interviewer builds its questions from it and checks the profile's claims during the conversation.</p>
         <textarea id="profile" rows="14" placeholder="Paste the candidate's Veblen profile here…"></textarea>
         <div class="row">
@@ -88,7 +98,7 @@
     <!-- ============ 2. PLAN ============ -->
     <section id="view-plan" class="view">
       <div class="card">
-        <h1>Interview plan</h1>
+        <h1 class="serif">Interview plan</h1>
         <p id="plan-summary" class="lead"></p>
         <h2>Focus areas</h2>
         <div id="plan-areas" class="areas"></div>
@@ -99,7 +109,7 @@
       </div>
 
       <div class="card">
-        <h2>Voice &amp; device check</h2>
+        <h2 style="margin-top:0">Voice &amp; device check</h2>
         <div class="grid3">
           <label>Voice engine
             <select id="engine">
@@ -145,7 +155,7 @@
             </div>
             <div class="tile">
               <video id="camera" autoplay muted playsinline></video>
-              <div class="tile-label">Candidate <span class="rec" id="rec-indicator">● REC</span></div>
+              <div class="tile-label">Candidate <span class="rec" id="rec-indicator">● rec</span></div>
             </div>
           </div>
 
@@ -182,7 +192,7 @@
     <!-- ============ 4. REPORT ============ -->
     <section id="view-report" class="view">
       <div class="card" id="report-loading">
-        <h1>Generating report…</h1>
+        <h1 class="serif">Generating report…</h1>
         <p class="muted">Scoring each focus area against the rubric, with evidence quoted from the transcript.</p>
         <div class="spinner"></div>
       </div>

@@ -586,7 +586,7 @@ function renderReport() {
   $("report").hidden = false;
   $("report").innerHTML = `
     <div class="card">
-      <h1>Interview report${S.plan.candidate_name ? ` — ${esc(S.plan.candidate_name)}` : ""}</h1>
+      <h1 class="serif">Interview report${S.plan.candidate_name ? ` — ${esc(S.plan.candidate_name)}` : ""}</h1>
       <div class="rec-badge ${recClass}">${esc((R.recommendation || "").replace(/_/g, " "))}</div>
       <p class="lead">${esc(R.overall_summary || "")}</p>
       <p class="muted">${esc(R.recommendation_rationale || "")}</p>
