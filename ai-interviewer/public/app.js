@@ -1,6 +1,8 @@
 // AI Video Interviewer: browser side.
-// Voice: Web Speech API (speechSynthesis for the interviewer, SpeechRecognition
-// for the candidate). Video: getUserMedia preview + MediaRecorder.
+// Voice: ElevenLabs (TTS + Scribe realtime STT) when a key is configured, otherwise
+// the browser's Web Speech API. Video: getUserMedia preview + MediaRecorder.
+
+import { hooks, audioGraph, elevenTts, elevenStt, browserTts, browserStt, browserVoices } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -97,178 +99,146 @@ $("back-setup").addEventListener("click", () => show("setup"));
 $("consent").addEventListener("change", () => ($("start-interview").disabled = !$("consent").checked));
 $("silence").addEventListener("input", () => ($("silence-label").textContent = `${$("silence").value}s`));
 
-// ======================================================= text-to-speech
+// ======================================================= settings (API keys)
 
-const tts = {
-  voice: null,
-  buffer: "",          // streamed text not yet spoken
-  pending: 0,          // utterances queued but not finished
-  streamDone: true,
-  waiters: [],
+let config = { openrouterConfigured: false, elevenlabsConfigured: false, voiceId: "" };
 
-  init() {
-    const fill = () => {
-      const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
-      if (!voices.length) return;
-      const preferred = ["Google US English", "Samantha", "Microsoft Aria", "Microsoft Jenny", "Daniel", "Google UK English Female"];
-      const best = preferred.map((n) => voices.find((v) => v.name.includes(n))).find(Boolean) || voices[0];
-      $("voice").innerHTML = voices.map((v) => `<option value="${esc(v.name)}" ${v === best ? "selected" : ""}>${esc(v.name)} (${v.lang})</option>`).join("");
-      this.voice = best;
-    };
-    fill();
-    speechSynthesis.onvoiceschanged = fill;
-    $("voice").addEventListener("change", () => {
-      this.voice = speechSynthesis.getVoices().find((v) => v.name === $("voice").value);
-    });
+function renderSettings() {
+  const badge = (ok) => ok ? `<span class="ok">✓ configured</span>` : `<span class="warn">not set</span>`;
+  $("or-status").innerHTML = badge(config.openrouterConfigured);
+  $("el-status").innerHTML = badge(config.elevenlabsConfigured);
+  $("settings").open = !config.openrouterConfigured;
+  $("settings-summary").textContent = config.openrouterConfigured
+    ? `API keys: OpenRouter ✓ · ElevenLabs ${config.elevenlabsConfigured ? "✓" : "– (browser voices)"}`
+    : "API keys: add your OpenRouter key to start";
+}
+
+async function loadConfig() {
+  try {
+    config = await (await fetch("/api/health")).json();
+  } catch { /* server unreachable: keep defaults */ }
+  renderSettings();
+  setupVoiceEngine();
+}
+
+$("save-keys").addEventListener("click", async () => {
+  const body = { openrouterKey: $("or-key").value.trim(), elevenlabsKey: $("el-key").value.trim() };
+  if (!body.openrouterKey && !body.elevenlabsKey) return;
+  const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) return ($("settings-msg").textContent = data.error);
+  config = data;
+  $("or-key").value = $("el-key").value = "";
+  $("settings-msg").textContent = "Saved to .env on this computer.";
+  renderSettings();
+  setupVoiceEngine();
+});
+
+// ======================================================= voice engine selection
+
+let tts = browserTts;
+let stt = browserStt;
+let voiceEngine = "browser";
+let elevenVoices = [];
+
+async function setupVoiceEngine() {
+  const engineSel = $("engine");
+  engineSel.querySelector('[value="elevenlabs"]').disabled = !config.elevenlabsConfigured;
+  if (!engineSel.dataset.touched) engineSel.value = config.elevenlabsConfigured ? "elevenlabs" : "browser";
+  await applyEngine();
+}
+
+async function applyEngine() {
+  voiceEngine = $("engine").value;
+  tts = voiceEngine === "elevenlabs" ? elevenTts : browserTts;
+  if (voiceEngine === "elevenlabs") {
+    if (!elevenVoices.length) elevenVoices = (await (await fetch("/api/voices")).json()).voices;
+    fillVoices(elevenVoices.map((v) => ({ id: v.voice_id, name: v.name, preferred: v.voice_id === config.voiceId })), true);
+    $("browser-support").textContent = "✓ ElevenLabs voice + Scribe live transcription";
+  } else {
+    fillVoices(browserVoices(), false);
+    $("browser-support").textContent = browserStt.available
+      ? "✓ Browser speech recognition available"
+      : "⚠ This browser has no speech recognition. Use Chrome or Edge, or type answers.";
+  }
+}
+
+function fillVoices(list, allowCustom) {
+  const sel = $("voice");
+  sel.innerHTML = list.map((v) => `<option value="${esc(v.id)}" ${v.preferred ? "selected" : ""}>${esc(v.name)}</option>`).join("")
+    + (allowCustom ? `<option value="__custom">Custom voice ID…</option>` : "");
+  $("custom-voice").hidden = sel.value !== "__custom";
+}
+
+$("engine").addEventListener("change", () => { $("engine").dataset.touched = "1"; applyEngine(); });
+$("voice").addEventListener("change", () => {
+  $("custom-voice").hidden = $("voice").value !== "__custom";
+  if (voiceEngine === "elevenlabs" && $("voice").value !== "__custom") {
+    // Remember the choice for next time.
+    fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voiceId: $("voice").value }) });
+  }
+});
+speechSynthesis.onvoiceschanged = () => { if (voiceEngine === "browser") fillVoices(browserVoices(), false); };
+
+Object.assign(hooks, {
+  setOrb: (m) => setOrb(m),
+  setStatus: (t) => setStatus(t),
+  rate: () => Number($("rate").value),
+  voice: () => ($("voice").value === "__custom" ? $("custom-voice").value.trim() : $("voice").value),
+  silenceMs: () => Number($("silence").value) * 1000,
+  onLive: ({ final, interim, note }) => {
+    $("live-text").innerHTML = note
+      ? `<span class="interim">${esc(note)}</span>`
+      : esc(final) + ` <span class="interim">${esc(interim)}</span>`;
   },
-
-  speakNow(text) {
-    text = text.trim();
-    if (!text) return;
-    const u = new SpeechSynthesisUtterance(text);
-    if (this.voice) u.voice = this.voice;
-    u.rate = Number($("rate").value);
-    this.pending++;
-    let finished = false;
-    // Watchdog: some browsers occasionally never fire onend, which would stall the interview.
-    const watchdog = setTimeout(() => done(), 4000 + (text.split(/\s+/).length * 650) / u.rate);
-    const done = () => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(watchdog);
-      this.pending--;
-      this.check();
-    };
-    u.onend = done;
-    u.onerror = done;
-    speechSynthesis.speak(u);
-    setOrb("speaking");
-  },
-
-  // Streaming: feed partial text and speak each sentence as soon as it's complete.
-  begin() { this.buffer = ""; this.streamDone = false; },
-  feed(text) {
-    this.buffer += text;
-    let m;
-    while ((m = this.buffer.match(/^([\s\S]*?[.!?])(\s+)/))) {
-      this.speakNow(m[1]);
-      this.buffer = this.buffer.slice(m[0].length);
-    }
-  },
-  end() { this.speakNow(this.buffer); this.buffer = ""; this.streamDone = true; this.check(); },
-
-  say(text) { this.begin(); this.feed(text + " "); this.end(); return this.finished(); },
-
-  finished() {
-    return new Promise((resolve) => { this.waiters.push(resolve); this.check(); });
-  },
-  check() {
-    if (this.streamDone && this.pending <= 0) {
-      this.pending = 0;
-      const w = this.waiters; this.waiters = [];
-      w.forEach((r) => r());
-    }
-  },
-  cancel() { speechSynthesis.cancel(); this.buffer = ""; this.pending = 0; this.streamDone = true; this.check(); },
-};
+  onLevel: (v) => { $("level-fill").style.width = `${Math.round(v * 100)}%`; },
+  onAutoEnd: () => endAnswer(),
+  warn: (msg) => { $("voice-warning").textContent = msg; },
+});
 
 $("test-voice").addEventListener("click", () => tts.say("Hi, I'm your AI interviewer. This is how I'll sound during the conversation."));
 $("skip-speech").addEventListener("click", () => tts.cancel());
 
-// ======================================================= speech-to-text
+// ======================================================= answering
 
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-$("browser-support").textContent = SR
-  ? "✓ Speech recognition available"
-  : "⚠ This browser has no speech recognition. Use Chrome or Edge, or type answers.";
-
-const stt = {
-  rec: null,
-  broken: false,
-  listening: false,
-  finalText: "",
-  interim: "",
-  silenceTimer: null,
-
-  start() {
-    S.busy = false;
-    this.finalText = "";
-    this.interim = "";
-    this.listening = true;
-    renderLive();
-    setOrb("listening");
-    setStatus("Listening…");
-    $("done-answer").disabled = false;
-    if (!SR) return;
-    this.rec = new SR();
-    this.rec.lang = "en-US";
-    this.rec.continuous = true;
-    this.rec.interimResults = true;
-    this.rec.onresult = (e) => {
-      let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) this.finalText += r[0].transcript.trim() + " ";
-        else interim += r[0].transcript;
-      }
-      this.interim = interim;
-      renderLive();
-      this.armSilenceTimer();
-    };
-    this.rec.onerror = (e) => {
-      if (["not-allowed", "service-not-allowed", "audio-capture", "network"].includes(e.error)) {
-        this.broken = true;
-        $("interview-error").textContent = e.error === "network"
-          ? "Speech recognition can't reach its service. Type the answer below instead."
-          : "Microphone access was blocked. Allow it, or type the answer below.";
-      }
-    };
-    // Chrome stops recognition after silences or ~60s: restart while we still want to listen.
-    this.rec.onend = () => {
-      if (!this.listening || this.broken) return;
-      try { this.rec.start(); } catch {}
-    };
-    if (this.broken) return;
-    try { this.rec.start(); } catch {}
-  },
-
-  armSilenceTimer() {
-    clearTimeout(this.silenceTimer);
-    const ms = Number($("silence").value) * 1000;
-    this.silenceTimer = setTimeout(() => {
-      if (this.listening && this.text()) submitAnswer(this.text());
-    }, ms);
-  },
-
-  text() { return (this.finalText + " " + this.interim).replace(/\s+/g, " ").trim(); },
-
-  stop() {
-    this.listening = false;
-    clearTimeout(this.silenceTimer);
-    $("done-answer").disabled = true;
-    if (this.rec) { this.rec.onend = null; try { this.rec.stop(); } catch {} this.rec = null; }
-  },
-};
-
-function renderLive() {
-  $("live-text").innerHTML = esc(stt.finalText) + `<span class="interim">${esc(stt.interim)}</span>`;
+function startListening() {
+  S.busy = false;
+  setOrb("listening");
+  setStatus("Listening…");
+  $("done-answer").disabled = false;
+  stt.start();
 }
 
-$("done-answer").addEventListener("click", () => {
-  const t = stt.text();
-  if (t) submitAnswer(t);
-});
+// Called when the candidate finishes (pause detected, Space, or the button).
+async function endAnswer() {
+  if (!S.active || S.busy || !stt.listening) return;
+  S.busy = true;
+  $("done-answer").disabled = true;
+  setOrb("thinking");
+  const text = await stt.finish();
+  if (!S.active) return;
+  if (!text) {
+    $("interview-error").textContent = "I didn't catch that. Please answer again, or type below.";
+    return startListening();
+  }
+  await submitAnswer(text);
+}
+
+$("done-answer").addEventListener("click", () => endAnswer());
 document.addEventListener("keydown", (e) => {
   if (e.code === "Space" && S.active && stt.listening && document.activeElement !== $("type-input")) {
     e.preventDefault();
-    $("done-answer").click();
+    endAnswer();
   }
 });
 $("type-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const t = $("type-input").value.trim();
-  if (!t || !S.active) return;
+  if (!t || !S.active || S.busy) return;
   $("type-input").value = "";
+  S.busy = true;
+  stt.stop();
+  $("done-answer").disabled = true;
   submitAnswer(t);
 });
 
@@ -277,17 +247,36 @@ $("type-form").addEventListener("submit", (e) => {
 const media = { stream: null, recorder: null, chunks: [], url: null };
 
 async function startCamera() {
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   try {
-    media.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    media.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio });
+  } catch (e) {
+    $("interview-error").textContent = `Camera unavailable (${e.message}). Continuing with audio only.`;
+    try { media.stream = await navigator.mediaDevices.getUserMedia({ audio }); } catch {
+      $("interview-error").textContent = "Camera and microphone are unavailable. Type answers below.";
+    }
+  }
+  try {
+    await audioGraph.init(media.stream);
+  } catch (e) {
+    console.warn("Audio setup failed", e);
+  }
+  // ElevenLabs transcription needs the mic pipeline; otherwise fall back to the browser.
+  stt = voiceEngine === "elevenlabs" && elevenStt.available ? elevenStt : browserStt;
+  if (!media.stream) return;
+  try {
     $("camera").srcObject = media.stream;
-    const type = ["video/webm;codecs=vp9,opus", "video/webm", "video/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
-    media.recorder = new MediaRecorder(media.stream, type ? { mimeType: type } : undefined);
+    // Record the camera plus a mix of candidate and interviewer audio.
+    const mixed = audioGraph.recordingTracks();
+    const recStream = new MediaStream([...media.stream.getVideoTracks(), ...(mixed.length ? mixed : media.stream.getAudioTracks())]);
+    const type = ["video/webm;codecs=vp9,opus", "video/webm", "video/mp4", "audio/webm"].find((t) => MediaRecorder.isTypeSupported(t));
+    media.recorder = new MediaRecorder(recStream, type ? { mimeType: type } : undefined);
     media.chunks = [];
     media.recorder.ondataavailable = (e) => e.data.size && media.chunks.push(e.data);
     media.recorder.start(1000);
     $("rec-indicator").classList.add("on");
   } catch (e) {
-    $("interview-error").textContent = `Camera unavailable (${e.message}). The interview continues with voice only.`;
+    console.warn("Recording unavailable", e);
   }
 }
 
@@ -296,6 +285,7 @@ function stopCamera() {
     $("rec-indicator").classList.remove("on");
     const finish = () => {
       media.stream?.getTracks().forEach((t) => t.stop());
+      audioGraph.close();
       if (media.chunks.length) {
         media.url = URL.createObjectURL(new Blob(media.chunks, { type: media.recorder?.mimeType || "video/webm" }));
       }
@@ -341,13 +331,10 @@ $("start-interview").addEventListener("click", async () => {
   $("caption").textContent = opening;
   setStatus("Speaking");
   await tts.say(opening);
-  if (S.active) stt.start();
+  if (S.active) startListening();
 });
 
 async function submitAnswer(text) {
-  if (!S.active || !text || S.busy) return;
-  S.busy = true;
-  stt.stop();
   addTurn("candidate", text);
   $("live-text").textContent = "";
   await runInterviewerTurn();
@@ -356,6 +343,7 @@ async function submitAnswer(text) {
 async function runInterviewerTurn() {
   $("retry-turn").hidden = true;
   $("interview-error").textContent = "";
+  $("voice-warning").textContent = "";
   setOrb("thinking");
   setStatus("Thinking…");
   $("caption").textContent = "";
@@ -430,7 +418,7 @@ async function runInterviewerTurn() {
   await tts.finished();
   if (!S.active) return;
   if (final.decision === "wrap_up") return endInterview();
-  stt.start();
+  startListening();
 }
 
 $("retry-turn").addEventListener("click", () => runInterviewerTurn());
@@ -561,4 +549,4 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-tts.init();
+loadConfig();

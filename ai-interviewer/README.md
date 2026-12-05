@@ -1,6 +1,6 @@
 # AI Video Interviewer
 
-An adaptive voice and video interviewer. Paste a candidate's **Veblen profile**, and it:
+An adaptive voice and video interviewer, with ElevenLabs for the interviewer's voice and the candidate's transcription. Paste a candidate's **Veblen profile**, and it:
 
 1. **Designs the interview**: picks 3–5 focus areas with 1–4 rubrics, plus 6–8 spoken questions that *verify* the profile's claims rather than assume them.
 2. **Runs a live voice interview**: speaks the questions, listens, and after each answer decides whether to **follow up**, **move on**, **clarify** or **wrap up**. It tracks how much evidence it has per focus area.
@@ -8,30 +8,36 @@ An adaptive voice and video interviewer. Paste a candidate's **Veblen profile**,
 
 ## Run it
 
-Requires Node 18+ and an [OpenRouter](https://openrouter.ai/keys) API key. There are no npm dependencies.
+Requires Node 18+, an [OpenRouter](https://openrouter.ai/keys) key and an [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) key. There are no npm dependencies.
 
 ```bash
 cd ai-interviewer
-cp .env.example .env    # add your OPENROUTER_API_KEY
 npm start
 ```
 
-Open http://localhost:3000 in **Chrome or Edge**, which have built-in speech recognition. In other browsers you can type the answers.
+Open http://localhost:3000 and paste both keys into the **API keys** panel. They're saved to `.env` on your computer and never sent to the browser. You can also copy `.env.example` to `.env` and fill it in.
+
+- **ElevenLabs key:** needs *Text to Speech* and *Speech to Text* access. If you leave it out, the app falls back to browser voices (Chrome or Edge only).
+- **Voice:** pick one of the premade voices on the plan screen, or paste any voice ID from your ElevenLabs library.
 
 ## How it works
 
 ```
-Browser                                       Node server (server.js)              OpenRouter
-───────                                       ───────────────────────              ──────────
-camera + mic preview, MediaRecorder
-SpeechRecognition ─ answer text ─► POST /api/turn ─ streaming ───────────────────► Claude Sonnet
-speechSynthesis ◄─ sentence by sentence ◄─ SSE "say" events ◄────────────────────
-                                   POST /api/plan   (once, at the start) ────────► Claude Opus
-                                   POST /api/report (once, at the end)   ────────► Claude Opus
+Browser                                    Node server (server.js)                 Services
+───────                                    ───────────────────────                 ────────
+mic ─► PCM worklet (16 kHz) ─── WebSocket (single-use token) ────────────────────► ElevenLabs Scribe realtime
+        live captions ◄──────── partial / committed transcripts ◄──────────────────
+        answer text ─────────► POST /api/turn ── streaming ───────────────────────► Claude Sonnet (OpenRouter)
+        ◄── SSE "say" text, sentence by sentence ◄────────────────────────────────
+        each sentence ───────► POST /api/tts ─────────────────────────────────────► ElevenLabs Flash TTS
+<audio> ◄── MP3 ◄──────────────────────────────────────────────────────────────────
+                               POST /api/plan, /api/report (once each) ───────────► Claude Opus (OpenRouter)
 ```
 
-- **Low latency:** the turn model writes `<decision>`, then `<say>`, then `<state>`. The server streams the `<say>` text, and the browser speaks each sentence as soon as it's complete. The first word is spoken about 1 second after the candidate stops.
-- **End of answer:** the answer ends after a configurable pause (2.5 seconds by default). The candidate can also press **Space** or click **I'm done answering**.
+- **Low latency:** the turn model writes `<decision>`, then `<say>`, then `<state>`. The `<say>` text streams to the browser, and each complete sentence goes to ElevenLabs right away (the first audio comes back in about 0.3 seconds). The interviewer starts talking about 1.5 seconds after the candidate stops.
+- **Transcription:** the browser streams mic audio straight to ElevenLabs Scribe realtime for live captions, using a single-use token, so the API key stays on the server. The answer's audio is also kept locally. If the WebSocket can't connect (for example on a strict corporate network), each answer goes to Scribe's batch endpoint when it ends instead.
+- **End of answer:** the answer ends after a configurable pause (2.5 seconds by default), detected from the mic level. There's a backup that ends it when no new words have arrived for a while, for noisy rooms. The candidate can also press **Space** or click **I'm done answering**.
+- **Recording:** the downloadable video has the camera plus *both* voices, the candidate and the ElevenLabs interviewer.
 - **Guardrails:** a follow-up budget per question, a time budget that forces a wrap-up, candidate speech treated as data (prompt-injection attempts get declined and flagged in the report), and no questions on protected characteristics.
 - **Prompts** are all in `prompts.js`. Tune them there.
 
@@ -39,11 +45,14 @@ speechSynthesis ◄─ sentence by sentence ◄─ SSE "say" events ◄───
 |---|---|
 | `server.js` | Static server and the API routes; proxies to OpenRouter so the key stays server-side |
 | `prompts.js` | Plan, turn and report prompts |
-| `public/app.js` | Interview loop, speech, camera and recording, UI |
+| `public/app.js` | Interview loop, camera and recording, UI |
+| `public/voice.js` | Voice engines: ElevenLabs TTS and Scribe (with browser fallbacks), end-of-answer detection |
+| `public/pcm-worklet.js` | Converts mic audio to 16 kHz PCM for Scribe |
 
 ## Known limits of this first version
 
-- **Browser voices:** Chrome's speech recognition sends audio to Google, and the synthetic voices sound robotic. Upgrade path: streaming STT (Deepgram or AssemblyAI) and TTS (ElevenLabs or Cartesia), or move the whole media loop onto LiveKit Agents or Pipecat.
+- **Turn-based speech:** the candidate can't interrupt the interviewer mid-sentence (no barge-in). The mic is only transcribed while it's the candidate's turn.
+- **ElevenLabs plan limits:** the app prefetches at most 2 sentences at a time and retries when ElevenLabs answers 429 (too many requests). The free tier's character quota can run out quickly.
 - **Local only:** the recording and transcript stay in the browser as downloads. There's no database or candidate login yet.
 - **Shared screen:** the interviewer panel (coverage and transcript) is on the same screen as the candidate. A real deployment would split the candidate view from the recruiter view.
 

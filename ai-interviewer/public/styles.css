@@ -154,3 +154,16 @@ blockquote .interp { display: block; color: var(--muted); font-size: 13px; margi
   .stage, .grid3, .two-col { grid-template-columns: 1fr; }
   .steps { display: none; }
 }
+
+/* settings + voice */
+.settings summary { cursor: pointer; font-weight: 600; }
+.settings[open] summary { margin-bottom: 8px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
+.ok { color: var(--ok); font-size: 12px; }
+.warn { color: var(--warn); }
+span.warn { font-size: 12px; }
+code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+#custom-voice { margin-top: 6px; }
+.level { height: 4px; background: var(--panel-2); border-radius: 2px; margin-top: 8px; overflow: hidden; max-width: 240px; }
+#level-fill { height: 100%; width: 0; background: var(--accent-2); transition: width .1s; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
