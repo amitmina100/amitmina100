@@ -1,5 +1,6 @@
 // Local runner: serves public/ and the same API handlers that Vercel runs from api/.
-// Zero dependencies (Node 20+). On Vercel this file isn't used.
+// Zero dependencies (Node 20+). Excluded from Vercel (.vercelignore): it starts its own
+// HTTP server, which Vercel would otherwise pick up as a catch-all server function.
 
 import http from "node:http";
 import fs from "node:fs";

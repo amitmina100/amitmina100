@@ -4,9 +4,8 @@
   "private": true,
   "description": "Adaptive AI voice/video interviewer that builds its questions from a Veblen candidate profile",
   "type": "module",
-  "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node dev-server.js"
   },
   "engines": {
     "node": ">=20"

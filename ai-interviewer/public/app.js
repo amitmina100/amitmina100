@@ -123,8 +123,12 @@ function renderSettings() {
 
 async function loadConfig() {
   try {
-    config = await (await api("/api/health")).json();
-  } catch { /* server unreachable: keep defaults */ }
+    const r = await api("/api/health");
+    if (!r.ok) throw new Error(`the server answered ${r.status}`);
+    config = await r.json();
+  } catch (e) {
+    return lock(`Can't reach the interviewer's server (${e.message}). If this is a Vercel deployment, check the function logs in Vercel.`, false);
+  }
   if (config.setupError) return lock(config.setupError, false);
   if (config.passwordRequired && !config.authorized) return lock(password.get() ? "That password didn't work." : "", true);
   document.body.classList.remove("locked");

@@ -41,7 +41,7 @@ Open http://localhost:3000 and paste both keys into the **API keys** panel. They
 ## How it works
 
 ```
-Browser                                    Node server (server.js)                 Services
+Browser                                    API (lib/core.js)                       Services
 ───────                                    ───────────────────────                 ────────
 mic ─► PCM worklet (16 kHz) ─── WebSocket (single-use token) ────────────────────► ElevenLabs Scribe realtime
         live captions ◄──────── partial / committed transcripts ◄──────────────────
@@ -64,7 +64,7 @@ mic ─► PCM worklet (16 kHz) ─── WebSocket (single-use token) ───
 | `lib/core.js` | All API handlers (OpenRouter + ElevenLabs), access password check |
 | `lib/prompts.js` | Plan, turn and report prompts |
 | `api/*.js` | One-line Vercel function per route, wrapping `lib/core.js` |
-| `server.js` | Local runner: static files, the same handlers, and the in-app key settings |
+| `dev-server.js` | Local runner (`npm start`): static files, the same handlers, and the in-app key settings. Not deployed to Vercel |
 | `public/app.js` | Interview loop, camera and recording, UI |
 | `public/voice.js` | Voice engines: ElevenLabs TTS and Scribe (with browser fallbacks), end-of-answer detection |
 | `public/pcm-worklet.js` | Converts mic audio to 16 kHz PCM for Scribe |

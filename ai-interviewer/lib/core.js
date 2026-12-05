@@ -1,4 +1,4 @@
-// Shared request handlers, used by both the local server (server.js) and the
+// Shared request handlers, used by both the local server (dev-server.js) and the
 // Vercel functions (api/*.js). They call OpenRouter (LLM) and ElevenLabs (voice)
 // so API keys never reach the browser.
 
