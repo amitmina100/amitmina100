@@ -4,6 +4,7 @@
 
 import { api, password, setUnauthorizedHandler } from "./api.js";
 import { hooks, audioGraph, elevenTts, elevenStt, browserTts, browserStt, browserVoices, bargeIn, fillers } from "./voice.js";
+import { avatar, avatarTts } from "./avatar.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -68,6 +69,7 @@ $("gen-plan").addEventListener("click", async () => {
     S.plan = data;
     renderPlan();
     show("plan");
+    loadAvatars();
   } catch (e) {
     $("setup-error").textContent = e.message;
   } finally {
@@ -111,8 +113,8 @@ let config = { openrouterConfigured: false, elevenlabsConfigured: false, voiceId
 function renderSettings() {
   if (config.hosted) {
     $("settings").classList.add("hosted");
-    $("settings-summary").textContent = `Hosted · OpenRouter ${config.openrouterConfigured ? "✓" : "✗ missing"} · ElevenLabs ${config.elevenlabsConfigured ? "✓" : "– (browser voices)"}`;
-    $("settings-note").textContent = "On this deployment the API keys are set in the Vercel project's environment variables (OPENROUTER_API_KEY, ELEVENLABS_API_KEY).";
+    $("settings-summary").textContent = `Hosted · OpenRouter ${config.openrouterConfigured ? "✓" : "✗ missing"} · ElevenLabs ${config.elevenlabsConfigured ? "✓" : "– (browser voices)"}${config.liveavatarConfigured ? " · LiveAvatar ✓" : ""}`;
+    $("settings-note").textContent = "On this deployment the API keys are set in the Vercel project's environment variables (OPENROUTER_API_KEY, ELEVENLABS_API_KEY, and optionally LIVEAVATAR_API_KEY for the video avatar).";
     $("settings").open = !config.openrouterConfigured;
     return;
   }
@@ -298,6 +300,7 @@ $("skip-speech").addEventListener("click", () => tts.cancel());
 function startListening(preroll = []) {
   S.busy = false;
   bargeIn.disarm();
+  if (avatar.active) avatar.listen(true);
   setOrb("listening");
   setStatus(S.answerPrefix ? "Go on…" : "Listening…");
   $("done-answer").disabled = false;
@@ -334,7 +337,7 @@ async function endAnswer() {
   S.turnClock = { start: performance.now() };
   // A human says "mm-hm" within a beat. If the reply isn't ready in ~0.6 s, play a short sound.
   clearTimeout(S.fillerTimer);
-  if (tts === elevenTts) {
+  if (tts !== browserTts) {
     S.fillerTimer = setTimeout(() => {
       const blob = fillers.pick();
       if (blob && S.active && S.busy && !tts.played.length) tts.playFiller(blob);
@@ -438,6 +441,72 @@ function stopCamera() {
   });
 }
 
+// ======================================================= video avatar (LiveAvatar)
+
+let avatarList = null;
+async function loadAvatars() {
+  const row = $("face-row");
+  row.hidden = !config.liveavatarConfigured;
+  if (!config.liveavatarConfigured || avatarList) return;
+  avatarList = { avatars: [] };
+  try {
+    const r = await api("/api/avatars");
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    avatarList = data;
+  } catch (e) {
+    $("face-note").textContent = `Couldn't list your LiveAvatar avatars: ${e.message}`;
+  }
+  const saved = localStorage.getItem("interviewer.face");
+  const opts = [`<option value="orb">Voice only (animated orb)</option>`]
+    .concat(avatarList.avatars.map((a) => `<option value="avatar:${esc(a.id)}">${esc(a.name)} (your LiveAvatar)</option>`))
+    .concat(`<option value="sandbox">Sandbox test avatar (free, about 1 minute)</option>`);
+  $("face").innerHTML = opts.join("");
+  const preferred = saved && [...$("face").options].some((o) => o.value === saved) ? saved
+    : avatarList.defaultId ? `avatar:${avatarList.defaultId}` : "orb";
+  $("face").value = [...$("face").options].some((o) => o.value === preferred) ? preferred : "orb";
+  if (!avatarList.avatars.length && !$("face-note").textContent) {
+    $("face-note").textContent = "No custom avatar in your LiveAvatar account yet. Create one at app.liveavatar.com (from a photo or a 2-minute video), or try the sandbox avatar.";
+  }
+}
+$("face").addEventListener("change", () => localStorage.setItem("interviewer.face", $("face").value));
+
+function showAvatar(on) {
+  $("avatar-video").hidden = !on;
+  document.querySelector(".tiles").classList.toggle("with-avatar", on);
+  $("orb").hidden = on;
+  $("ai-label").textContent = on ? "AI interviewer · video avatar" : "AI interviewer";
+}
+
+async function startAvatar() {
+  const face = config.liveavatarConfigured ? $("face").value : "orb";
+  if (face === "orb") return;
+  if (tts !== elevenTts) {
+    $("voice-warning").textContent = "The video avatar needs a working ElevenLabs voice. Continuing with voice only.";
+    return;
+  }
+  setStatus("Connecting avatar…");
+  avatar.onAudioTrack = (track) => audioGraph.addRecordingTrack(track);
+  avatar.onLost = (reason) => {
+    if (tts === avatarTts) tts = elevenTts;
+    showAvatar(false);
+    fillers.load();
+    if (S.active) {
+      S.stickyWarning = `${reason} Continuing with voice only.`;
+      $("voice-warning").textContent = S.stickyWarning;
+    }
+  };
+  try {
+    await avatar.start({ sandbox: face === "sandbox", avatarId: face.startsWith("avatar:") ? face.slice(7) : null, videoEl: $("avatar-video") });
+    tts = avatarTts;
+    showAvatar(true);
+  } catch (e) {
+    console.warn(e);
+    S.stickyWarning = `The video avatar couldn't start (${e.message}). Continuing with voice only.`;
+    $("voice-warning").textContent = S.stickyWarning;
+  }
+}
+
 // ======================================================= interview loop
 
 function setOrb(mode) { $("orb").className = `orb ${mode || ""}`; }
@@ -468,7 +537,8 @@ $("start-interview").addEventListener("click", async () => {
   Object.assign(S, { answerPrefix: "", fromBarge: false, falseBarges: 0, stickyWarning: "" });
   $("latency").textContent = "";
   await startCamera();
-  if (tts === elevenTts) fillers.load(); // in the background
+  await startAvatar();
+  if (tts !== browserTts) fillers.load(tts === avatarTts ? "pcm_24000" : undefined); // in the background
 
   const opening = S.plan.opening || `Hi, I'm an AI interviewer. ${S.plan.questions[0].text}`;
   $("caption").textContent = opening;
@@ -481,6 +551,7 @@ $("start-interview").addEventListener("click", async () => {
   if (turn.interrupted) {
     const spoken = tts.spokenText();
     addTurn("interviewer", spoken ? `${spoken} …` : "(started to greet the candidate)", "opening", true);
+    $("caption").textContent = spoken ? `${spoken} …` : "";
     S.fromBarge = true;
     return startListening(turn.preroll);
   }
@@ -657,6 +728,8 @@ function renderCoverage() {
 async function endInterview() {
   if (!S.active) return;
   S.active = false;
+  avatar.stop();
+  showAvatar(false);
   bargeIn.disarm();
   clearTimeout(S.fillerTimer);
   currentTurn?.controller?.abort();

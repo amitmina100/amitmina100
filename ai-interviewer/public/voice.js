@@ -120,6 +120,12 @@ export const audioGraph = {
     }
   },
 
+  // Add a remote audio track (the avatar's voice) to the recording.
+  addRecordingTrack(track) {
+    if (!this.ctx || !this.recDest) return;
+    try { this.ctx.createMediaStreamSource(new MediaStream([track])).connect(this.recDest); } catch (e) { console.warn(e); }
+  },
+
   // Mixed audio track (candidate + interviewer) for MediaRecorder.
   recordingTracks() {
     return this.recDest ? this.recDest.stream.getAudioTracks() : [];
@@ -132,7 +138,7 @@ export const audioGraph = {
 
 // ======================================================= shared TTS plumbing
 
-function makeQueueTts(speakOne) {
+export function makeQueueTts(speakOne) {
   return {
     buffer: "",
     queue: [],
@@ -145,7 +151,7 @@ function makeQueueTts(speakOne) {
     filler: null,      // promise of a filler sound ("Mm-hm.") playing before the reply
     sounded: false,
 
-    begin() { this.buffer = ""; this.streamDone = false; this.spoken = ""; this.played = []; this.sounded = false; },
+    begin() { this.buffer = ""; this.streamDone = false; this.spoken = ""; this.played = []; this.sounded = false; speakOne.begin?.(); },
     spokenText() { return this.played.join(" "); },
     // Play a short pre-made sound right away while the reply is still being written.
     playFiller(blob) {
@@ -163,7 +169,7 @@ function makeQueueTts(speakOne) {
         this.buffer = this.buffer.slice(m[0].length);
       }
     },
-    end() { this.enqueue(this.buffer); this.buffer = ""; this.streamDone = true; this.check(); },
+    end() { this.enqueue(this.buffer); this.buffer = ""; this.streamDone = true; speakOne.end?.(); this.check(); },
     say(text) { this.begin(); this.feed(text + " "); this.end(); return this.finished(); },
 
     enqueue(text) {
@@ -195,9 +201,12 @@ function makeQueueTts(speakOne) {
 
     finished() { return new Promise((resolve) => { this.waiters.push(resolve); this.check(); }); },
     check() {
-      if (this.streamDone && !this.playing && !this.queue.length) {
+      if (this.streamDone && !this.playing && !this.queue.length && this.waiters.length) {
         const w = this.waiters; this.waiters = [];
-        w.forEach((r) => r());
+        const done = () => w.forEach((r) => r());
+        // Engines that play remotely (the avatar) report when the last audio has really finished.
+        const drain = speakOne.drain?.();
+        if (drain) drain.then(done); else done();
       }
     },
     cancel() {
@@ -272,7 +281,7 @@ const TTS_CONCURRENCY = 2;
 let ttsInFlight = 0;
 const ttsWaiting = [];
 
-async function withTtsSlot(fn) {
+export async function withTtsSlot(fn) {
   if (ttsInFlight >= TTS_CONCURRENCY) await new Promise((r) => ttsWaiting.push(r));
   ttsInFlight++;
   try {
@@ -283,7 +292,7 @@ async function withTtsSlot(fn) {
   }
 }
 
-async function fetchTts(body) {
+export async function fetchTts(body) {
   for (let attempt = 0; ; attempt++) {
     const r = await api("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (r.ok) return r.blob();
@@ -318,13 +327,14 @@ export const fillers = {
   voice: null,
   blobs: [],
   last: -1,
-  async load() {
-    const voice = hooks.voice();
-    if (this.voice === voice && this.blobs.length) return;
-    this.voice = voice; this.blobs = [];
+  // format: undefined (MP3, played here) or "pcm_24000" (sent to the avatar).
+  async load(format) {
+    const key = `${hooks.voice()}|${format || "mp3"}`;
+    if (this.voice === key && this.blobs.length) return;
+    this.voice = key; this.blobs = [];
     const results = await Promise.all(FILLER_TEXTS.map((text) =>
-      withTtsSlot(() => fetchTts({ text, voiceId: voice, speed: hooks.rate() })).catch(() => null)));
-    if (this.voice === voice) this.blobs = results.filter(Boolean);
+      withTtsSlot(() => fetchTts({ text, voiceId: hooks.voice(), speed: hooks.rate(), format })).catch(() => null)));
+    if (this.voice === key) this.blobs = results.filter(Boolean);
   },
   pick() {
     if (!this.blobs.length) return null;

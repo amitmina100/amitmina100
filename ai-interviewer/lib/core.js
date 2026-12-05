@@ -8,6 +8,9 @@ import { planMessages, turnMessages, reportMessages } from "./prompts.js";
 const env = process.env;
 const BASE_URL = () => env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
 const EL_BASE = () => env.ELEVENLABS_BASE_URL || "https://api.elevenlabs.io";
+const LA_BASE = () => env.LIVEAVATAR_BASE_URL || "https://api.liveavatar.com";
+// LiveAvatar's free Sandbox Mode avatar ("Wayne"): no credits, sessions end after about a minute.
+export const SANDBOX_AVATAR_ID = "dd73ea75-1218-4ef3-92ce-606d5f7fbc0a";
 
 export const MODELS = {
   get plan() { return env.PLAN_MODEL || "anthropic/claude-opus-5.5"; },
@@ -26,6 +29,7 @@ export const EL = {
 export const keys = {
   get openrouter() { return env.OPENROUTER_API_KEY || ""; },
   get elevenlabs() { return env.ELEVENLABS_API_KEY || ""; },
+  get liveavatar() { return env.LIVEAVATAR_API_KEY || ""; },
 };
 
 export const isHosted = () => Boolean(env.VERCEL);
@@ -254,11 +258,13 @@ async function report(req, res) {
 
 // Text-to-speech: streams MP3 for one sentence.
 async function tts(req, res) {
-  const { text, voiceId, previousText, speed = 1 } = await readJson(req);
+  const { text, voiceId, previousText, speed = 1, format } = await readJson(req);
+  // Raw 24 kHz PCM is what the LiveAvatar avatar lip-syncs to; MP3 for playback in the browser.
+  const pcm = format === "pcm_24000";
   if (!text?.trim()) return sendJson(res, 400, { error: "No text" });
   if (text.length > 1000) return sendJson(res, 400, { error: "Text too long" });
   const voice = voiceId || env.ELEVENLABS_VOICE_ID || DEFAULT_VOICES[0].voice_id;
-  const r = await elFetch(`/v1/text-to-speech/${encodeURIComponent(voice)}/stream?output_format=mp3_44100_128`, {
+  const r = await elFetch(`/v1/text-to-speech/${encodeURIComponent(voice)}/stream?output_format=${pcm ? "pcm_24000" : "mp3_44100_128"}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -269,7 +275,7 @@ async function tts(req, res) {
     }),
   });
   if (!r.ok) return sendJson(res, r.status, { error: await elError(r) });
-  res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" });
+  res.writeHead(200, { "Content-Type": pcm ? "application/octet-stream" : "audio/mpeg", "Cache-Control": "no-store" });
   for await (const chunk of r.body) res.write(chunk);
   res.end();
 }
@@ -312,6 +318,71 @@ async function voices(req, res) {
   sendJson(res, 200, { voices: DEFAULT_VOICES });
 }
 
+// ---------------------------------------------------------------- LiveAvatar (HeyGen real-time avatar)
+// LITE mode: we keep our own speech recognition, LLM and ElevenLabs voice; LiveAvatar turns the
+// voice audio into lip-synced video in a LiveKit room. The browser joins the room to watch and
+// sends the audio over the session's WebSocket.
+
+async function laFetch(pathname, init = {}) {
+  const headers = { "Content-Type": "application/json", "X-API-KEY": keys.liveavatar, ...(init.headers || {}) };
+  for (const k of Object.keys(headers)) if (headers[k] === undefined) delete headers[k]; // session calls use the token only
+  const r = await fetch(`${LA_BASE()}${pathname}`, { ...init, headers });
+  const text = await r.text();
+  let data = {};
+  try { data = JSON.parse(text); } catch { /* not JSON */ }
+  if (!r.ok || (data.code && data.code !== 100 && data.code !== 1000)) {
+    const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg).join("; ") : data.detail;
+    throw Object.assign(new Error(`LiveAvatar ${r.status}: ${data.message || detail || text.slice(0, 300)}`), { status: r.ok ? 502 : r.status });
+  }
+  return data.data ?? data;
+}
+
+function avatarRoute(fn) {
+  return async (req, res) => {
+    if (!keys.liveavatar) return sendJson(res, 400, { error: "LIVEAVATAR_API_KEY isn't set." });
+    try {
+      await fn(req, res);
+    } catch (e) {
+      sendJson(res, e.status && e.status < 600 ? e.status : 502, { error: e.message });
+    }
+  };
+}
+
+// The account's own (custom) avatars, so the plan screen can offer them.
+const avatars = avatarRoute(async (req, res) => {
+  const data = await laFetch("/v1/avatars?page_size=100");
+  const list = (data.results || []).filter((a) => !a.status || a.status === "ACTIVE").map((a) => ({ id: a.id, name: a.name, preview: a.preview_url }));
+  sendJson(res, 200, { avatars: list, defaultId: env.LIVEAVATAR_AVATAR_ID || list[0]?.id || null, sandboxId: SANDBOX_AVATAR_ID });
+});
+
+const avatarSession = avatarRoute(async (req, res) => {
+  const { avatarId, sandbox = false } = await readJson(req);
+  const id = sandbox ? SANDBOX_AVATAR_ID : avatarId || env.LIVEAVATAR_AVATAR_ID;
+  if (!id) return sendJson(res, 400, { error: "No avatar chosen. Set LIVEAVATAR_AVATAR_ID or pick an avatar." });
+  const token = await laFetch("/v1/sessions/token", {
+    method: "POST",
+    body: JSON.stringify({ mode: "LITE", avatar_id: id, is_sandbox: Boolean(sandbox), video_settings: { quality: "high", encoding: "H264" } }),
+  });
+  const sessionToken = token.session_token;
+  if (!sessionToken) throw new Error("LiveAvatar didn't return a session token.");
+  const started = await laFetch("/v1/sessions/start", { method: "POST", headers: { authorization: `Bearer ${sessionToken}`, "X-API-KEY": undefined } });
+  sendJson(res, 200, {
+    sessionId: started.session_id || token.session_id,
+    livekitUrl: started.livekit_url,
+    livekitToken: started.livekit_client_token,
+    wsUrl: started.ws_url,
+    maxDurationSec: started.max_session_duration || null,
+    sandbox: Boolean(sandbox),
+  });
+});
+
+const avatarStop = avatarRoute(async (req, res) => {
+  const { sessionId } = await readJson(req);
+  if (!sessionId) return sendJson(res, 400, { error: "No session" });
+  await laFetch("/v1/sessions/stop", { method: "POST", body: JSON.stringify({ session_id: sessionId, reason: "USER_CLOSED" }) });
+  sendJson(res, 200, { ok: true });
+});
+
 export function status(req) {
   return {
     ok: true,
@@ -321,6 +392,7 @@ export function status(req) {
     setupError: isHosted() && !env.APP_PASSWORD ? authError(req).error : null,
     openrouterConfigured: Boolean(keys.openrouter),
     elevenlabsConfigured: Boolean(keys.elevenlabs),
+    liveavatarConfigured: Boolean(keys.liveavatar),
     voiceId: env.ELEVENLABS_VOICE_ID || DEFAULT_VOICES[0].voice_id,
     models: MODELS,
     voice: EL,
@@ -366,6 +438,9 @@ export const ROUTES = {
   transcribe: ["POST", transcribe, true],
   voices: ["GET", voices, true],
   "voice-check": ["GET", voiceCheck, true],
+  avatars: ["GET", avatars, true],
+  "avatar-session": ["POST", avatarSession, true],
+  "avatar-stop": ["POST", avatarStop, true],
   health: ["GET", health, false],
 };
 

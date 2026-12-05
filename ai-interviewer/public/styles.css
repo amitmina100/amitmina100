@@ -169,7 +169,10 @@ kbd { font-size: 10.5px; border: 1px solid currentColor; opacity: .6; border-rad
   border-radius: 14px; overflow: hidden; display: flex; align-items: center; justify-content: center;
 }
 .tile:not(.ai-tile) { background: #141311; }
+.tiles.with-avatar { grid-template-columns: 1.6fr 1fr; align-items: end; }
+.tiles.with-avatar .tile:not(.ai-tile) { aspect-ratio: 4/3; }
 .tile video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.tile video.avatar-video { position: absolute; inset: 0; transform: none; }
 .tile-label {
   position: absolute; left: 12px; bottom: 12px; font-size: 11.5px; letter-spacing: .02em;
   background: var(--panel); color: var(--text); border: 1px solid var(--border);

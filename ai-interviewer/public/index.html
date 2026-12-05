@@ -121,6 +121,10 @@
             <select id="voice"></select>
             <input id="custom-voice" placeholder="Paste an ElevenLabs voice ID" hidden />
           </label>
+          <label id="face-row" hidden>Interviewer face
+            <select id="face"><option value="orb">Voice only (animated orb)</option></select>
+            <span class="muted small" id="face-note"></span>
+          </label>
           <label>Speaking rate
             <input type="range" id="rate" min="0.8" max="1.2" step="0.05" value="1" />
           </label>
@@ -138,7 +142,7 @@
         </div>
         <label class="consent">
           <input type="checkbox" id="consent" />
-          The candidate knows they're speaking with an AI interviewer and agrees to camera, microphone and transcript recording.
+          The candidate knows they're speaking with an AI interviewer (which may appear as an AI-generated video avatar of a real person) and agrees to camera, microphone and transcript recording.
         </label>
         <div class="row end">
           <button id="back-setup">← Back</button>
@@ -154,7 +158,8 @@
           <div class="tiles">
             <div class="tile ai-tile">
               <div class="orb" id="orb"><div class="ring"></div><div class="core"></div></div>
-              <div class="tile-label">AI Interviewer</div>
+              <video id="avatar-video" class="avatar-video" autoplay playsinline hidden></video>
+              <div class="tile-label" id="ai-label">AI interviewer</div>
               <div class="status-pill" id="status">Ready</div>
             </div>
             <div class="tile">

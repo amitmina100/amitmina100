@@ -72,6 +72,18 @@ mic ─► PCM worklet (16 kHz) ─── WebSocket (single-use token) ───
 | `public/voice.js` | Voice engines: ElevenLabs TTS and Scribe (with browser fallbacks), end-of-answer detection |
 | `public/pcm-worklet.js` | Converts mic audio to 16 kHz PCM for Scribe |
 
+## Video avatar (optional): HeyGen LiveAvatar
+
+The interviewer can appear as a real-time video avatar, for example one made from your own face. This uses [LiveAvatar](https://www.liveavatar.com), HeyGen's real-time avatar platform, in LITE mode. Everything else stays the same: Scribe hears the candidate, the LLM writes the reply, and ElevenLabs voices it. The voice is sent to LiveAvatar as 24 kHz PCM over the session WebSocket. LiveAvatar lip-syncs it and streams the video and audio into a LiveKit room, which the page joins as a viewer. When the candidate interrupts, the page sends `agent.interrupt` and the avatar stops mid-sentence.
+
+Setup:
+
+1. Sign in at app.liveavatar.com with your HeyGen account. Avatars made in HeyGen Studio don't carry over, so create a custom LiveAvatar from a photo or a 2-minute video. Custom avatars need a paid LiveAvatar plan.
+2. Copy the API key from the LiveAvatar developers page. Add it to Vercel as `LIVEAVATAR_API_KEY`, optionally with `LIVEAVATAR_AVATAR_ID`, then redeploy.
+3. On the plan screen, choose **Interviewer face**. The free **Sandbox test avatar** costs no credits but its sessions end after about a minute, so it's only for checking the setup.
+
+If the avatar can't start, or drops during the interview, the interview carries on with voice only and the orb, and shows a note. The video avatar needs the ElevenLabs voice: browser voices can't drive it. To make the avatar sound like you, clone your voice in ElevenLabs and pick it under **Interviewer voice** (paste the voice ID via "Custom voice ID…").
+
 ## Known limits of this first version
 
 - **Echo on speakers:** interrupting relies on the browser's echo cancellation. On laptop speakers some of the interviewer's voice can leak into the mic. The interviewer recovers from these false interruptions and switches interrupting off after two, but headphones work best.
