@@ -116,15 +116,26 @@ export function turnMessages({ plan, transcript = [], coverage = [], meta = {} }
 
   const lines = transcriptLines(transcript);
 
+  // Ordered so the parts that don't change between turns come first, with cache breakpoints
+  // (Anthropic prompt caching via OpenRouter): system + plan, then the transcript so far.
+  // Only the short status block at the end is new each turn, which cuts time to first word.
+  const cache = { cache_control: { type: "ephemeral" } };
   return [
-    { role: "system", content: TURN_SYSTEM },
+    { role: "system", content: [{ type: "text", text: TURN_SYSTEM }] },
     {
       role: "user",
-      content: `<interview_plan>
+      content: [
+        {
+          type: "text",
+          text: `<interview_plan>
 ${JSON.stringify({ focus_areas: plan.focus_areas, questions: plan.questions, candidate_summary: plan.candidate_summary }, null, 1)}
-</interview_plan>
-
-<status>
+</interview_plan>`,
+          ...cache,
+        },
+        { type: "text", text: `<transcript>\n${lines}\n</transcript>`, ...(transcript.length > 2 ? cache : {}) },
+        {
+          type: "text",
+          text: `<status>
 Elapsed: ${elapsedMin.toFixed(1)} of ${durationMin} minutes
 Current main question: ${currentQuestionId || "none"}
 Follow-ups used on current question: ${followUpsOnCurrent} of ${maxFollowUps}
@@ -132,11 +143,9 @@ Main questions already asked: ${askedQuestionIds.join(", ") || "none"}
 Current coverage: ${JSON.stringify(coverage)}
 </status>
 ${constraints.length ? `\n<constraints>\n${constraints.join("\n")}\n</constraints>\n` : ""}
-<transcript>
-${lines}
-</transcript>
-
 Decide your next turn.`,
+        },
+      ],
     },
   ];
 }

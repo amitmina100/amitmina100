@@ -106,7 +106,7 @@ export function authError(req) {
 
 // ---------------------------------------------------------------- LLM (OpenRouter)
 
-function llmRequest(model, messages, { stream = false, maxTokens = 4000, temperature = 0.4 } = {}) {
+function llmRequest(model, messages, { stream = false, maxTokens = 4000, temperature = 0.4, reasoning } = {}) {
   return fetch(`${BASE_URL()}/chat/completions`, {
     method: "POST",
     headers: {
@@ -114,7 +114,7 @@ function llmRequest(model, messages, { stream = false, maxTokens = 4000, tempera
       "Content-Type": "application/json",
       "X-Title": "AI Video Interviewer",
     },
-    body: JSON.stringify({ model, messages, stream, max_tokens: maxTokens, temperature }),
+    body: JSON.stringify({ model, messages, stream, max_tokens: maxTokens, temperature, ...(reasoning ? { reasoning } : {}) }),
   });
 }
 
@@ -196,7 +196,12 @@ async function turn(req, res) {
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
   try {
-    const r = await llmRequest(MODELS.turn, turnMessages(body), { stream: true, maxTokens: 1500, temperature: 0.7 });
+    const r = await llmRequest(MODELS.turn, turnMessages(body), {
+      stream: true, maxTokens: 1500, temperature: 0.7,
+      // Live turns need the first words fast: low effort skips the model's hidden thinking
+      // (about 3 s before the first word otherwise). Plan and report keep the default.
+      reasoning: { effort: env.TURN_REASONING_EFFORT || "low" },
+    });
     if (!r.ok) throw new Error(`LLM error ${r.status}: ${(await r.text()).slice(0, 500)}`);
 
     let full = "";        // everything the model has produced
@@ -449,6 +454,8 @@ export const ROUTES = {
 export function handler(name) {
   const [method, fn, needsAuth] = ROUTES[name];
   return async (req, res) => {
+    // HEAD = warm-up ping from the page: loads this function so the first real call is fast.
+    if (req.method === "HEAD") { res.writeHead(204); return res.end(); }
     if (req.method !== method) return sendJson(res, 405, { error: "Method not allowed" });
     if (needsAuth) {
       const err = authError(req);

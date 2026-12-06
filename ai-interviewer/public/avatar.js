@@ -189,8 +189,9 @@ let fillerSealed = Promise.resolve(); // a filler is its own utterance, sealed b
 
 export const avatarTts = makeQueueTts({
   begin() { chainGen++; sendChain = Promise.resolve(); },
-  prepare(text, previousText) {
+  prepare(text, previousText, queue) {
     const gen = chainGen;
+    const gate = queue.gate; // a prepared (speculative) reply isn't sent to the avatar until released
     const body = { text, previousText, voiceId: hooks.voice(), speed: hooks.rate(), format: "pcm_24000" };
     const audio = withTtsSlot(() => fetchTts(body)).then((b) => b.arrayBuffer()).catch((e) => e);
     const item = { text };
@@ -198,6 +199,8 @@ export const avatarTts = makeQueueTts({
     // so there are no gaps between sentences.
     item.sent = sendChain = sendChain.then(async () => {
       const buf = await audio;
+      await gate;
+      await queue.gate;
       await fillerSealed;
       if (gen !== chainGen || !avatar.active) return null;
       if (!(buf instanceof ArrayBuffer)) { hooks.warn(`ElevenLabs voice error: ${buf.message}`); return null; }

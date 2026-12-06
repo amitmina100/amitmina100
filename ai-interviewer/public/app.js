@@ -70,6 +70,7 @@ $("gen-plan").addEventListener("click", async () => {
     renderPlan();
     show("plan");
     loadAvatars();
+    warmUp();
   } catch (e) {
     $("setup-error").textContent = e.message;
   } finally {
@@ -286,6 +287,8 @@ Object.assign(hooks, {
   },
   onLevel: (v) => { $("level-fill").style.width = `${Math.round(v * 100)}%`; },
   onAutoEnd: () => endAnswer(),
+  onPause: (text) => { stats.pauses++; if (S.active && !S.busy && stt.listening) startSpeculation(text); },
+  onResume: () => { stats.resumes++; cancelSpeculation(); },
   warn: (msg) => {
     if (S.active) $("voice-warning").textContent = voiceFixHint(msg);
     else showVoiceProblem(msg);
@@ -334,7 +337,25 @@ async function endAnswer() {
   $("done-answer").disabled = true;
   setOrb("thinking");
   setStatus("Thinking…");
-  S.turnClock = { start: performance.now() };
+  // Measure from when the candidate actually stopped talking, which is what they experience.
+  S.turnClock = { start: stt.speechEndedAt?.() || performance.now() };
+
+  // Is a reply already prepared for exactly what they said? Then play it right away.
+  const spec = S.spec;
+  S.spec = null;
+  const liveText = stt.currentText?.() || "";
+  if (spec && liveText && sameAnswer(spec.text, liveText)) {
+    const prefix = S.answerPrefix;
+    S.answerPrefix = "";
+    S.fromBarge = false;
+    const finishing = stt.finish(); // stops listening now; the final transcript arrives shortly
+    addTurn("candidate", prefix ? `${prefix} ${liveText}` : liveText);
+    const entry = S.transcript.at(-1);
+    finishing.then((t) => { if (t && norm(t) !== norm(liveText)) { entry.text = prefix ? `${prefix} ${t}` : t; renderTranscript(); } });
+    $("live-text").textContent = "";
+    return runInterviewerTurn(spec);
+  }
+  if (spec) { S.spec = spec; cancelSpeculation(); }
   // A human says "mm-hm" within a beat. If the reply isn't ready in ~0.6 s, play a short sound.
   clearTimeout(S.fillerTimer);
   if (tts !== browserTts) {
@@ -380,6 +401,7 @@ $("type-form").addEventListener("submit", (e) => {
   $("type-input").value = "";
   S.busy = true;
   S.turnClock = { start: performance.now() };
+  cancelSpeculation();
   stt.stop();
   $("done-answer").disabled = true;
   submitAnswer(t);
@@ -536,6 +558,7 @@ $("start-interview").addEventListener("click", async () => {
   bargeIn.enabled = $("barge-in").checked;
   Object.assign(S, { answerPrefix: "", fromBarge: false, falseBarges: 0, stickyWarning: "" });
   $("latency").textContent = "";
+  warmUp();
   await startCamera();
   await startAvatar();
   if (tts !== browserTts) fillers.load(tts === avatarTts ? "pcm_24000" : undefined); // in the background
@@ -604,64 +627,143 @@ function applyTurnState(final) {
   renderCoverage();
 }
 
-async function runInterviewerTurn() {
+// Streams one interviewer reply from /api/turn into the TTS queue. Returns the final decision.
+// turn.live = false while it's a speculative reply (prepared, not yet shown or played).
+async function requestTurn(transcript, turn) {
+  const r = await api("/api/turn", {
+    method: "POST",
+    signal: turn.controller.signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      plan: S.plan,
+      transcript,
+      coverage: S.coverage,
+      meta: {
+        elapsedMin: elapsedMin(),
+        durationMin: S.durationMin,
+        currentQuestionId: S.currentQuestionId,
+        followUpsOnCurrent: S.followUpsOnCurrent,
+        maxFollowUps: S.maxFollowUps,
+        askedQuestionIds: [...S.asked],
+      },
+    }),
+  });
+  if (!r.ok || !r.body) throw new Error(`Server error ${r.status}`);
+  const reader = r.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "", final = null;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf("\n\n")) !== -1) {
+      const block = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      if (turn.interrupted || turn.cancelled) return null;
+      const event = block.match(/^event: (.*)$/m)?.[1];
+      const data = JSON.parse(block.match(/^data: (.*)$/m)?.[1] || "{}");
+      if (event === "say") {
+        turn.say += data.text;
+        if (turn.live) showSay(data.text);
+        tts.feed(data.text);
+      } else if (event === "final") final = data;
+      else if (event === "error") throw new Error(data.error);
+    }
+  }
+  if (!turn.interrupted && !turn.cancelled) tts.end();
+  return final;
+}
+
+function showSay(text) {
+  if (!S.active) return;
+  clearTimeout(S.fillerTimer);
+  setStatus("Speaking");
+  $("caption").textContent += text;
+}
+
+function newTurn(live) {
+  return { interrupted: false, cancelled: false, live, say: "", controller: new AbortController(), engine: tts };
+}
+
+// Hosted functions start cold after a while idle. Touch the ones a live turn uses so the
+// first real reply doesn't pay for the cold start (a GET is rejected right away, cheaply).
+function warmUp() {
+  for (const p of ["/api/turn", "/api/tts", "/api/stt-token"]) api(p, { method: "HEAD" }).catch(() => {});
+}
+
+// Counters for tuning (visible in the console as window.__interviewStats).
+const stats = (window.__interviewStats = { pauses: 0, resumes: 0, prepared: 0, used: 0, discarded: 0 });
+
+// ---------- speculative replies
+// At the first short pause in a finished-sounding answer, start writing and voicing the reply
+// (held back, not played). If the candidate keeps talking it's thrown away; if they're done,
+// it plays the moment the answer ends, so the interviewer responds almost immediately.
+
+const norm = (t) => (t || "").toLowerCase().replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+function sameAnswer(a, b) {
+  const x = norm(a).split(" "), y = norm(b).split(" ");
+  if (Math.abs(x.length - y.length) > 1) return false;
+  let diff = 0;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if (x[i] !== y[i]) diff++;
+  return diff <= Math.max(1, Math.floor(x.length / 12)); // tolerate small recognition corrections
+}
+
+function startSpeculation(text) {
+  if (!S.active || !S.plan) return;
+  if (S.spec && sameAnswer(S.spec.text, text)) return;
+  cancelSpeculation();
+  const full = S.answerPrefix ? `${S.answerPrefix} ${text}` : text;
+  tts.begin();
+  tts.hold();
+  const turn = newTurn(false);
+  turn.text = text;
+  turn.promise = requestTurn([...S.transcript, { role: "candidate", text: full }], turn);
+  turn.promise.catch(() => {});
+  S.spec = turn;
+  stats.prepared++;
+}
+
+function cancelSpeculation() {
+  const turn = S.spec;
+  if (!turn) return;
+  S.spec = null;
+  turn.cancelled = true;
+  turn.controller.abort();
+  turn.engine.cancel();
+  stats.discarded++;
+}
+
+async function runInterviewerTurn(adopted = null) {
   $("retry-turn").hidden = true;
   $("interview-error").textContent = "";
   $("voice-warning").textContent = S.stickyWarning || "";
-  setOrb("thinking");
-  setStatus("Thinking…");
   $("caption").textContent = "";
 
-  let final = null;
-  tts.begin();
-  const turn = (currentTurn = { interrupted: false, controller: new AbortController() });
+  let turn;
+  if (adopted && adopted.engine === tts) {
+    // The speculative reply was for exactly this answer: show what's written so far and play it.
+    turn = adopted;
+    turn.live = true;
+    stats.used++;
+    if (turn.say) showSay(turn.say);
+    else { setOrb("thinking"); setStatus("Thinking…"); }
+    tts.release();
+  } else {
+    if (adopted) { adopted.cancelled = true; adopted.controller.abort(); adopted.engine.cancel(); }
+    setOrb("thinking");
+    setStatus("Thinking…");
+    tts.begin();
+    turn = newTurn(true);
+    turn.promise = requestTurn(S.transcript, turn);
+  }
+  currentTurn = turn;
   bargeIn.arm(onBargeIn);
-  try {
-    const r = await api("/api/turn", {
-      method: "POST",
-      signal: turn.controller.signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        plan: S.plan,
-        transcript: S.transcript,
-        coverage: S.coverage,
-        meta: {
-          elapsedMin: elapsedMin(),
-          durationMin: S.durationMin,
-          currentQuestionId: S.currentQuestionId,
-          followUpsOnCurrent: S.followUpsOnCurrent,
-          maxFollowUps: S.maxFollowUps,
-          askedQuestionIds: [...S.asked],
-        },
-      }),
-    });
-    if (!r.ok || !r.body) throw new Error(`Server error ${r.status}`);
 
-    // Parse the Server-Sent Events stream.
-    const reader = r.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = "";
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      let idx;
-      while ((idx = buf.indexOf("\n\n")) !== -1) {
-        const block = buf.slice(0, idx);
-        buf = buf.slice(idx + 2);
-        const event = block.match(/^event: (.*)$/m)?.[1];
-        const data = JSON.parse(block.match(/^data: (.*)$/m)?.[1] || "{}");
-        if (turn.interrupted) break;
-        if (event === "say") {
-          if (!S.active) continue;
-          clearTimeout(S.fillerTimer);
-          setStatus("Speaking");
-          $("caption").textContent += data.text;
-          tts.feed(data.text);
-        } else if (event === "final") final = data;
-        else if (event === "error") throw new Error(data.error);
-      }
-    }
+  let final = null;
+  try {
+    final = await turn.promise;
+    if (turn.interrupted) { currentTurn = null; return handleInterruption(turn, final); }
     if (!final || !final.say) throw new Error("The interviewer returned an empty reply.");
   } catch (e) {
     if (turn.interrupted) { currentTurn = null; return handleInterruption(turn, final); }
@@ -675,8 +777,6 @@ async function runInterviewerTurn() {
     $("retry-turn").hidden = false;
     return;
   }
-  if (turn.interrupted) { currentTurn = null; return handleInterruption(turn, final); }
-  tts.end();
 
   await tts.finished();
   currentTurn = null;
@@ -728,6 +828,7 @@ function renderCoverage() {
 async function endInterview() {
   if (!S.active) return;
   S.active = false;
+  cancelSpeculation();
   avatar.stop();
   showAvatar(false);
   bargeIn.disarm();

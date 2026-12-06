@@ -27,13 +27,16 @@ export const hooks = {
   voice: () => "",
   silenceMs: () => 2000,      // patience when the answer sounds unfinished
   onFirstSound: () => {},     // (kind: "filler" | "reply") first audio of an interviewer turn
+  onPause: () => {},          // (text) short pause after a finished-sounding sentence: prepare a reply
+  onResume: () => {},         // the candidate kept talking: drop the prepared reply
 };
 
 // ======================================================= end-of-turn timing
 // How long a pause ends the answer depends on what the candidate just said:
 // a finished-sounding sentence ends quickly, a trailing "and…" waits, "let me think" waits longer.
 
-const FAST_END_MS = 850;
+const FAST_END_MS = 700;
+const PAUSE_MS = 250;       // silence after which a reply is prepared (speculatively)
 const THINKING_MS = 7000;
 const TRAILING = /\b(and|but|so|because|cause|or|um+|uh+|er+|erm|like|the|a|an|to|of|with|that|which|who|then|if|when|while|my|our|their|we|i|i'm|is|was|were|are|for|in|on|at|from|by|about|basically|actually|kind of|sort of|you know)$/i;
 const THINKING = /\b(let me think|let me see|give me a (second|sec|moment|minute)|hold on|one (second|sec|moment)|just a (second|sec|moment)|good question|tough question|hmm+|that's a (good|tough|hard|great) (one|question))$/i;
@@ -88,6 +91,8 @@ export const bargeIn = {
 };
 
 const SENTENCE = /^([\s\S]*?[.!?])(\s+)/;
+// The first chunk of a reply may stop at a comma once it has 6+ words, so audio starts sooner.
+const FIRST_CLAUSE = /^((?:\S+\s+){5,}?\S+?[,;:—–])(\s+)/;
 
 // ======================================================= audio graph
 // One AudioContext for: mic -> PCM worklet (STT), and mic + interviewer voice -> recording.
@@ -150,12 +155,25 @@ export function makeQueueTts(speakOne) {
     played: [],
     filler: null,      // promise of a filler sound ("Mm-hm.") playing before the reply
     sounded: false,
+    gate: Promise.resolve(), // while held, audio is prepared but not played
+    openGate: null,
+    chunks: 0,
 
-    begin() { this.buffer = ""; this.streamDone = false; this.spoken = ""; this.played = []; this.sounded = false; speakOne.begin?.(); },
+    deferred: [],      // while held, only the first chunk is voiced; the rest waits for release
+
+    hold() { this.gate = new Promise((r) => (this.openGate = r)); },
+    release() {
+      this.openGate?.(); this.openGate = null; this.gate = Promise.resolve();
+      const later = this.deferred; this.deferred = [];
+      for (const [text, previous] of later) this.queue.push(speakOne.prepare(text, previous, this));
+      if (later.length) this.pump();
+    },
+
+    begin() { this.deferred = []; this.release(); this.buffer = ""; this.streamDone = false; this.spoken = ""; this.played = []; this.sounded = false; this.chunks = 0; speakOne.begin?.(); },
     spokenText() { return this.played.join(" "); },
     // Play a short pre-made sound right away while the reply is still being written.
     playFiller(blob) {
-      if (this.playing || this.played.length || !speakOne.playFiller) return false;
+      if (this.playing || this.played.length || this.openGate || !speakOne.playFiller) return false;
       if (!this.sounded) { this.sounded = true; hooks.onFirstSound("filler"); }
       hooks.setOrb("speaking");
       this.filler = speakOne.playFiller(blob).then(() => { if (!this.playing) hooks.setOrb("thinking"); });
@@ -164,6 +182,10 @@ export function makeQueueTts(speakOne) {
     feed(text) {
       this.buffer += text;
       let m;
+      if (!this.chunks && !this.buffer.match(SENTENCE) && (m = this.buffer.match(FIRST_CLAUSE))) {
+        this.enqueue(m[1]);
+        this.buffer = this.buffer.slice(m[0].length);
+      }
       while ((m = this.buffer.match(SENTENCE))) {
         this.enqueue(m[1]);
         this.buffer = this.buffer.slice(m[0].length);
@@ -175,10 +197,13 @@ export function makeQueueTts(speakOne) {
     enqueue(text) {
       text = text.trim();
       if (!text) return;
+      this.chunks++;
       const previous = this.spoken;
       this.spoken += (this.spoken ? " " : "") + text;
       // Start fetching right away so audio for later sentences is ready when needed.
-      this.queue.push(speakOne.prepare(text, previous));
+      // A held (speculative) reply may be thrown away: don't pay for more than its first chunk yet.
+      if (this.openGate && this.chunks > 1) { this.deferred.push([text, previous]); return; }
+      this.queue.push(speakOne.prepare(text, previous, this));
       this.pump();
     },
 
@@ -186,6 +211,7 @@ export function makeQueueTts(speakOne) {
       if (this.playing) return;
       this.playing = true;
       const gen = this.gen;
+      await this.gate;
       if (this.filler) { await this.filler; this.filler = null; }
       while (this.queue.length && gen === this.gen) {
         const item = this.queue.shift();
@@ -201,7 +227,7 @@ export function makeQueueTts(speakOne) {
 
     finished() { return new Promise((resolve) => { this.waiters.push(resolve); this.check(); }); },
     check() {
-      if (this.streamDone && !this.playing && !this.queue.length && this.waiters.length) {
+      if (this.streamDone && !this.playing && !this.queue.length && !this.deferred.length && this.waiters.length) {
         const w = this.waiters; this.waiters = [];
         const done = () => w.forEach((r) => r());
         // Engines that play remotely (the avatar) report when the last audio has really finished.
@@ -216,6 +242,8 @@ export function makeQueueTts(speakOne) {
       this.playing = false;
       this.streamDone = true;
       this.filler = null;
+      this.deferred = [];
+      this.release();
       speakOne.stop();
       this.check();
     },
@@ -395,6 +423,9 @@ export const elevenStt = {
   commitWaiter: null,
 
   get available() { return Boolean(audioGraph.worklet); },
+  paused: null,
+  currentText() { return [...this.committed, this.partial].join(" ").replace(/\s+/g, " ").trim(); },
+  speechEndedAt() { return this.vad.heard ? this.vad.lastVoice : 0; },
 
   // preroll: audio captured just before listening started (when the candidate interrupted).
   start(preroll = []) {
@@ -406,6 +437,7 @@ export const elevenStt = {
     this.live = false;
     this.startedAt = this.lastTextAt = performance.now();
     this.vad.reset();
+    this.paused = null;
     if (preroll.length) this.vad.heard = true;
     this.render();
     audioGraph.onChunk = (d) => this.onChunk(d);
@@ -424,7 +456,7 @@ export const elevenStt = {
         token: data.token,
         audio_format: "pcm_16000",
         commit_strategy: "vad",
-        vad_silence_threshold_secs: "0.8",
+        vad_silence_threshold_secs: "0.5",
         language_code: "en",
       });
       const ws = new WebSocket(`${data.wsBase}/v1/speech-to-text/realtime?${params}`);
@@ -490,9 +522,15 @@ export const elevenStt = {
 
   checkEnd() {
     if (!this.listening) return;
-    const text = [...this.committed, this.partial].join(" ");
+    const text = this.currentText();
     // Without live captions we can't tell whether the sentence sounds finished: be patient.
     const wait = this.live ? endOfTurnMs(text) : hooks.silenceMs();
+    const silent = this.vad.heard ? this.vad.silentFor() : 0;
+    if (this.live && text.trim() && wait === FAST_END_MS && silent >= PAUSE_MS) {
+      if (this.paused !== text) { this.paused = text; hooks.onPause(text); }
+    } else if (this.paused && silent < PAUSE_MS) {
+      this.paused = null; hooks.onResume();
+    }
     const vadEnd = this.vad.heard && this.vad.silentFor() >= wait;
     // Backup for noisy rooms where the level never drops: no new words for a while.
     const textEnd = this.live && text.trim() && performance.now() - this.lastTextAt >= Math.max(wait, hooks.silenceMs()) + 2500;
@@ -607,7 +645,12 @@ export const browserStt = {
       this.interim = interim;
       this.render();
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => { if (this.listening && this.text()) hooks.onAutoEnd(); }, Math.max(1200, endOfTurnMs(this.text())));
+      clearTimeout(this.pauseTimer);
+      if (this.paused) { this.paused = null; hooks.onResume(); }
+      this.lastResultAt = performance.now();
+      const wait = Math.max(1200, endOfTurnMs(this.text()));
+      this.timer = setTimeout(() => { if (this.listening && this.text()) hooks.onAutoEnd(); }, wait);
+      if (wait <= 1200) this.pauseTimer = setTimeout(() => { if (this.listening && this.text()) { this.paused = this.text(); hooks.onPause(this.paused); } }, 400);
     };
     this.rec.onerror = (e) => {
       if (["not-allowed", "service-not-allowed", "audio-capture", "network"].includes(e.error)) {
@@ -621,6 +664,8 @@ export const browserStt = {
   },
 
   text() { return (this.finalText + " " + this.interim).replace(/\s+/g, " ").trim(); },
+  currentText() { return this.text(); },
+  speechEndedAt() { return this.lastResultAt || 0; },
   render() { hooks.onLive({ final: this.finalText, interim: this.interim, note: "" }); },
 
   async finish() { const t = this.text(); this.stop(); return t; },
@@ -628,6 +673,8 @@ export const browserStt = {
   stop() {
     this.listening = false;
     clearTimeout(this.timer);
+    clearTimeout(this.pauseTimer);
+    this.paused = null;
     if (this.rec) { this.rec.onend = null; try { this.rec.stop(); } catch {} this.rec = null; }
   },
 };
