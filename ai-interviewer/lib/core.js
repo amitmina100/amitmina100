@@ -247,7 +247,12 @@ async function turn(req, res) {
     const say = tagContent(full, "say") || "";
     let state = {};
     try { state = extractJson(tagContent(full, "state") || "{}"); } catch { /* keep previous coverage */ }
-    send("final", { decision, say, question_id: state.question_id || null, coverage: state.coverage || null });
+    send("final", {
+      decision, say,
+      question_id: state.question_id || null,
+      coverage: state.coverage || null,
+      threads: Array.isArray(state.threads) ? state.threads.filter((t) => typeof t === "string").slice(0, 6) : null,
+    });
   } catch (err) {
     console.error(err);
     send("error", { error: String(err.message || err) });

@@ -29,6 +29,8 @@ export const hooks = {
   onFirstSound: () => {},     // (kind: "filler" | "reply") first audio of an interviewer turn
   onPause: () => {},          // (text) short pause after a finished-sounding sentence: prepare a reply
   onResume: () => {},         // the candidate kept talking: drop the prepared reply
+  noSpeechMs: () => 9000,     // how long to wait for the candidate to start before nudging
+  onNoSpeech: () => {},       // the candidate hasn't said anything since listening started
 };
 
 // ======================================================= end-of-turn timing
@@ -535,6 +537,12 @@ export const elevenStt = {
     // Backup for noisy rooms where the level never drops: no new words for a while.
     const textEnd = this.live && text.trim() && performance.now() - this.lastTextAt >= Math.max(wait, hooks.silenceMs()) + 2500;
     const tooLong = performance.now() - this.startedAt > 5 * 60_000;
+    // Nothing said yet. With live captions, noise without words (a cough, typing) still counts as silence.
+    const quiet = !this.vad.heard || (this.live && this.vad.silentFor() > 1500);
+    if (quiet && !text.trim() && performance.now() - this.startedAt >= hooks.noSpeechMs()) {
+      this.startedAt = performance.now(); // fire once per wait
+      return hooks.onNoSpeech((hooks.noSpeechMs() / 1000) | 0);
+    }
     if (vadEnd || textEnd || tooLong) hooks.onAutoEnd();
   },
 
@@ -627,6 +635,9 @@ export const browserStt = {
   start() {
     this.listening = true;
     clearTimeout(this.timer);
+    clearTimeout(this.quietTimer);
+    const wait = hooks.noSpeechMs();
+    this.quietTimer = setTimeout(() => { if (this.listening && !this.text()) hooks.onNoSpeech((wait / 1000) | 0); }, wait);
     this.finalText = "";
     this.interim = "";
     this.render();
@@ -646,6 +657,7 @@ export const browserStt = {
       this.render();
       clearTimeout(this.timer);
       clearTimeout(this.pauseTimer);
+      clearTimeout(this.quietTimer);
       if (this.paused) { this.paused = null; hooks.onResume(); }
       this.lastResultAt = performance.now();
       const wait = Math.max(1200, endOfTurnMs(this.text()));
@@ -674,6 +686,7 @@ export const browserStt = {
     this.listening = false;
     clearTimeout(this.timer);
     clearTimeout(this.pauseTimer);
+    clearTimeout(this.quietTimer);
     this.paused = null;
     if (this.rec) { this.rec.onend = null; try { this.rec.stop(); } catch {} this.rec = null; }
   },

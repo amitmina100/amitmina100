@@ -25,6 +25,7 @@ const S = {
   fromBarge: false,        // the current answer began by interrupting the interviewer
   falseBarges: 0,          // interruptions that contained no words (likely echo of the interviewer)
   answerPrefix: "",        // candidate kept talking after a pause: their earlier words, to join with the rest
+  threads: [],             // things the candidate mentioned that the interviewer may come back to
   turnClock: null,         // timings for the response-time readout
 };
 
@@ -289,6 +290,14 @@ Object.assign(hooks, {
   onAutoEnd: () => endAnswer(),
   onPause: (text) => { stats.pauses++; if (S.active && !S.busy && stt.listening) startSpeculation(text); },
   onResume: () => { stats.resumes++; cancelSpeculation(); },
+  noSpeechMs: () => {
+    // More room after "take your time", after a nudge, or when they asked to think.
+    const lastCand = [...S.transcript].reverse().find((t) => t.role === "candidate");
+    const lastInt = S.transcript.at(-1);
+    const gaveTime = lastInt?.role === "interviewer" && /take your time|no rush|no hurry/i.test(lastInt.text);
+    return gaveTime || lastCand?.silence ? 18000 : 9000;
+  },
+  onNoSpeech: (sec) => onSilence(sec),
   warn: (msg) => {
     if (S.active) $("voice-warning").textContent = voiceFixHint(msg);
     else showVoiceProblem(msg);
@@ -308,6 +317,19 @@ function startListening(preroll = []) {
   setStatus(S.answerPrefix ? "Go on…" : "Listening…");
   $("done-answer").disabled = false;
   stt.start(preroll);
+}
+
+// The candidate hasn't said anything since the interviewer finished. Let the interviewer
+// respond like a person would: give room, rephrase, and after repeated silence move on.
+function onSilence(sec) {
+  if (!S.active || S.busy || !stt.listening || S.answerPrefix) return;
+  S.busy = true;
+  cancelSpeculation();
+  stt.stop();
+  $("done-answer").disabled = true;
+  S.turnClock = { start: performance.now() };
+  addTurn("candidate", "", null, false, { silence: true, silentSec: sec });
+  runInterviewerTurn();
 }
 
 // The candidate started talking while the interviewer was thinking or speaking.
@@ -556,7 +578,8 @@ $("start-interview").addEventListener("click", async () => {
   renderTranscript();
   startTimer();
   bargeIn.enabled = $("barge-in").checked;
-  Object.assign(S, { answerPrefix: "", fromBarge: false, falseBarges: 0, stickyWarning: "" });
+  Object.assign(S, { answerPrefix: "", fromBarge: false, falseBarges: 0, stickyWarning: "", threads: [] });
+  renderThreads();
   $("latency").textContent = "";
   warmUp();
   await startCamera();
@@ -618,6 +641,7 @@ function handleInterruption(turn, final) {
 
 function applyTurnState(final) {
   if (final.coverage?.length) S.coverage = final.coverage;
+  if (Array.isArray(final.threads)) { S.threads = final.threads; renderThreads(); }
   if (final.decision === "follow_up") {
     S.followUpsOnCurrent++;
   } else if (final.decision === "next_question") {
@@ -638,6 +662,7 @@ async function requestTurn(transcript, turn) {
       plan: S.plan,
       transcript,
       coverage: S.coverage,
+      threads: S.threads,
       meta: {
         elapsedMin: elapsedMin(),
         durationMin: S.durationMin,
@@ -796,8 +821,8 @@ $("end-interview").addEventListener("click", () => {
   endInterview();
 });
 
-function addTurn(role, text, decision, interrupted = false) {
-  S.transcript.push({ role, text, decision, ...(interrupted ? { interrupted: true } : {}), atMin: Number(elapsedMin().toFixed(2)) });
+function addTurn(role, text, decision, interrupted = false, extra = {}) {
+  S.transcript.push({ role, text, decision, ...(interrupted ? { interrupted: true } : {}), ...extra, atMin: Number(elapsedMin().toFixed(2)) });
   renderTranscript();
 }
 
@@ -806,9 +831,15 @@ function renderTranscript() {
   $("transcript").innerHTML = S.transcript.map((t) => `
     <div class="t ${t.role}">
       <div class="who">${t.role}${t.decision ? `<span class="badge">${labels[t.decision] || t.decision}</span>` : ""}${t.interrupted ? `<span class="badge">cut off</span>` : ""}</div>
-      <div>${esc(t.text)}</div>
+      <div>${t.silence ? `<span class="muted">(silent for ${t.silentSec}s)</span>` : esc(t.text)}</div>
     </div>`).join("");
   $("transcript").scrollTop = $("transcript").scrollHeight;
+}
+
+function renderThreads() {
+  $("threads").innerHTML = S.threads.length
+    ? `<h3>Threads to come back to</h3><ul class="threads">${S.threads.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`
+    : "";
 }
 
 function renderCoverage() {

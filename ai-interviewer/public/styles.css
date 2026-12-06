@@ -229,6 +229,9 @@ kbd { font-size: 10.5px; border: 1px solid currentColor; opacity: .6; border-rad
 .cov .fill { height: 100%; background: var(--text); border-radius: 999px; transition: width .4s; }
 .cov .note { font-size: 12px; color: var(--text-3); margin-top: 3px; }
 .transcript { font-size: 13.5px; }
+#threads h3 { font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin: 20px 0 8px; }
+.threads { padding-left: 16px; font-size: 13px; color: var(--text-2); }
+.threads li { margin-bottom: 4px; }
 .transcript .t { margin-bottom: 12px; }
 .transcript .who { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); }
 .transcript .t.interviewer .who { color: var(--text-2); }
