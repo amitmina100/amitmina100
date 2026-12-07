@@ -54,7 +54,8 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
     const t0 = performance.now();
     run.running = true; onChange();
     try {
-      const r = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      // A stuck request would block this agent for the rest of the interview, so give up after 30 s.
+      const r = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
       const data = await r.json().catch(() => ({}));
       const ms = Math.round(performance.now() - t0);
       B.log.push({ path, agent: body.agent, ms, ok: r.ok });
