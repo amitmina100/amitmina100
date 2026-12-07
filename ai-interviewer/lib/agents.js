@@ -223,11 +223,11 @@ Topics already covered by earlier insights (pick a different angle): ${used.join
   ];
 }
 
-const INSIGHT_SYSTEM = `You turn web search results into market insights a voice interviewer can share in a technical interview, to make it a two-way conversation ("What we're seeing a lot right now is... Did you run into that?").
+const INSIGHT_SYSTEM = `You turn web search results into market insights a voice interviewer can share in a technical interview, to make it a two-way conversation ("A lot of teams are... Did you run into that?").
 
 Rules:
 - Use ONLY facts stated in the search results. If a number is in a result, you may use it, rounded, and only with its source. Otherwise no numbers or statistics at all.
-- Phrase it as an observation about the industry, spoken, casual, under 30 words: "A lot of teams seem to be...", "What we're seeing is...". No company or product names unless they're widely known and central to the point.
+- Phrase it as an observation about the industry, spoken, casual, under 30 words. Vary how it starts ("A lot of teams...", "One pattern lately is...", "Teams running X have been...", a plain statement); don't open with "What we're seeing". No company or product names unless they're widely known and central to the point.
 - It must not hint at a "right" answer to the question the candidate is answering. Share a trend, not an opinion of what's good.
 - lead_in: ONE short open question (under 15 words) that connects the trend to the candidate's own experience.
 - Return 0, 1 or 2 insights. Return none if the results are off-topic, thin, marketing fluff or older than about two years.
@@ -297,7 +297,8 @@ This is your real background (you are the person in this profile; invent plausib
 ${String(profile).slice(0, 8000)}
 </profile>
 Persona: ${p.prompt}
-Reply with ONLY what you say out loud, as spoken words: like a real person in a conversation, usually 2-5 sentences and under 80 words. Don't add disclaimers about your memory or offer to check sources. No stage directions, no markdown.`;
+Reply with ONLY what you say out loud, as spoken words: like a real person in a conversation, usually 2-5 sentences and under 80 words. No stage directions, no markdown.
+Answer from memory the way real people do: when asked for a number, a date or a detail, give your best recollection with a plausible, approximate figure ("roughly 3 percent", "around March", "maybe 40 submissions a week") and keep it consistent later. Don't deflect with "I'd have to check", "I don't want to state a number", "the log is the place to look" or offers to pull records. Unless your persona says otherwise, say you don't remember something at most once in the whole interview.`;
   const turns = transcript.map((t) => ({
     role: t.role === "interviewer" ? "user" : "assistant",
     content: t.silence ? "[silent]" : t.text || "(silence)",
