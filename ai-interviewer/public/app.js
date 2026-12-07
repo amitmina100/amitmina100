@@ -231,6 +231,16 @@ async function applyEngine() {
       elevenVoices = data.voices;
       elevenVoices.defaultId = data.defaultVoiceId;
       if (data.error) console.warn("Couldn't list ElevenLabs voices:", data.error);
+      $("voice-note").textContent = data.error
+        ? /voices_read/.test(data.error)
+          ? "Your own ElevenLabs voices aren't listed: the ElevenLabs key on the server needs the Voices: Read permission. A custom voice ID you enter is remembered."
+          : `Your own ElevenLabs voices couldn't be listed (${data.error.slice(0, 120)}). A custom voice ID you enter is remembered.`
+        : "";
+      // A voice ID entered by hand earlier: offer it at the top.
+      const custom = localStorage.getItem("interviewer.customVoice");
+      if (custom && !elevenVoices.some((v) => v.voice_id === custom)) {
+        elevenVoices.unshift({ voice_id: custom, name: `Your saved voice (…${custom.slice(-6)})`, own: true });
+      }
     }
     // A saved choice wins, unless it's no longer in the list; then the account's own voice.
     const stored = localStorage.getItem("interviewer.voice");
@@ -300,9 +310,23 @@ function fillVoices(list, allowCustom) {
 $("engine").addEventListener("change", () => { $("engine").dataset.touched = "1"; applyEngine(); });
 $("voice").addEventListener("change", () => {
   $("custom-voice").hidden = $("voice").value !== "__custom";
+  if ($("voice").value === "__custom") $("custom-voice").focus();
   // Remember the choice in this browser.
   if (voiceEngine === "elevenlabs" && $("voice").value !== "__custom") localStorage.setItem("interviewer.voice", $("voice").value);
 });
+// Remember a voice ID entered by hand, and offer it in the list from now on.
+$("custom-voice").addEventListener("change", () => {
+  const id = $("custom-voice").value.trim();
+  if (voiceEngine !== "elevenlabs" || !/^[A-Za-z0-9]{10,40}$/.test(id)) return;
+  localStorage.setItem("interviewer.customVoice", id);
+  localStorage.setItem("interviewer.voice", id);
+  if (!elevenVoices.some((v) => v.voice_id === id)) {
+    elevenVoices.unshift({ voice_id: id, name: `Your saved voice (…${id.slice(-6)})`, own: true });
+    elevenVoices.defaultId = elevenVoices.defaultId || id;
+  }
+  fillVoices(elevenVoices.map((v) => ({ id: v.voice_id, name: v.name, preferred: v.voice_id === id })), true);
+});
+
 speechSynthesis.onvoiceschanged = () => { if (voiceEngine === "browser") fillVoices(browserVoices(), false); };
 
 Object.assign(hooks, {
