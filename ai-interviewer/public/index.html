@@ -21,7 +21,10 @@
       <li data-step="report"><i>4</i>Report</li>
       <li data-step="eval"><i>5</i>Eval</li>
     </ol>
-    <a class="nav-link" href="/how-it-works.html" target="_blank" rel="noopener">How it works ↗</a>
+    <div class="nav-links">
+      <a class="nav-link" href="/traces.html" target="interview-traces" title="Every agent's prompt and output, turn by turn, live">Agent traces ↗</a>
+      <a class="nav-link" href="/how-it-works.html" target="_blank" rel="noopener">How it works ↗</a>
+    </div>
   </header>
 
   <main>
@@ -217,7 +220,7 @@
           <div id="coverage"></div>
           <div id="notes"></div>
           <div id="threads"></div>
-          <div class="row between"><h3>Transcript</h3><button class="small" id="copy-run-live" title="Copies the transcript, director notes and agent outputs so far, to paste to Claude">Copy run for Claude</button></div>
+          <div class="row between"><h3>Transcript</h3><span class="row" style="margin-top:0;gap:6px"><a class="nav-link" href="/traces.html" target="interview-traces">Traces ↗</a><button class="small" id="copy-run-live" title="Copies the transcript, director notes and agent outputs so far, to paste to Claude">Copy run for Claude</button></span></div>
           <div id="transcript" class="transcript"></div>
         </aside>
       </div>

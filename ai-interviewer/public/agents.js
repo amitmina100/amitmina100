@@ -11,6 +11,7 @@
 //           needs, how the interviewer has been sounding), as a short note in prose
 
 import { api } from "./api.js";
+import { traces } from "./trace.js";
 
 const MAX_TENSIONS_RAISED = 2;   // per interview: more than that starts to feel like an interrogation
 const TENSION_TTL_TURNS = 2;     // an unused tension goes stale after this many interviewer turns
@@ -48,22 +49,30 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
   const currentFocusArea = () => S.plan?.questions.find((x) => x.id === S.currentQuestionId)?.focus_area_id;
   const answers = () => S.transcript.filter((t) => t.role === "candidate" && !t.silence).length;
 
-  async function post(path, body) {
+  // Calls an agent route and records the call in the traces. Resolves to the agent's output,
+  // with `_trace` = the trace id, so the caller can say what happened to it (applied / stale).
+  async function post(path, body, phase = "") {
     const name = body.agent || "market";
     const run = B.runs[name];
     const t0 = performance.now();
     run.running = true; onChange();
+    const tid = traces.start(name, { phase });
     try {
       // A stuck request would block this agent for the rest of the interview, so give up after 30 s.
-      const r = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+      const r = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, trace: true }), signal: AbortSignal.timeout(30000) });
       const data = await r.json().catch(() => ({}));
       const ms = Math.round(performance.now() - t0);
+      const { trace: calls = [], ...result } = data;
+      traces.update(tid, { ms, calls, result, status: r.ok ? "done" : "error", error: r.ok ? "" : data.error || `error ${r.status}` });
+      data._trace = tid;
+      delete data.trace;
       B.log.push({ path, agent: body.agent, ms, ok: r.ok });
       Object.assign(run, { n: run.n + 1, ms, error: r.ok ? "" : data.error || `error ${r.status}` });
       if (!r.ok) throw new Error(data.error || `${path} ${r.status}`);
       return data;
     } catch (e) {
       run.error = e.message;
+      if (e.name === "TimeoutError" || e.name === "TypeError") traces.update(tid, { status: "error", error: e.message, ms: Math.round(performance.now() - t0) });
       throw e;
     } finally {
       run.running = false;
@@ -79,7 +88,8 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
     if (memInFlight) { memQueued = transcript; return; }
     memInFlight = true;
     const mine = ++seq;
-    post("/api/observe", { agent: "memory", transcript, claims: B.claims, threads: S.threads, profile: S.profile, raised: B.raised })
+    const phase = transcript.at(-1)?.inProgress ? "mid-answer" : "after the answer";
+    post("/api/observe", { agent: "memory", transcript, claims: B.claims, threads: S.threads, profile: S.profile, raised: B.raised }, phase)
       .then((out) => { if (S.active) applyMemory(out, mine); })
       .catch((e) => console.warn("memory agent:", e.message))
       .finally(() => {
@@ -90,9 +100,11 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
 
   let appliedSeq = 0;
   function applyMemory(out, mine) {
-    if (mine < appliedSeq) return;
+    if (mine < appliedSeq) return traces.update(out._trace, { status: "stale", why: "a newer memory run had already been applied" });
     appliedSeq = mine;
     const known = new Set(B.claims.map((c) => norm(c.text)));
+    const newClaims = out.claims.filter((c) => !known.has(norm(c.text)));
+    const tensionsBefore = B.tensions.length;
     for (const c of out.claims) if (!known.has(norm(c.text))) { B.claims.push(c); known.add(norm(c.text)); }
     B.claims = B.claims.slice(-60);
     if (B.raised.length < MAX_TENSIONS_RAISED) {
@@ -105,6 +117,11 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
     }
     B.callbacks = out.callbacks.map((c) => ({ ...c, id: id("c") }));
     if (out.threads.length || !S.threads.length) S.threads = out.threads;
+    const added = B.tensions.length - tensionsBefore;
+    traces.update(out._trace, {
+      status: "applied",
+      why: `${newClaims.length} new claim${newClaims.length === 1 ? "" : "s"}, ${out.tensions.length} tension${out.tensions.length === 1 ? "" : "s"} found${out.tensions.length ? ` (${Math.max(0, added)} kept for the briefing${B.raised.length >= MAX_TENSIONS_RAISED ? "; the limit of raised tensions is reached" : ""})` : ""}`,
+    });
     onChange();
   }
 
@@ -114,8 +131,10 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
     if (!S.active) return;
     if (scoreInFlight) { scoreQueued = true; return; }
     scoreInFlight = true;
-    post("/api/observe", { agent: "score", plan: S.plan, transcript: S.transcript, coverage: S.coverage })
-      .then((out) => { if (S.active && out.coverage?.length) { S.coverage = out.coverage; onChange(); } })
+    post("/api/observe", { agent: "score", plan: S.plan, transcript: S.transcript, coverage: S.coverage }, "after the answer")
+      .then((out) => {
+        if (S.active && out.coverage?.length) { S.coverage = out.coverage; traces.update(out._trace, { status: "applied" }); onChange(); }
+      })
       .catch((e) => console.warn("score agent:", e.message))
       .finally(() => { scoreInFlight = false; if (scoreQueued) { scoreQueued = false; runScore(); } });
   }
@@ -131,9 +150,11 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
     if (key === lastMarketKey) return;
     lastMarketKey = key;
     marketInFlight = true;
-    post("/api/market", { topic: fa ? `${fa.name}: ${fa.why || ""}` : "", question: q?.text || "", threads: S.threads.slice(0, 4), used: B.marketAngles })
+    post("/api/market", { topic: fa ? `${fa.name}: ${fa.why || ""}` : "", question: q?.text || "", threads: S.threads.slice(0, 4), used: B.marketAngles }, "while the interviewer speaks")
       .then((out) => {
         if (out.configured === false) { B.exa = false; return; }
+        const fresh = (out.insights || []).filter((m) => !B.marketAngles.includes(m.angle)).length;
+        traces.update(out._trace, { status: fresh ? "applied" : "done", why: out.insights?.length ? `${fresh} new insight${fresh === 1 ? "" : "s"} added; offered only when the timing rules allow` : "no insights" });
         B.exa = true;
         if (out.query) { B.lastQuery = out.query; B.queries = [...(B.queries || []), out.query].slice(-10); }
         for (const m of out.insights || []) {
@@ -150,9 +171,9 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
 
   // ---------- director
   let dirInFlight = false, dirQueued = null, dirSeq = 0, dirApplied = 0, dirWords = 0, dirAt = 0;
-  function runDirector(transcript) {
+  function runDirector(transcript, phase = "mid-answer") {
     if (!S.active) return;
-    if (dirInFlight) { dirQueued = transcript; return; }
+    if (dirInFlight) { dirQueued = [transcript, phase]; return; }
     dirInFlight = true;
     const mine = ++dirSeq;
     const fa = currentFocusArea();
@@ -161,10 +182,13 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
       briefing: { tensions: B.raised.length < MAX_TENSIONS_RAISED ? B.tensions.slice(-1) : [], callbacks: B.callbacks.slice(0, 1), market: B.market.filter((m) => !m.used && m.focusAreaId === fa).slice(-1) },
       elapsedMin: elapsedMin(), durationMin: S.durationMin,
       meta: { followUpsOnCurrent: S.followUpsOnCurrent, askedCount: S.asked?.size || 0 },
-    })
+    }, phase)
       .then((out) => {
-        if (!S.active || mine < dirApplied || !out.note) return;
+        if (!S.active) return;
+        if (mine < dirApplied) return traces.update(out._trace, { status: "stale", why: "a newer read had already arrived" });
+        if (!out.note) return traces.update(out._trace, { status: "done", why: "no note" });
         dirApplied = mine;
+        traces.update(out._trace, { status: "applied", why: "becomes the interviewer's inner voice for its next turn" });
         B.director = out;
         B.directorHistory.push({ at: elapsedMin(), note: out.note, comfort: out.comfort });
         B.directorHistory = B.directorHistory.slice(-30);
@@ -173,7 +197,7 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
       .catch((e) => console.warn("director agent:", e.message))
       .finally(() => {
         dirInFlight = false;
-        if (dirQueued) { const t = dirQueued; dirQueued = null; runDirector(t); }
+        if (dirQueued) { const [t, p] = dirQueued; dirQueued = null; runDirector(t, p); }
       });
   }
 
@@ -214,7 +238,11 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
     },
 
     // The interviewer has its reply and is now speaking: search the web for the topic.
-    onInterviewerSpeaking() { runMarket(); runDirector(S.transcript.slice()); },
+    // `say` = the reply being spoken, so the director reads the room including it.
+    onInterviewerSpeaking(say = "") {
+      runMarket();
+      runDirector(say ? [...S.transcript, { role: "interviewer", text: say, inProgress: true }] : S.transcript.slice(), "while the interviewer speaks");
+    },
 
     // The interviewer's turn ended (fully or partly spoken). `used` = briefing ids it used.
     onInterviewerTurn(used = []) {

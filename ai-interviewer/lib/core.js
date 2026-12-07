@@ -132,12 +132,23 @@ function llmRequest(model, messages, { stream = false, maxTokens = 4000, tempera
   });
 }
 
-async function llmText(model, messages, opts) {
+// opts.trace: an array to record the exact call in (model, messages, raw output, timing),
+// for the agent traces window.
+async function llmText(model, messages, opts = {}) {
+  const t0 = Date.now();
   const r = await llmRequest(model, messages, opts);
   const data = await r.json().catch(() => ({}));
+  const output = data.choices?.[0]?.message?.content ?? "";
+  if (opts.trace) {
+    const { trace, ...params } = opts;
+    trace.push({ kind: "llm", model, params, messages, output, ms: Date.now() - t0, usage: data.usage || null, ...(r.ok ? {} : { error: `${r.status}` }) });
+  }
   if (!r.ok) throw new Error(`LLM error ${r.status}: ${JSON.stringify(data.error || data).slice(0, 500)}`);
-  return data.choices?.[0]?.message?.content ?? "";
+  return output;
 }
+
+const newTrace = (body) => (body && body.trace ? [] : null);
+const withTrace = (out, trace) => (trace ? { ...out, trace } : out);
 
 // Pull the first {...} JSON object out of a model reply (tolerates ```json fences).
 function extractJson(text) {
@@ -210,12 +221,17 @@ async function turn(req, res) {
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
   try {
-    const r = await llmRequest(MODELS.turn, turnMessages(body), {
+    const messages = turnMessages(body);
+    const params = {
       stream: true, maxTokens: 1500, temperature: 0.7,
       // Live turns need the first words fast: low effort skips the model's hidden thinking
       // (about 3 s before the first word otherwise). Plan and report keep the default.
       reasoning: { effort: env.TURN_REASONING_EFFORT || "low" },
-    });
+    };
+    const t0 = Date.now();
+    let ttft = null;
+    if (body.trace) send("trace_in", { kind: "llm", model: MODELS.turn, params, messages });
+    const r = await llmRequest(MODELS.turn, messages, params);
     if (!r.ok) throw new Error(`LLM error ${r.status}: ${(await r.text()).slice(0, 500)}`);
 
     let full = "";        // everything the model has produced
@@ -249,6 +265,7 @@ async function turn(req, res) {
         try {
           const delta = JSON.parse(payload).choices?.[0]?.delta?.content;
           if (delta) {
+            if (ttft === null) ttft = Date.now() - t0;
             full += delta;
             flushSay(false);
           }
@@ -261,6 +278,7 @@ async function turn(req, res) {
     const say = tagContent(full, "say") || "";
     let state = {};
     try { state = extractJson(tagContent(full, "state") || "{}"); } catch { /* keep previous coverage */ }
+    if (body.trace) send("trace_out", { output: full, ms: Date.now() - t0, ttft });
     send("final", {
       decision, say,
       question_id: state.question_id || null,
@@ -282,17 +300,18 @@ const agentOpts = { maxTokens: 1500, temperature: 0.2, reasoning: { effort: "low
 async function observe(req, res) {
   const body = await readJson(req);
   if (!Array.isArray(body.transcript)) return sendJson(res, 400, { error: "No transcript" });
+  const trace = newTrace(body);
   if (body.agent === "memory") {
-    const out = await llmJson(MODELS.agent, agents.memoryMessages(body), { ...agentOpts, maxTokens: 2500 });
-    return sendJson(res, 200, agents.cleanMemory(out));
+    const out = await llmJson(MODELS.agent, agents.memoryMessages(body), { ...agentOpts, maxTokens: 2500, trace });
+    return sendJson(res, 200, withTrace(agents.cleanMemory(out), trace));
   }
   if (body.agent === "score") {
-    const out = await llmJson(MODELS.agent, agents.scoreMessages(body), { ...agentOpts, maxTokens: 2500 });
-    return sendJson(res, 200, agents.cleanScore(out, body.plan));
+    const out = await llmJson(MODELS.agent, agents.scoreMessages(body), { ...agentOpts, maxTokens: 2500, trace });
+    return sendJson(res, 200, withTrace(agents.cleanScore(out, body.plan), trace));
   }
   if (body.agent === "director") {
-    const out = await llmJson(MODELS.director, agents.directorMessages(body), { ...agentOpts, temperature: 0.5, maxTokens: 1200 });
-    return sendJson(res, 200, agents.cleanDirector(out));
+    const out = await llmJson(MODELS.director, agents.directorMessages(body), { ...agentOpts, temperature: 0.5, maxTokens: 1200, trace });
+    return sendJson(res, 200, withTrace(agents.cleanDirector(out), trace));
   }
   sendJson(res, 400, { error: "Unknown agent" });
 }
@@ -301,21 +320,25 @@ async function observe(req, res) {
 async function market(req, res) {
   if (!keys.exa) return sendJson(res, 200, { configured: false, insights: [] });
   const body = await readJson(req);
-  const { query } = await llmJson(MODELS.agent, agents.queryMessages(body), { ...agentOpts, maxTokens: 300 });
-  if (!query) return sendJson(res, 200, { configured: true, insights: [] });
+  const trace = newTrace(body);
+  const { query } = await llmJson(MODELS.agent, agents.queryMessages(body), { ...agentOpts, maxTokens: 300, trace });
+  if (!query) return sendJson(res, 200, withTrace({ configured: true, insights: [] }, trace));
+  const t0 = Date.now();
   const results = await agents.exaSearch(String(query).slice(0, 200), keys.exa);
-  if (!results.length) return sendJson(res, 200, { configured: true, query, insights: [] });
-  const out = await llmJson(MODELS.agent, agents.insightMessages({ ...body, results }), { ...agentOpts, maxTokens: 800 });
-  sendJson(res, 200, { configured: true, query, insights: agents.cleanInsights(out, results) });
+  trace?.push({ kind: "search", query: String(query).slice(0, 200), ms: Date.now() - t0, results: results.map((x) => ({ title: x.title, url: x.url, published: x.published || x.publishedDate || "" })) });
+  if (!results.length) return sendJson(res, 200, withTrace({ configured: true, query, insights: [] }, trace));
+  const out = await llmJson(MODELS.agent, agents.insightMessages({ ...body, results }), { ...agentOpts, maxTokens: 800, trace });
+  sendJson(res, 200, withTrace({ configured: true, query, insights: agents.cleanInsights(out, results) }, trace));
 }
 
 // Test candidate: the next answer of an LLM playing the candidate. POST {profile, persona, transcript}
 async function candidate(req, res) {
   const body = await readJson(req);
   if (!Array.isArray(body.transcript) || body.transcript.at(-1)?.role !== "interviewer") return sendJson(res, 400, { error: "The last turn must be the interviewer's" });
-  const text = (await llmText(MODELS.candidate, agents.candidateMessages(body), { maxTokens: 500, temperature: 0.9, reasoning: { effort: "low" } })).trim();
+  const trace = newTrace(body);
+  const text = (await llmText(MODELS.candidate, agents.candidateMessages(body), { maxTokens: 500, temperature: 0.9, reasoning: { effort: "low" }, trace })).trim();
   const silent = /^\[?silent\]?\.?$/i.test(text) || !text;
-  sendJson(res, 200, { text: silent ? "" : text, silent });
+  sendJson(res, 200, withTrace({ text: silent ? "" : text, silent }, trace));
 }
 
 // One small Exa search, so the setup screen can show whether market insights will work.

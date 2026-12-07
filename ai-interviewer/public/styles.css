@@ -345,6 +345,7 @@ body.locked #view-setup > :not(.unlock) { display: none; }
 
 /* eval page */
 .nav-link { font-size: 13px; color: var(--text-2); text-decoration: none; border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; white-space: nowrap; }
+.nav-links { display: flex; gap: 8px; }
 .nav-link:hover { color: var(--text); background: var(--hover); }
 .eval-hero { display: flex; gap: 24px; align-items: center; justify-content: space-between; }
 .big-score { text-align: center; min-width: 130px; padding: 14px 18px; border-radius: 16px; border: 1px solid var(--border); }

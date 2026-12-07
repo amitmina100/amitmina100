@@ -6,6 +6,7 @@ import { api, password, setUnauthorizedHandler } from "./api.js";
 import { hooks, audioGraph, elevenTts, elevenStt, browserTts, browserStt, browserVoices, bargeIn, fillers } from "./voice.js";
 import { avatar, avatarTts } from "./avatar.js";
 import { createAgents } from "./agents.js";
+import { traces } from "./trace.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -710,6 +711,7 @@ $("start-interview").addEventListener("click", async () => {
   setupSimTile();
   Object.assign(S, { answerPrefix: "", fromBarge: false, falseBarges: 0, stickyWarning: "", threads: [] });
   agents.reset();
+  traces.reset({ title: S.plan.title || S.plan.role || "Interview", exchange: () => S.transcript.filter((t) => t.role === "interviewer").length });
   renderThreads();
   renderNotes();
   $("latency").textContent = "";
@@ -725,7 +727,7 @@ $("start-interview").addEventListener("click", async () => {
   // own voice (speakers, no headphones) would otherwise cut it off before the first question.
   const turn = (currentTurn = { interrupted: false });
   const greeting = tts.say(opening);
-  agents.onInterviewerSpeaking();
+  agents.onInterviewerSpeaking(opening);
   await greeting;
   currentTurn = null;
   if (!S.active) return;
@@ -751,6 +753,7 @@ async function submitAnswer(text) {
 function handleInterruption(turn, final) {
   clearTimeout(S.fillerTimer);
   const spoken = tts.spokenText();
+  traces.update(turn.traceId, { status: "cut off", why: spoken ? `the candidate cut in after: "${spoken.slice(0, 120)}"` : "the candidate cut in before it said anything" });
   if (!spoken) {
     // Interrupted before saying anything: the candidate wasn't finished. Treat what comes
     // next as the rest of the same answer.
@@ -828,6 +831,12 @@ async function requestTurn(transcript, turn) {
       ...briefing.market.map((m) => ({ id: m.id, text: `market insight: ${m.insight}` })),
     ],
   };
+  const tid = (turn.traceId = traces.start("interviewer", {
+    phase: turn.live ? "after the answer" : "prepared early, at a pause (speculative)",
+    given: S.lastCtx,
+  }));
+  const t0 = performance.now();
+  let call = null;
   const r = await api("/api/turn", {
     method: "POST",
     signal: turn.controller.signal,
@@ -839,6 +848,7 @@ async function requestTurn(transcript, turn) {
       threads: S.threads,
       briefing,
       director,
+      trace: true,
       meta: {
         elapsedMin: elapsedMin(),
         durationMin: S.durationMin,
@@ -868,8 +878,19 @@ async function requestTurn(transcript, turn) {
         turn.say += data.text;
         if (turn.live) showSay(data.text);
         tts.feed(data.text);
-      } else if (event === "final") final = data;
-      else if (event === "error") throw new Error(data.error);
+      } else if (event === "final") {
+        final = data;
+        traces.update(tid, { result: data, ms: Math.round(performance.now() - t0), status: turn.live ? "speaking" : "prepared" });
+      } else if (event === "trace_in") {
+        call = data;
+        traces.update(tid, { calls: [call] });
+      } else if (event === "trace_out") {
+        if (call) Object.assign(call, data);
+        traces.update(tid, { calls: call ? [call] : [] });
+      } else if (event === "error") {
+        traces.update(tid, { status: "error", error: data.error });
+        throw new Error(data.error);
+      }
     }
   }
   if (!turn.interrupted && !turn.cancelled) tts.end();
@@ -936,6 +957,7 @@ function cancelSpeculation() {
   turn.controller.abort();
   turn.engine.cancel();
   stats.discarded++;
+  traces.update(turn.traceId, { status: "discarded", why: "the candidate kept talking, so this early reply was thrown away" });
 }
 
 async function runInterviewerTurn(adopted = null) {
@@ -950,11 +972,15 @@ async function runInterviewerTurn(adopted = null) {
     turn = adopted;
     turn.live = true;
     stats.used++;
+    traces.update(turn.traceId, { status: "speaking", why: "prepared at a pause and played the moment the answer ended" });
     if (turn.say) showSay(turn.say);
     else { setOrb("thinking"); setStatus("Thinking…"); }
     tts.release();
   } else {
-    if (adopted) { adopted.cancelled = true; adopted.controller.abort(); adopted.engine.cancel(); }
+    if (adopted) {
+      adopted.cancelled = true; adopted.controller.abort(); adopted.engine.cancel();
+      traces.update(adopted.traceId, { status: "discarded", why: "the voice changed before it played" });
+    }
     setOrb("thinking");
     setStatus("Thinking…");
     tts.begin();
@@ -982,12 +1008,13 @@ async function runInterviewerTurn(adopted = null) {
     return;
   }
 
-  agents.onInterviewerSpeaking(); // web search for the topic while the reply plays
+  agents.onInterviewerSpeaking(final.say); // web search + director while the reply plays
   await tts.finished();
   currentTurn = null;
   if (!S.active) return;
   if (turn.interrupted) return handleInterruption(turn, final);
 
+  traces.update(turn.traceId, { status: "spoken" });
   // Update interview state from the model's decision.
   applyTurnState(final);
   addTurn("interviewer", final.say, final.decision, false, final.used?.length ? { used: final.used } : {});
@@ -1009,6 +1036,7 @@ function addTurn(role, text, decision, interrupted = false, extra = {}) {
   S.transcript.push({ role, text, decision, ...(interrupted ? { interrupted: true } : {}), ...extra, atMin: Number(elapsedMin().toFixed(2)) });
   if (role === "interviewer" && decision !== "opening" && S.lastCtx) S.turnLog?.push({ index: S.transcript.length - 1, ...S.lastCtx });
   renderTranscript();
+  traces.transcript(S.transcript);
   if (role === "candidate") agents.onAnswer();
 }
 
@@ -1110,9 +1138,11 @@ async function simulatedAnswer() {
     const r = await api("/api/candidate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ profile: S.profile, persona: S.sim, transcript: S.transcript }),
+      body: JSON.stringify({ profile: S.profile, persona: S.sim, transcript: S.transcript, trace: true }),
     });
     data = await r.json();
+    const { trace: calls = [], ...result } = data;
+    traces.update(traces.start("candidate", { phase: `test candidate (${S.sim})` }), { calls, result, ms: calls[0]?.ms ?? null, status: r.ok ? "done" : "error", error: r.ok ? "" : data.error || "" });
     if (!r.ok) throw new Error(data.error || `error ${r.status}`);
   } catch (e) {
     $("interview-error").textContent = `The test candidate failed (${e.message}). Press Retry.`;
