@@ -73,6 +73,8 @@ $("gen-plan").addEventListener("click", async () => {
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || "Plan generation failed");
     S.plan = data;
+    S.savedId = null;
+    saveCurrent();
     renderPlan();
     show("plan");
     loadAvatars();
@@ -84,6 +86,84 @@ $("gen-plan").addEventListener("click", async () => {
     btn.textContent = "Generate interview plan →";
   }
 });
+
+// ======================================================= saved interviews
+// Profile + plan (with edits) + settings, kept in this browser, so an interview with the same
+// candidate can be run again without regenerating the plan.
+
+const SAVED_KEY = "interviewer.saved";
+const savedList = () => { try { return JSON.parse(localStorage.getItem(SAVED_KEY)) || []; } catch { return []; } };
+function storeSaved(list) {
+  try { localStorage.setItem(SAVED_KEY, JSON.stringify(list.slice(0, 30))); }
+  catch (e) { console.warn("Couldn't save the interview:", e); }
+  renderSaved();
+}
+
+function saveCurrent() {
+  if (!S.plan) return;
+  const role = $("role").value.trim();
+  const list = savedList();
+  // Same profile and role: update that entry rather than adding another.
+  const existing = list.find((x) => x.id === S.savedId) || list.find((x) => x.profile === S.profile && (x.role || "") === role);
+  const entry = {
+    id: existing?.id || (crypto.randomUUID?.() || String(Date.now())),
+    name: S.plan.candidate_name || S.profile.split("\n").find((l) => l.trim())?.trim().slice(0, 60) || "Interview",
+    role, roleHypothesis: S.plan.role_hypothesis || "",
+    profile: S.profile, durationMin: S.durationMin, maxFollowUps: S.maxFollowUps,
+    plan: S.plan, savedAt: Date.now(),
+  };
+  S.savedId = entry.id;
+  storeSaved([entry, ...list.filter((x) => x.id !== entry.id)]);
+}
+
+function renderSaved() {
+  const list = savedList();
+  $("saved-card").hidden = !list.length;
+  $("saved-list").innerHTML = list.map((x) => `
+    <div class="saved-row">
+      <div class="who"><b>${esc(x.name)}</b><span>${esc(x.role || x.roleHypothesis || "")}${x.role || x.roleHypothesis ? " · " : ""}${x.durationMin} min · saved ${new Date(x.savedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span></div>
+      <button data-open="${esc(x.id)}" class="primary">Open</button>
+      <button data-delete="${esc(x.id)}" class="link" title="Delete">Delete</button>
+    </div>`).join("");
+}
+
+function openSaved(id) {
+  const x = savedList().find((e) => e.id === id);
+  if (!x) return;
+  $("profile").value = x.profile;
+  $("role").value = x.role || "";
+  if ([...$("duration").options].some((o) => o.value === String(x.durationMin))) $("duration").value = String(x.durationMin);
+  if ([...$("max-followups").options].some((o) => o.value === String(x.maxFollowUps))) $("max-followups").value = String(x.maxFollowUps);
+  Object.assign(S, { profile: x.profile, durationMin: x.durationMin, maxFollowUps: x.maxFollowUps, plan: structuredClone(x.plan), savedId: x.id });
+  renderPlan();
+  show("plan");
+  loadAvatars();
+  warmUp();
+}
+
+$("saved-list").addEventListener("click", (e) => {
+  const open = e.target.closest("[data-open]")?.dataset.open;
+  if (open) return openSaved(open);
+  const del = e.target.closest("[data-delete]")?.dataset.delete;
+  if (del && confirm("Delete this saved interview?")) storeSaved(savedList().filter((x) => x.id !== del));
+});
+renderSaved();
+
+// Edits to the questions and opening are saved as you type.
+let editSaveTimer = null;
+$("view-plan").addEventListener("input", (e) => {
+  if (!S.plan || !e.target.closest("#plan-questions, #plan-opening")) return;
+  clearTimeout(editSaveTimer);
+  editSaveTimer = setTimeout(flushPlanEdits, 400);
+});
+function flushPlanEdits() {
+  if (!editSaveTimer) return;
+  clearTimeout(editSaveTimer);
+  editSaveTimer = null;
+  collectPlanEdits();
+  saveCurrent();
+}
+window.addEventListener("pagehide", flushPlanEdits);
 
 // ======================================================= plan review
 
@@ -109,7 +189,7 @@ function collectPlanEdits() {
   S.plan.opening = $("plan-opening").value.trim();
 }
 
-$("back-setup").addEventListener("click", () => show("setup"));
+$("back-setup").addEventListener("click", () => { flushPlanEdits(); show("setup"); });
 $("consent").addEventListener("change", updateStartButton);
 // A test candidate needs no consent, camera or microphone.
 function updateStartButton() {
@@ -604,8 +684,16 @@ function startTimer() {
   }, 500);
 }
 
+// Watch a whole interview with an AI playing the candidate.
+$("watch-test").addEventListener("click", () => {
+  if (!$("answerer").value) $("answerer").value = "inconsistent";
+  updateStartButton();
+  $("start-interview").click();
+});
+
 $("start-interview").addEventListener("click", async () => {
   collectPlanEdits();
+  saveCurrent(); // keeps edits to the questions and opening
   Object.assign(S, {
     transcript: [], coverage: S.plan.focus_areas.map((fa) => ({ focus_area_id: fa.id, evidence: 0, note: "" })),
     currentQuestionId: S.plan.questions[0]?.id, followUpsOnCurrent: 0, asked: new Set([S.plan.questions[0]?.id]),

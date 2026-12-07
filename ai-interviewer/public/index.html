@@ -57,6 +57,12 @@
         <p class="hero-sub">Paste a Veblen profile. An AI interviewer plans the conversation, asks adaptive follow-ups by voice, and scores every claim against what the candidate actually says.</p>
       </div>
 
+      <div class="card" id="saved-card" hidden>
+        <h2 class="card-title serif">Saved interviews</h2>
+        <p class="muted small">Open one to go straight to its plan, ready to start. Saved in this browser.</p>
+        <div id="saved-list" class="saved-list"></div>
+      </div>
+
       <div class="card">
         <h2 class="card-title serif">Candidate profile</h2>
         <p class="muted">Paste the Veblen-generated profile. The interviewer builds its questions from it and checks the profile's claims during the conversation.</p>
@@ -157,6 +163,7 @@
         </label>
         <div class="row end">
           <button id="back-setup">← Back</button>
+          <button id="watch-test" title="An AI plays the candidate so you can watch the whole interview">▶ Watch with a test candidate</button>
           <button class="primary" id="start-interview" disabled>Start interview</button>
         </div>
       </div>
