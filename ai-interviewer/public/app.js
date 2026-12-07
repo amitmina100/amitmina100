@@ -120,8 +120,9 @@ let config = { openrouterConfigured: false, elevenlabsConfigured: false, voiceId
 function renderSettings() {
   if (config.hosted) {
     $("settings").classList.add("hosted");
-    $("settings-summary").textContent = `Hosted · OpenRouter ${config.openrouterConfigured ? "✓" : "✗ missing"} · ElevenLabs ${config.elevenlabsConfigured ? "✓" : "– (browser voices)"}${config.liveavatarConfigured ? " · LiveAvatar ✓" : ""}`;
-    $("settings-note").textContent = "On this deployment the API keys are set in the Vercel project's environment variables (OPENROUTER_API_KEY, ELEVENLABS_API_KEY, and optionally LIVEAVATAR_API_KEY for the video avatar).";
+    $("settings-summary").textContent = `Hosted · OpenRouter ${config.openrouterConfigured ? "✓" : "✗ missing"} · ElevenLabs ${config.elevenlabsConfigured ? "✓" : "– (browser voices)"}${config.liveavatarConfigured ? " · LiveAvatar ✓" : ""}${config.exaConfigured ? " · Exa: checking…" : " · Exa – (no market insights)"}`;
+    $("settings-note").textContent = "On this deployment the API keys are set in the Vercel project's environment variables (OPENROUTER_API_KEY, ELEVENLABS_API_KEY, and optionally LIVEAVATAR_API_KEY for the video avatar and EXA_API_KEY for market insights).";
+    if (config.exaConfigured) checkExa();
     $("settings").open = !config.openrouterConfigured;
     return;
   }
@@ -132,6 +133,19 @@ function renderSettings() {
   $("settings-summary").textContent = config.openrouterConfigured
     ? `API keys: OpenRouter ✓ · ElevenLabs ${config.elevenlabsConfigured ? "✓" : "– (browser voices)"}`
     : "API keys: add your OpenRouter key to start";
+}
+
+// Market insights need a working Exa key: one tiny search to confirm, shown in the summary.
+async function checkExa() {
+  let msg;
+  try {
+    const r = await api("/api/exa-check");
+    const d = await r.json();
+    msg = !r.ok ? `Exa ⚠ ${d.error || r.status}` : d.ok ? `Exa ✓ (${d.ms} ms)` : `Exa ⚠ ${d.error}`;
+    if (d.ok === false) console.warn("Exa check:", d.error);
+  } catch (e) { msg = `Exa ⚠ ${e.message}`; }
+  const el = $("settings-summary");
+  el.textContent = el.textContent.replace(/Exa: checking…/, msg);
 }
 
 async function loadConfig() {

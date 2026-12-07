@@ -168,12 +168,12 @@ ${results.map((r, i) => `[${i + 1}] ${r.title || ""} (${r.publishedDate ? r.publ
   ];
 }
 
-export async function exaSearch(query, key) {
+export async function exaSearch(query, key, numResults = 6) {
   const since = new Date(Date.now() - 2 * 365 * 24 * 3600 * 1000).toISOString();
   const r = await fetch(`${EXA_BASE()}/search`, {
     method: "POST",
     headers: { "x-api-key": key, "Content-Type": "application/json" },
-    body: JSON.stringify({ query, type: "auto", numResults: 6, startPublishedDate: since, contents: { highlights: true } }),
+    body: JSON.stringify({ query, type: "auto", numResults, startPublishedDate: since, contents: { highlights: true } }),
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`Exa ${r.status}: ${JSON.stringify(data.error || data).slice(0, 300)}`);

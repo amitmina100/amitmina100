@@ -294,6 +294,18 @@ async function market(req, res) {
   sendJson(res, 200, { configured: true, query, insights: agents.cleanInsights(out, results) });
 }
 
+// One small Exa search, so the setup screen can show whether market insights will work.
+async function exaCheck(req, res) {
+  if (!keys.exa) return sendJson(res, 200, { configured: false });
+  const t0 = Date.now();
+  try {
+    const results = await agents.exaSearch("engineering blog post on continuous benchmarking in CI", keys.exa, 1);
+    sendJson(res, 200, { configured: true, ok: true, results: results.length, ms: Date.now() - t0 });
+  } catch (e) {
+    sendJson(res, 200, { configured: true, ok: false, error: String(e.message || e) });
+  }
+}
+
 async function report(req, res) {
   const body = await readJson(req);
   const result = await llmJson(MODELS.report, reportMessages(body), { maxTokens: 8000, temperature: 0.2 });
@@ -480,6 +492,7 @@ export const ROUTES = {
   report: ["POST", report, true],
   observe: ["POST", observe, true],
   market: ["POST", market, true],
+  "exa-check": ["GET", exaCheck, true],
   tts: ["POST", tts, true],
   "stt-token": ["POST", sttToken, true],
   transcribe: ["POST", transcribe, true],
