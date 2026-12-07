@@ -287,6 +287,10 @@ async function observe(req, res) {
     const out = await llmJson(MODELS.agent, agents.scoreMessages(body), { ...agentOpts, maxTokens: 2500 });
     return sendJson(res, 200, agents.cleanScore(out, body.plan));
   }
+  if (body.agent === "director") {
+    const out = await llmJson(MODELS.agent, agents.directorMessages(body), { ...agentOpts, temperature: 0.5, maxTokens: 1200 });
+    return sendJson(res, 200, agents.cleanDirector(out));
+  }
   sendJson(res, 400, { error: "Unknown agent" });
 }
 

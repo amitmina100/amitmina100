@@ -242,6 +242,7 @@ kbd { font-size: 10.5px; border: 1px solid currentColor; opacity: .6; border-rad
 .agent .tag { font-size: 10px; border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; margin-right: 4px; color: var(--text-2); white-space: nowrap; }
 .agent .tag.on { border-color: var(--friend); color: var(--friend); }
 .agent .tag.done { border-color: var(--text); color: var(--text); }
+.agent .tag.warn { border-color: var(--error); color: var(--error); }
 .agent .empty { color: var(--text-3); font-size: 12px; }
 .agent .error { font-size: 12px; }
 .agent a { color: inherit; }

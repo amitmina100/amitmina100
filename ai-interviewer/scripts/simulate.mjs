@@ -29,6 +29,7 @@ const TURNS = Number(args.turns || 7);
 const prompts = await import(pathToFileURL(path.resolve(args.prompts || "lib/prompts.js")).href);
 const agents = await import(pathToFileURL(path.resolve("lib/agents.js")).href);
 const AGENT_MODEL = process.env.AGENT_MODEL || "anthropic/claude-haiku-5.5";
+const DIRECTOR_MODEL = process.env.DIRECTOR_MODEL || AGENT_MODEL;
 
 async function chat(model, messages, { temperature = 0.7, maxTokens = 1500, effort = "low" } = {}) {
   for (let attempt = 0; ; attempt++) {
@@ -52,7 +53,7 @@ async function simulate(plan, profile, personaName) {
   const transcript = [{ role: "interviewer", text: plan.opening, decision: "opening" }];
   let coverage = [], threads = [], current = plan.questions[0]?.id, followUps = 0;
   const asked = new Set([current]);
-  const B = { claims: [], tensions: [], raised: [], callbacks: [], market: [], lastShare: -99, ids: 0 };
+  const B = { claims: [], tensions: [], raised: [], callbacks: [], market: [], lastShare: -99, ids: 0, director: {} };
   const fixture = args["exa-fixture"] ? JSON.parse(fs.readFileSync(args["exa-fixture"], "utf8")).results : null;
   for (let i = 0; i < TURNS; i++) {
     const answer = await chat(SIM_MODEL, agents.candidateMessages({ profile, persona: personaName, transcript }), { temperature: 0.9, maxTokens: 400 });
@@ -74,11 +75,15 @@ async function simulate(plan, profile, personaName) {
       briefing = {
         tensions: B.raised.length < 2 ? B.tensions.slice(-1) : [],
         callbacks: B.callbacks.slice(0, 1),
-        market: answers - B.lastShare >= 3 && answers >= 2 ? B.market.slice(-1) : [],
+        market: answers - B.lastShare >= (args.director ? 2 : 3) && answers >= 2 ? B.market.slice(-1) : [],
       };
+      if (args.director) {
+        B.director = agents.cleanDirector(safeJson(await chat(DIRECTOR_MODEL, agents.directorMessages({ plan, transcript, coverage, previous: B.director, briefing, elapsedMin: i * 2, durationMin: 20, meta: { followUpsOnCurrent: followUps, askedCount: asked.size } }), { temperature: 0.5, maxTokens: 1200 })));
+        transcript.at(-1).director = B.director;
+      }
     }
     const out = await chat(TURN_MODEL, prompts.turnMessages({
-      plan, transcript, coverage, threads, briefing,
+      plan, transcript, coverage, threads, briefing, director: args.director ? B.director : null,
       meta: { elapsedMin: i * 2, durationMin: 20, currentQuestionId: current, followUpsOnCurrent: followUps, maxFollowUps: 2, askedQuestionIds: [...asked] },
     }));
     const decision = tag(out, "decision"), say = tag(out, "say");
@@ -114,7 +119,12 @@ const JUDGE = `You review questions asked by an AI interviewer in a spoken inter
 - right_level (1-5): difficulty fits the previous answer (simpler after a weak/short answer, deeper after a strong one)
 - callback (1-5 or null): ONLY if the turn refers back to something the candidate said earlier (a contradiction or a link) or shares an industry observation: how natural, fair and well-timed it felt. Otherwise null.
 Also report missed_contradictions: the number of clear contradictions in the candidate's answers that the interviewer never asked about.
-Return ONLY JSON: {"turns":[{"n":1,"one_ask":true,"specific":4,"easy_to_start":4,"natural":4,"right_level":4,"callback":null,"note":"<10 words"}],"missed_contradictions":0}`;
+Then rate the interview as a whole, as a senior interviewer reviewing it:
+- rhythm (1-5): does it feel like a human conversation with natural variety in the length, shape and direction of turns (going deeper, sideways, zooming out, acknowledging, transitioning), or mechanical, e.g. every turn a short probe one step deeper than the last?
+- comfort (1-5): how comfortable would this candidate feel? Low if they're pushed past what they know, drilled relentlessly or made to feel tested; high if challenged but at ease.
+- evidence (1-5): how much useful, specific evidence about the candidate's real skills and personal ownership did the interviewer collect?
+- overall_note: under 25 words.
+Return ONLY JSON: {"turns":[{"n":1,"one_ask":true,"specific":4,"easy_to_start":4,"natural":4,"right_level":4,"callback":null,"note":"<10 words"}],"missed_contradictions":0,"rhythm":3,"comfort":3,"evidence":3,"overall_note":"..."}`;
 
 async function judge(transcript) {
   let n = 0;
@@ -122,6 +132,7 @@ async function judge(transcript) {
   const out = await chat(JUDGE_MODEL, [{ role: "system", content: JUDGE }, { role: "user", content: lines }], { temperature: 0, maxTokens: 3000, effort: "medium" });
   const j = json(out);
   j.turns.missed = j.missed_contradictions || 0;
+  j.turns.whole = { rhythm: j.rhythm, comfort: j.comfort, evidence: j.evidence, note: j.overall_note };
   return j.turns;
 }
 
@@ -148,12 +159,12 @@ for (const r of runs) {
   console.log(`\n=== ${r.persona}`);
   let n = 0;
   for (const t of r.transcript) {
-    if (t.role !== "interviewer") { console.log(`   C: ${t.text.slice(0, 160).replace(/\n/g, " ")}${t.text.length > 160 ? "…" : ""}`); continue; }
+    if (t.role !== "interviewer") { console.log(`   C: ${t.text.slice(0, 160).replace(/\n/g, " ")}${t.text.length > 160 ? "…" : ""}${t.director ? `\n   [director, ${t.director.comfort}] ${t.director.note}` : ""}`); continue; }
     const s = r.scores[n++] || {};
     if (t.decision !== "opening") all.push({ ...s, words: words(questionPart(t.text)), compound: compound(t.text) });
     console.log(`I [${t.decision}${t.used?.length ? ` used ${t.used.join(",")}` : ""}] (${words(questionPart(t.text))}w${compound(t.text) ? ", compound" : ""} | spec ${s.specific} easy ${s.easy_to_start} nat ${s.natural} lvl ${s.right_level}${s.callback ? ` cb ${s.callback}` : ""}) ${t.text}`);
   }
-  console.log(`   missed contradictions: ${r.scores.missed}`);
+  console.log(`   missed contradictions: ${r.scores.missed} | whole: ${JSON.stringify(r.scores.whole)}`);
 }
 const avg = (k) => (all.reduce((a, x) => a + (Number(x[k]) || 0), 0) / all.length).toFixed(2);
 const summary = {
@@ -164,6 +175,9 @@ const summary = {
   callbacks: all.filter((x) => x.callback).length,
   callbackQuality: (all.filter((x) => x.callback).reduce((a, x) => a + x.callback, 0) / (all.filter((x) => x.callback).length || 1)).toFixed(2),
   missedContradictions: runs.reduce((a, r) => a + (r.scores.missed || 0), 0),
+  rhythm: (runs.reduce((a, r) => a + (r.scores.whole?.rhythm || 0), 0) / runs.length).toFixed(2),
+  comfort: (runs.reduce((a, r) => a + (r.scores.whole?.comfort || 0), 0) / runs.length).toFixed(2),
+  evidence: (runs.reduce((a, r) => a + (r.scores.whole?.evidence || 0), 0) / runs.length).toFixed(2),
 };
 console.log("\nSUMMARY", JSON.stringify(summary));
 if (args.out) fs.writeFileSync(args.out, JSON.stringify({ summary, runs }, null, 1));

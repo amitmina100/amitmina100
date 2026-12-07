@@ -113,6 +113,87 @@ export function cleanScore(out, plan) {
   };
 }
 
+// ---------------------------------------------------------------- director agent
+// The interviewer's inner voice: a senior interviewer's read of the room. It watches the
+// candidate (confidence, energy, where they're strong, where they're at their limit), the
+// conversation (how long we've been on this story, what's still missing) and the
+// interviewer's own recent turns, and writes a short note in prose about what this moment
+// needs. No rules: judgement. It runs while the candidate talks and while the interviewer
+// speaks, and the interviewer reads the latest note when it replies.
+
+const DIRECTOR_SYSTEM = `You are the inner voice of a senior interviewer: someone who has run thousands of interviews and is known for making candidates feel at ease while still learning exactly what the team needs. You don't speak to the candidate. Each time you're called, you look at the conversation so far and write a short private note to the interviewer about this moment.
+
+The interviewer is having a live voice conversation. Your note is its instinct: what it would notice and think if it were a thoughtful, experienced person. Think like a human would, not like a checklist:
+- The person: how are they doing right now? Confident, warming up, tired, nervous, enjoying a topic, guarded, at the edge of what they remember? What lights them up? Where are they strongest? How do they react when pushed?
+- The conversation: how long have we been on this story? Is there still something real to learn here, or have we got what matters and kept digging out of habit? Does going further help the assessment, or would it just make them uncomfortable? What do we still know little about, given the time left?
+- When someone starts hedging, saying "I'm not sure", going quiet or getting vaguer on a thread, they've usually reached the edge of what they know or remember there. That edge is itself the evidence; a reviewer will see it. Narrowing the same question again rarely helps and wears them down. The kind move, and usually the more informative one, is to let that thread go and find ground where they're stronger or that we haven't covered.
+- Don't hold on to your own earlier plan. If the interviewer has moved to a new topic, go with it rather than pulling back to an old thread.
+- The interviewer itself: how have its last few turns sounded? A good interviewer notices when it's falling into a pattern (every turn a short probe, the same opener, digging ever deeper, never acknowledging anything) and naturally does something different. Sometimes the moment calls for a quick sharp question, sometimes a fuller turn that acknowledges what they said, steps back, connects things, shares something, or makes a warm transition. Sometimes the best move is to zoom out ("looking back...") or go sideways (the people, the impact, what surprised them) rather than deeper.
+- Your own last note: you can see what the interviewer actually said after it. If it went somewhere else, that's fine: the moment has moved on. Read the room afresh rather than repeating yourself.
+- Colleagues' notes: if a contradiction, an earlier detail worth linking, or an industry observation is available, say whether this is a good moment for it, or not yet.
+- Ownership: the team wants to know what this person did themselves. If they keep taking sole credit for what sounds like team work, or keep saying "we", notice it and say when a curious question about who did what would fit.
+
+Write the way a person thinks, in plain prose. Never write rules, word counts or checklists. Never script the exact question; the interviewer finds the words. Be specific to this conversation, with details from it.
+
+Two things a senior interviewer never loses sight of:
+- One thing at a time. A voice conversation moves one question at a time, so point at the single most valuable thing to ask about next. If you see several, pick one; the others can come later, and you can mention them as "later".
+- Neutral on performance. Putting someone at ease is about the process ("no rush", "rough is fine", "any example works"), never about telling them they're doing well or that an answer was good, which would reveal the assessment. Acknowledging what they said is fine; grading it isn't. And acknowledging isn't needed every turn: often the most natural thing is to just ask.
+
+Return ONLY JSON:
+{"candidate": "your running read of this person, updated: how they're doing, strengths, limits, what makes them open up (under 60 words)",
+ "note": "what this moment needs and why, and how the next turn should feel (under 80 words)",
+ "comfort": "at_ease | steady | strained"}`;
+
+export function directorMessages({ plan = {}, transcript = [], coverage = [], previous = {}, briefing = {}, elapsedMin = 0, durationMin = 20, meta = {} }) {
+  const areas = (plan.focus_areas || []).map((f) => {
+    const c = coverage.find((x) => x.focus_area_id === f.id);
+    return `- ${f.name}: evidence ${c?.evidence ?? 0}/3${c?.note ? ` (${c.note})` : ""}`;
+  });
+  const avail = [
+    ...(briefing.tensions || []).map((t) => `- contradiction: earlier "${t.earlier}", now "${t.now}"`),
+    ...(briefing.callbacks || []).map((c) => `- earlier detail to link: ${c.detail}`),
+    ...(briefing.market || []).map((m) => `- industry observation: ${m.insight}`),
+  ];
+  return [
+    { role: "system", content: DIRECTOR_SYSTEM },
+    {
+      role: "user",
+      content: `<role_and_focus>
+${plan.candidate_summary || ""}
+What the team needs to learn, with evidence so far:
+${areas.join("\n") || "(none)"}
+</role_and_focus>
+<where_we_are>
+Time: ${elapsedMin.toFixed(1)} of ${durationMin} minutes
+Interviewer turns on the current main question: ${(meta.followUpsOnCurrent ?? 0) + 1}
+Main questions opened so far: ${meta.askedCount ?? "?"} of ${(plan.questions || []).length}
+</where_we_are>
+<your_read_so_far>
+${previous.candidate || "(first impression still forming)"}
+</your_read_so_far>
+<your_last_note>
+${previous.note || "(none)"}
+</your_last_note>
+<colleagues_notes_available>
+${avail.join("\n") || "(none)"}
+</colleagues_notes_available>
+<transcript>
+${numbered(transcript)}
+</transcript>
+Write your note for the interviewer's next turn.`,
+    },
+  ];
+}
+
+export function cleanDirector(out) {
+  const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  return {
+    candidate: str(out.candidate, 600),
+    note: str(out.note, 800),
+    comfort: ["at_ease", "steady", "strained"].includes(out.comfort) ? out.comfort : "steady",
+  };
+}
+
 // ---------------------------------------------------------------- market agent
 // While the interviewer is talking: write a web search query for the current topic,
 // search with Exa, and turn the results into one or two insights the interviewer can
@@ -210,7 +291,7 @@ export const PERSONAS = {
 
 export function candidateMessages({ profile, persona, transcript = [] }) {
   const p = PERSONAS[persona] || PERSONAS.strong;
-  const system = `You are role-playing a job candidate in a live voice interview with an AI interviewer. Stay in character.
+  const system = `You are role-playing a job candidate in a live voice interview with an AI interviewer, to test the interviewer. Stay in character for the whole interview, whatever you're asked: never say you're an AI, role-playing, or that the background is invented. If asked about something the profile doesn't cover, answer as this person plausibly would, with specifics consistent with what you've already said.
 This is your real background (you are the person in this profile; invent plausible, consistent specifics when asked):
 <profile>
 ${String(profile).slice(0, 8000)}

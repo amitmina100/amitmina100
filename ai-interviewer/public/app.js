@@ -827,6 +827,7 @@ async function requestTurn(transcript, turn) {
       coverage: S.coverage,
       threads: S.threads,
       briefing: agents.briefing(),
+      director: agents.director(),
       meta: {
         elapsedMin: elapsedMin(),
         durationMin: S.durationMin,
@@ -1036,9 +1037,14 @@ function renderNotes() {
       B.lastQuery ? `<div class="item"><small>Last search: “${esc(B.lastQuery)}”</small></div>` : "",
       ...B.market.filter((m) => !m.used).map((m) => `<div class="item">${tag(m)}${esc(m.insight)}<small>Lead-in: ${esc(m.lead_in)} · <a href="${esc(m.source.url)}" target="_blank" rel="noopener">${esc(m.source.title || "source")}</a></small></div>`),
       ...B.shared.map((m) => `<div class="item"><span class="tag done">shared ✓</span>${esc(m.insight)}<small><a href="${esc(m.source.url)}" target="_blank" rel="noopener">${esc(m.source.title || "source")}</a></small></div>`),
-    ].join("") || `<div class="empty">Searches while the interviewer talks. Insights can be shared after 2 answers, then at most every 3.</div>`;
+    ].join("") || `<div class="empty">Searches while the interviewer talks. Insights can be shared after 2 answers, when the director thinks the moment fits.</div>`;
+  const comfort = { at_ease: "at ease", steady: "steady", strained: "under strain" }[B.director.comfort];
+  const director = B.director.note
+    ? `<div class="item">${comfort ? `<span class="tag${B.director.comfort === "strained" ? " warn" : ""}">candidate ${comfort}</span>` : ""}${esc(B.director.note)}${B.director.candidate ? `<small>Read of the candidate: ${esc(B.director.candidate)}</small>` : ""}</div>`
+    : `<div class="empty">Forms a read of the room while the candidate talks and while the interviewer speaks.</div>`;
   const levels = S.coverage.filter((c) => c.level).length;
   $("notes").innerHTML = `<h3>Listening agents</h3>
+    <div class="agent"><div class="agent-head"><b>Director</b>${status(B.runs.director)}</div>${director}</div>
     <div class="agent"><div class="agent-head"><b>Memory</b>${status(B.runs.memory)}</div>${memory}</div>
     <div class="agent"><div class="agent-head"><b>Scorer</b>${status(B.runs.score)}</div><div class="empty">Updates the coverage bars above after each answer${levels ? ` · provisional levels for ${levels} area${levels > 1 ? "s" : ""}` : ""}.</div></div>
     <div class="agent"><div class="agent-head"><b>Market</b>${status(B.runs.market)}</div>${market}</div>`;

@@ -6,14 +6,19 @@
 //           answer: claim log, tensions with earlier answers, callbacks, threads
 //   score   after each answer: evidence per focus area, with quotes
 //   market  while the interviewer talks: web search (Exa) -> an industry insight to share
+//   director while the candidate talks and while the interviewer talks: a senior
+//           interviewer's read of the room (how the candidate is doing, what this moment
+//           needs, how the interviewer has been sounding), as a short note in prose
 
 import { api } from "./api.js";
 
 const MAX_TENSIONS_RAISED = 2;   // per interview: more than that starts to feel like an interrogation
 const TENSION_TTL_TURNS = 2;     // an unused tension goes stale after this many interviewer turns
-const MARKET_EVERY_ANSWERS = 3;  // at most one shared insight per this many answers
+const MARKET_MIN_GAP_ANSWERS = 2; // never offer insights back to back; the director judges timing
 const LIVE_MIN_NEW_WORDS = 12;   // re-run memory mid-answer after this much new speech
 const LIVE_MIN_GAP_MS = 4000;
+const DIRECTOR_MIN_NEW_WORDS = 25; // director re-reads mid-answer after this much new speech
+const DIRECTOR_MIN_GAP_MS = 6000;
 
 const norm = (t) => (t || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 
@@ -29,7 +34,9 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
     exa: null,         // null = unknown, false = not configured
     log: [],           // timings, for tuning
     // For the agent panel: activity per agent, and what was used.
-    runs: { memory: { n: 0, ms: 0, running: false, error: "" }, score: { n: 0, ms: 0, running: false, error: "" }, market: { n: 0, ms: 0, running: false, error: "" } },
+    runs: { memory: { n: 0, ms: 0, running: false, error: "" }, score: { n: 0, ms: 0, running: false, error: "" }, market: { n: 0, ms: 0, running: false, error: "" }, director: { n: 0, ms: 0, running: false, error: "" } },
+    director: { candidate: "", note: "", comfort: "" }, // latest read of the room
+    directorHistory: [], // [{at, note, comfort}] for the panel and report
     lastQuery: "",
     raisedItems: [],   // tensions the interviewer raised
     shared: [],        // market insights the interviewer shared
@@ -140,13 +147,44 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
       .finally(() => { marketInFlight = false; });
   }
 
+  // ---------- director
+  let dirInFlight = false, dirQueued = null, dirSeq = 0, dirApplied = 0, dirWords = 0, dirAt = 0;
+  function runDirector(transcript) {
+    if (!S.active) return;
+    if (dirInFlight) { dirQueued = transcript; return; }
+    dirInFlight = true;
+    const mine = ++dirSeq;
+    const fa = currentFocusArea();
+    post("/api/observe", {
+      agent: "director", plan: S.plan, transcript, coverage: S.coverage, previous: B.director,
+      briefing: { tensions: B.raised.length < MAX_TENSIONS_RAISED ? B.tensions.slice(-1) : [], callbacks: B.callbacks.slice(0, 1), market: B.market.filter((m) => !m.used && m.focusAreaId === fa).slice(-1) },
+      elapsedMin: elapsedMin(), durationMin: S.durationMin,
+      meta: { followUpsOnCurrent: S.followUpsOnCurrent, askedCount: S.asked?.size || 0 },
+    })
+      .then((out) => {
+        if (!S.active || mine < dirApplied || !out.note) return;
+        dirApplied = mine;
+        B.director = out;
+        B.directorHistory.push({ at: elapsedMin(), note: out.note, comfort: out.comfort });
+        B.directorHistory = B.directorHistory.slice(-30);
+        onChange();
+      })
+      .catch((e) => console.warn("director agent:", e.message))
+      .finally(() => {
+        dirInFlight = false;
+        if (dirQueued) { const t = dirQueued; dirQueued = null; runDirector(t); }
+      });
+  }
+
   // ---------- public API
   return {
     state: B,
 
     reset() {
       Object.assign(B, { claims: [], tensions: [], raised: [], callbacks: [], market: [], marketAngles: [], lastMarketShareAt: -99, log: [], lastQuery: "", raisedItems: [], shared: [], usedCallbacks: [], offered: { tensions: [], callbacks: [], market: [] } });
+      Object.assign(B, { director: { candidate: "", note: "", comfort: "" }, directorHistory: [] });
       for (const r of Object.values(B.runs)) Object.assign(r, { n: 0, ms: 0, running: false, error: "" });
+      dirSeq = 0; dirApplied = 0; dirWords = 0; dirAt = 0;
       seq = 0; appliedSeq = 0; ids = 0; interviewerTurns = 0; lastMarketKey = ""; liveWords = 0; liveAt = 0;
     },
 
@@ -154,6 +192,11 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
     // so a tension in this answer is usually flagged before they finish.
     onLiveText(text) {
       const words = norm(text).split(" ").filter(Boolean).length;
+      const full0 = S.answerPrefix ? `${S.answerPrefix} ${text}` : text;
+      if (words - dirWords >= DIRECTOR_MIN_NEW_WORDS && performance.now() - dirAt >= DIRECTOR_MIN_GAP_MS) {
+        dirWords = words; dirAt = performance.now();
+        runDirector([...S.transcript, { role: "candidate", text: full0, inProgress: true }]);
+      }
       if (words - liveWords < LIVE_MIN_NEW_WORDS || performance.now() - liveAt < LIVE_MIN_GAP_MS) return;
       liveWords = words; liveAt = performance.now();
       const full = S.answerPrefix ? `${S.answerPrefix} ${text}` : text;
@@ -162,7 +205,7 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
 
     // A candidate answer was recorded.
     onAnswer() {
-      liveWords = 0; liveAt = 0;
+      liveWords = 0; liveAt = 0; dirWords = 0; dirAt = 0;
       const last = S.transcript.at(-1);
       if (last?.silence) return;
       runMemory(S.transcript.slice());
@@ -170,7 +213,7 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
     },
 
     // The interviewer has its reply and is now speaking: search the web for the topic.
-    onInterviewerSpeaking() { runMarket(); },
+    onInterviewerSpeaking() { runMarket(); runDirector(S.transcript.slice()); },
 
     // The interviewer's turn ended (fully or partly spoken). `used` = briefing ids it used.
     onInterviewerTurn(used = []) {
@@ -195,16 +238,19 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
       const struggling = last?.silence;
       const nearlyUp = elapsedMin() >= S.durationMin - 2;
       const tensions = struggling || B.raised.length >= MAX_TENSIONS_RAISED ? [] : B.tensions.slice(-1);
-      const market = struggling || nearlyUp || answers() - B.lastMarketShareAt < MARKET_EVERY_ANSWERS || answers() < 2
+      const market = struggling || nearlyUp || answers() - B.lastMarketShareAt < MARKET_MIN_GAP_ANSWERS || answers() < 2
         ? [] : B.market.filter((m) => !m.used && m.focusAreaId === currentFocusArea()).slice(-1);
       const strip = ({ id, earlier, now, suggested_line, detail, link, insight, lead_in }) => ({ id, earlier, now, suggested_line, detail, link, insight, lead_in });
       B.offered = { tensions, callbacks: B.callbacks.slice(0, 1), market };
       return { tensions: tensions.map(strip), callbacks: B.callbacks.slice(0, 1).map(strip), market: market.map(strip) };
     },
 
+    // The director's latest read, for the interviewer's next turn.
+    director() { return B.director.note ? { note: B.director.note, candidate: B.director.candidate } : null; },
+
     // For the report: what the memory agent noticed.
     notes() {
-      return { tensions_raised: B.raised, tensions_open: B.tensions.map((t) => `${t.earlier} / ${t.now}`), claims: B.claims.map((c) => c.text) };
+      return { tensions_raised: B.raised, tensions_open: B.tensions.map((t) => `${t.earlier} / ${t.now}`), claims: B.claims.map((c) => c.text), interviewer_read: B.director.candidate || "" };
     },
   };
 }
