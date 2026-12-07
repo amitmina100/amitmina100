@@ -349,8 +349,8 @@ async function evalRun(req, res) {
     try { saved = await evals.saveFile(`${folder}/run.json`, JSON.stringify(run, null, 1), `Run ${folder}`); }
     catch (e) { saveError = e.message; }
   }
-  const ev = await llmJson(evals.EVAL_MODEL(), evals.evalMessages(run), { maxTokens: 7000, temperature: 0.2 });
-  const stats = evals.evalStats(ev);
+  const ev = await llmJson(evals.EVAL_MODEL(), evals.evalMessages(run), evals.EVAL_OPTS);
+  const stats = evals.evalStats(ev, run.transcript);
   if (save && !saveError) {
     try {
       await evals.saveFile(`${folder}/eval.json`, JSON.stringify({ stats, ...ev }, null, 1), `Eval ${folder}`);

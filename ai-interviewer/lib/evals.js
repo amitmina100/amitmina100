@@ -5,7 +5,10 @@
 // so they can be reviewed and compared later without copying anything by hand.
 
 const env = process.env;
-export const EVAL_MODEL = () => env.EVAL_MODEL || "openai/gpt-5.6-terra";
+// GLM-5.3: large open-weight reasoning model, about $0.005 per eval. Run with low reasoning
+// effort and plenty of output room, or it can spend the whole budget thinking and return nothing.
+export const EVAL_MODEL = () => env.EVAL_MODEL || "z-ai/glm-5.3";
+export const EVAL_OPTS = { maxTokens: 20000, temperature: 0.2, reasoning: { effort: "low" } };
 
 const EVAL_SYSTEM = `You are an expert reviewer of interviews. You coach senior interviewers and also evaluate AI interview systems. You are reviewing one complete run of an AI voice interviewer for a technical screening interview.
 
@@ -88,8 +91,33 @@ export function evalMessages(run) {
   ];
 }
 
+// Rule-based checks: free, and give the same answer every time (model judges vary run to run).
+const PRAISE = /\b(great|good|nice|excellent|solid|impressive|perfect|careful|thoughtful|clever|smart|neat|clean)\b(?!\s+(question|point|morning|afternoon))/i;
+const SYSTEM_WORDS = /\b(fa\d|focus area|coverage|evidence score|the plan|my briefing|briefing|inner voice|director|colleagues'? notes?)\b/i;
+function askPart(text) {
+  const sentences = String(text || "").split(/(?<=[.!?])\s+/);
+  const firstQ = sentences.findIndex((x) => x.includes("?"));
+  return firstQ === -1 ? sentences.slice(-2).join(" ") : sentences.slice(firstQ).join(" ");
+}
+export function ruleChecks(transcript = []) {
+  const turns = transcript.filter((t) => t.role === "interviewer" && t.decision !== "opening" && t.decision !== "wrap_up");
+  const twoPart = (t) => {
+    const q = askPart(t.text);
+    return (q.match(/\?/g) || []).length > 1
+      || /,\s*and\s+(how|what|why|which|where|when|did|do|was|were|is)\b/i.test(q)
+      || /\?\s+I(?:'m| am) (curious|wondering)/i.test(q);
+  };
+  const lead = (t) => String(t.text || "").split(/(?<=[.!?])\s+/)[0];
+  return {
+    rule_turns: turns.length,
+    rule_two_part_pct: turns.length ? Math.round((100 * turns.filter(twoPart).length) / turns.length) : null,
+    rule_praise_turns: turns.filter((t) => PRAISE.test(lead(t))).length,
+    rule_system_mentions: turns.filter((t) => SYSTEM_WORDS.test(t.text)).length,
+  };
+}
+
 // Averages and counts, computed here rather than trusted from the model.
-export function evalStats(ev) {
+export function evalStats(ev, transcript) {
   const turns = Array.isArray(ev.turns) ? ev.turns : [];
   const avg = (k) => turns.length ? Number((turns.reduce((s, t) => s + (Number(t[k]) || 0), 0) / turns.length).toFixed(2)) : null;
   return {
@@ -99,6 +127,7 @@ export function evalStats(ev) {
     not_neutral: turns.filter((t) => t.neutral === false).length,
     specific: avg("specific"), easy_to_start: avg("easy_to_start"), natural: avg("natural"), right_level: avg("right_level"),
     ...(ev.interview ? Object.fromEntries(["rhythm", "comfort", "evidence", "ownership", "adaptation", "flow"].map((k) => [k, ev.interview[k] ?? null])) : {}),
+    ...(transcript ? ruleChecks(transcript) : {}),
   };
 }
 

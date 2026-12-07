@@ -125,6 +125,6 @@ Tell candidates they're speaking with an AI and get their consent to recording (
 
 ## Interview evals
 
-When an interview ends, the whole run (transcript, what each agent produced, and what the interviewer was given on each turn) is graded by a model from another family (`EVAL_MODEL`, default GPT-5.6 Terra), so the interviewer isn't marking its own work. The eval appears under the report: rhythm, comfort, evidence, ownership, adaptation, two-part questions, pushes after a hedge, the top issues with the turns they happened in, and a score per agent.
+When an interview ends, the whole run (transcript, what each agent produced, and what the interviewer was given on each turn) is graded by a model from another family (`EVAL_MODEL`, default GLM-5.3, an open-weight model), together with rule-based checks for two-part questions, praise and mentions of the system, so the interviewer isn't marking its own work. The eval appears under the report: rhythm, comfort, evidence, ownership, adaptation, two-part questions, pushes after a hedge, the top issues with the turns they happened in, and a score per agent.
 
 Runs with a test candidate are also saved to a GitHub repo when `RUNS_GITHUB_REPO` and `RUNS_GITHUB_TOKEN` are set: one folder per run with `run.json`, `eval.json` and a readable `README.md`. Real-candidate runs are never saved unless `SAVE_REAL_RUNS=true`.

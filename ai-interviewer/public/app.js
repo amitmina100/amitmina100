@@ -1329,7 +1329,7 @@ function renderEval({ eval: ev, stats, saved, saveError, saving, evalModel }) {
   $("eval-card").innerHTML = `<div class="card">
     <h2 style="margin-top:0">Interview eval</h2>
     <p class="muted">Reviewed by ${esc(evalModel)}. ${saved ? `Saved: <a href="${esc(saved)}" target="_blank" rel="noopener">view on GitHub</a>.` : saveError ? `<span class="error">Couldn't save: ${esc(saveError)}</span>` : saving === false && S.sim ? "Not saved: RUNS_GITHUB_REPO isn't set up." : "Real-candidate runs aren't saved."}</p>
-    <div class="stats">${cell("rhythm", "rhythm")}${cell("comfort", "comfort")}${cell("evidence", "evidence")}${cell("ownership", "ownership")}${cell("adaptation", "adaptation")}${cell("natural", "natural")}<div class="stat"><b>${stats.two_part_pct ?? "–"}%</b><span>two-part asks</span></div><div class="stat"><b>${stats.pushed_after_hedge}</b><span>pushed after hedge</span></div></div>
+    <div class="stats">${cell("rhythm", "rhythm")}${cell("comfort", "comfort")}${cell("evidence", "evidence")}${cell("ownership", "ownership")}${cell("adaptation", "adaptation")}${cell("natural", "natural")}<div class="stat"><b>${stats.rule_two_part_pct ?? stats.two_part_pct ?? "–"}%</b><span>two-part asks</span></div><div class="stat"><b>${stats.rule_praise_turns ?? "–"}</b><span>praise</span></div><div class="stat"><b>${stats.pushed_after_hedge}</b><span>pushed after hedge</span></div></div>
     <p>${esc(ev.interview?.summary || "")}</p>
     <h3>Top issues</h3>
     <ul>${(ev.top_issues || []).map((x) => `<li><b>${esc(x.title)}</b> (turns ${esc((x.turns || []).join(", "))}): ${esc(x.evidence)}<br><span class="muted">Fix: ${esc(x.fix)}</span></li>`).join("")}</ul>
