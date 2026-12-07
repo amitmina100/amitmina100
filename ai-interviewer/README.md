@@ -23,7 +23,7 @@ An adaptive voice and video interviewer, with ElevenLabs for the interviewer's v
 
 Vercel deploys the repository's production branch (usually `main`). To deploy another branch, merge it first or change **Settings → Git → Production Branch**.
 
-What runs where: `public/` is served as static files, and each file in `api/` is a serverless function. Both use the shared code in `lib/`. `vercel.json` sets the function timeout and allows camera and mic access.
+What runs where: `public/` is served as static files, and `api/[route].js` is a single serverless function that serves every `/api/...` route (the Hobby plan allows at most 12 functions, so don't add one file per route). Both use the shared code in `lib/`. `vercel.json` sets the function timeout and allows camera and mic access.
 
 ## Run it locally
 
@@ -71,7 +71,7 @@ mic ─► PCM worklet (16 kHz) ─── WebSocket (single-use token) ───
 |---|---|
 | `lib/core.js` | All API handlers (OpenRouter + ElevenLabs), access password check |
 | `lib/prompts.js` | Plan, turn and report prompts |
-| `api/*.js` | One-line Vercel function per route, wrapping `lib/core.js` |
+| `api/[route].js` | The one Vercel function: dispatches `/api/<route>` to the handlers in `lib/core.js` |
 | `dev-server.js` | Local runner (`npm start`): static files, the same handlers, and the in-app key settings. Not deployed to Vercel |
 | `public/app.js` | Interview loop, camera and recording, UI |
 | `public/voice.js` | Voice engines: ElevenLabs TTS and Scribe (with browser fallbacks), end-of-answer detection |
