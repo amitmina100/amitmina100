@@ -1031,7 +1031,7 @@ function renderNotes() {
     B.claims.length ? `<div class="item"><b>Claims logged: ${B.claims.length}</b>${B.claims.slice(-4).map((c) => `<small>• ${esc(c.text)}</small>`).join("")}</div>` : "",
   ].join("") || `<div class="empty">Listening for claims and contradictions…</div>`;
   const market = B.exa === false
-    ? `<div class="empty">Off: EXA_API_KEY isn't set.</div>`
+    ? `<div class="empty">Off: this deployment (${esc(location.host)}) has no EXA_API_KEY. Set it in Vercel for this environment and redeploy.</div>`
     : [
       B.lastQuery ? `<div class="item"><small>Last search: “${esc(B.lastQuery)}”</small></div>` : "",
       ...B.market.filter((m) => !m.used).map((m) => `<div class="item">${tag(m)}${esc(m.insight)}<small>Lead-in: ${esc(m.lead_in)} · <a href="${esc(m.source.url)}" target="_blank" rel="noopener">${esc(m.source.title || "source")}</a></small></div>`),
