@@ -698,7 +698,7 @@ $("start-interview").addEventListener("click", async () => {
   Object.assign(S, {
     transcript: [], coverage: S.plan.focus_areas.map((fa) => ({ focus_area_id: fa.id, evidence: 0, note: "" })),
     currentQuestionId: S.plan.questions[0]?.id, followUpsOnCurrent: 0, asked: new Set([S.plan.questions[0]?.id]),
-    active: true, busy: true, report: null, startedAt: Date.now(), turnLog: [], lastCtx: null, evalStarted: false,
+    active: true, busy: true, report: null, startedAt: Date.now(), turnLog: [], lastCtx: null, evalStarted: false, evalResult: null,
   });
   show("interview");
   renderCoverage();
@@ -1258,7 +1258,72 @@ async function runEval() {
   }
 }
 
+// The whole run as readable text, to paste into a conversation with Claude for review.
+function runAsText() {
+  const run = buildRun();
+  const A = run.agents;
+  const log = new Map(run.turnLog.map((x) => [x.index, x]));
+  const one = (s) => String(s || "").replace(/\s+/g, " ").trim();
+  const ev = S.evalResult;
+  const lines = [
+    `# AI interviewer run · ${run.meta.candidate || "candidate"} · ${run.meta.persona ? `test candidate: ${run.meta.persona}` : "real candidate"}`,
+    `${run.meta.startedAt} · ${run.meta.elapsedMin} of ${run.meta.durationMin} min · ${run.meta.host}${S.active ? " · STILL IN PROGRESS" : ""}`,
+    "",
+    "## Transcript (with what the interviewer was given each turn)",
+  ];
+  let n = 0;
+  run.transcript.forEach((t, i) => {
+    const at = t.atMin != null ? `[${t.atMin.toFixed(1)}m] ` : "";
+    if (t.role === "interviewer") {
+      const ctx = log.get(i);
+      if (ctx) {
+        lines.push(`  > director: ${one(ctx.director) || "(none)"}`);
+        for (const o of ctx.offered) lines.push(`  > offered ${o.id}: ${one(o.text)}`);
+      }
+      const tags = [t.decision, t.interrupted && "cut off", t.used?.length && `used ${t.used.join(",")}`].filter(Boolean).join(", ");
+      lines.push(`${at}INTERVIEWER${t.decision === "opening" ? "" : ` #${++n}`} (${tags}): ${one(t.text)}`);
+    } else {
+      lines.push(`${at}CANDIDATE: ${t.silence ? `[silent ${t.silentSec || "?"}s]` : one(t.text)}`);
+    }
+  });
+  lines.push("", "## Agents",
+    `Director, final read: ${one(A.directorRead) || "(none)"}`,
+    `Memory, tensions raised: ${A.tensionsRaised.map((x) => `"${one(x.earlier)}" vs "${one(x.now)}"`).join("; ") || "none"}`,
+    `Memory, tensions noticed but not raised: ${A.tensionsOpen.map((x) => `"${one(x.earlier)}" vs "${one(x.now)}"`).join("; ") || "none"}`,
+    `Memory, callbacks used: ${A.callbacksUsed.map(one).join("; ") || "none"}`,
+    `Memory, open threads: ${A.threads.map(one).join("; ") || "none"}`,
+    `Memory, claims (${A.claims.length}): ${A.claims.slice(-12).map(one).join(" | ")}`,
+    `Market, searches: ${A.marketQueries.join(" | ") || "none"}`,
+    `Market, shared: ${A.marketShared.map((m) => one(m.insight)).join(" | ") || "none"}`,
+    `Market, found but not shared: ${A.marketUnshared.map((m) => one(m.insight)).join(" | ") || "none"}`,
+    `Scorer, coverage: ${run.coverage.map((c) => `${(S.plan.focus_areas.find((f) => f.id === c.focus_area_id) || {}).name || c.focus_area_id} ${c.evidence}/3${c.level ? ` level ${c.level}` : ""}`).join("; ")}`,
+    `Agent runs: ${Object.entries(A.runs).map(([k, r]) => `${k} ${r.n}×, last ${(r.ms / 1000).toFixed(1)}s${r.error ? ` (error: ${r.error})` : ""}`).join("; ")}`,
+  );
+  if (ev) {
+    lines.push("", `## Eval (by ${ev.evalModel})`, JSON.stringify(ev.stats), one(ev.eval.interview?.summary),
+      ...(ev.eval.top_issues || []).map((x) => `- ${one(x.title)} (turns ${(x.turns || []).join(", ")}): ${one(x.evidence)} Fix: ${one(x.fix)}`),
+      ...["director", "memory", "market", "scorer"].filter((k) => ev.eval.agents?.[k]).map((k) => `- ${k} ${ev.eval.agents[k].score}/5: ${one(ev.eval.agents[k].note)}`));
+  }
+  return lines.join("\n");
+}
+
+async function copyRun(btn) {
+  const text = runAsText();
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Clipboard blocked (e.g. not focused): fall back to a download.
+    download("interview-run.txt", text, "text/plain");
+  }
+  const old = btn.textContent;
+  btn.textContent = "Copied ✓";
+  setTimeout(() => { btn.textContent = old; }, 1800);
+}
+$("copy-run").addEventListener("click", (e) => copyRun(e.currentTarget));
+$("copy-run-live").addEventListener("click", (e) => copyRun(e.currentTarget));
+
 function renderEval({ eval: ev, stats, saved, saveError, saving, evalModel }) {
+  S.evalResult = { eval: ev, stats, evalModel };
   const cell = (k, label) => `<div class="stat"><b>${stats[k] ?? "–"}</b><span>${label}</span></div>`;
   const ag = ev.agents || {};
   $("eval-card").innerHTML = `<div class="card">

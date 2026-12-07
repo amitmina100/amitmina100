@@ -215,7 +215,7 @@
           <div id="coverage"></div>
           <div id="notes"></div>
           <div id="threads"></div>
-          <h3>Transcript</h3>
+          <div class="row between"><h3>Transcript</h3><button class="small" id="copy-run-live" title="Copies the transcript, director notes and agent outputs so far, to paste to Claude">Copy run for Claude</button></div>
           <div id="transcript" class="transcript"></div>
         </aside>
       </div>
@@ -232,6 +232,7 @@
       <div id="eval-card" hidden></div>
       <div class="card row end" id="report-actions" hidden>
         <a id="dl-video" class="button" download="interview.webm" hidden>⬇ Recording</a>
+        <button id="copy-run">Copy run for Claude</button>
         <button id="dl-transcript">⬇ Transcript</button>
         <button id="dl-report">⬇ Report JSON</button>
         <button class="primary" id="new-interview">New interview</button>
