@@ -122,3 +122,9 @@ If the avatar can't start, or drops during the interview, the interview carries 
 ## Responsible use
 
 Tell candidates they're speaking with an AI and get their consent to recording (the app has a consent checkbox for this). The report scores only what was said, never facial expressions, voice or accent. A human makes the hiring decision. Check local rules before using it on real candidates, such as Illinois' AI Video Interview Act, NYC Local Law 144 and the EU AI Act.
+
+## Interview evals
+
+When an interview ends, the whole run (transcript, what each agent produced, and what the interviewer was given on each turn) is graded by a model from another family (`EVAL_MODEL`, default GPT-5.6 Terra), so the interviewer isn't marking its own work. The eval appears under the report: rhythm, comfort, evidence, ownership, adaptation, two-part questions, pushes after a hedge, the top issues with the turns they happened in, and a score per agent.
+
+Runs with a test candidate are also saved to a GitHub repo when `RUNS_GITHUB_REPO` and `RUNS_GITHUB_TOKEN` are set: one folder per run with `run.json`, `eval.json` and a readable `README.md`. Real-candidate runs are never saved unless `SAVE_REAL_RUNS=true`.

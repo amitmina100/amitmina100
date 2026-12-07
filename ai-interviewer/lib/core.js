@@ -4,6 +4,7 @@
 
 import crypto from "node:crypto";
 import { planMessages, turnMessages, reportMessages } from "./prompts.js";
+import * as evals from "./evals.js";
 import * as agents from "./agents.js";
 
 const env = process.env;
@@ -333,6 +334,30 @@ async function report(req, res) {
   sendJson(res, 200, result);
 }
 
+// Eval: grades a finished run with a model from another family, and saves test-candidate
+// runs to a GitHub repo when RUNS_GITHUB_REPO and RUNS_GITHUB_TOKEN are set.
+async function evalRun(req, res) {
+  const { run } = await readJson(req);
+  if (!Array.isArray(run?.transcript)) return sendJson(res, 400, { error: "No run" });
+  run.meta = { ...(run.meta || {}), models: MODELS.toJSON(), evalModel: evals.EVAL_MODEL() };
+  const save = evals.runsConfigured() && (Boolean(run.meta.persona) || env.SAVE_REAL_RUNS === "true");
+  const folder = evals.runFolder(run);
+  let saved = null, saveError = "";
+  if (save) {
+    try { saved = await evals.saveFile(`${folder}/run.json`, JSON.stringify(run, null, 1), `Run ${folder}`); }
+    catch (e) { saveError = e.message; }
+  }
+  const ev = await llmJson(evals.EVAL_MODEL(), evals.evalMessages(run), { maxTokens: 7000, temperature: 0.2 });
+  const stats = evals.evalStats(ev);
+  if (save && !saveError) {
+    try {
+      await evals.saveFile(`${folder}/eval.json`, JSON.stringify({ stats, ...ev }, null, 1), `Eval ${folder}`);
+      saved = await evals.saveFile(`${folder}/README.md`, evals.evalMarkdown(run, ev, stats), `Summary ${folder}`);
+    } catch (e) { saveError = e.message; }
+  }
+  sendJson(res, 200, { eval: ev, stats, saved, saveError, saving: save, evalModel: evals.EVAL_MODEL() });
+}
+
 // Text-to-speech: streams MP3 for one sentence.
 async function tts(req, res) {
   const { text, voiceId, previousText, speed = 1, format } = await readJson(req);
@@ -486,6 +511,8 @@ export function status(req) {
     voiceId: INTERVIEWER_VOICE_ID(),
     candidateVoiceId: CANDIDATE_VOICE_ID,
     models: MODELS,
+    evalModel: evals.EVAL_MODEL(),
+    runsRepo: evals.runsConfigured() ? evals.RUNS_REPO() : null,
     voice: EL,
   };
 }
@@ -524,6 +551,7 @@ export const ROUTES = {
   plan: ["POST", plan, true],
   turn: ["POST", turn, true],
   report: ["POST", report, true],
+  eval: ["POST", evalRun, true],
   observe: ["POST", observe, true],
   market: ["POST", market, true],
   "exa-check": ["GET", exaCheck, true],

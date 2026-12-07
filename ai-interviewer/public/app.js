@@ -698,7 +698,7 @@ $("start-interview").addEventListener("click", async () => {
   Object.assign(S, {
     transcript: [], coverage: S.plan.focus_areas.map((fa) => ({ focus_area_id: fa.id, evidence: 0, note: "" })),
     currentQuestionId: S.plan.questions[0]?.id, followUpsOnCurrent: 0, asked: new Set([S.plan.questions[0]?.id]),
-    active: true, busy: true, report: null, startedAt: Date.now(),
+    active: true, busy: true, report: null, startedAt: Date.now(), turnLog: [], lastCtx: null, evalStarted: false,
   });
   show("interview");
   renderCoverage();
@@ -817,6 +817,17 @@ function applyTurnState(final) {
 // Streams one interviewer reply from /api/turn into the TTS queue. Returns the final decision.
 // turn.live = false while it's a speculative reply (prepared, not yet shown or played).
 async function requestTurn(transcript, turn) {
+  const briefing = agents.briefing();
+  const director = agents.director();
+  // What the interviewer was given for this turn, kept for the eval.
+  S.lastCtx = {
+    director: director?.note || "",
+    offered: [
+      ...briefing.tensions.map((t) => ({ id: t.id, text: `tension: ${t.suggested_line}` })),
+      ...briefing.callbacks.map((c) => ({ id: c.id, text: `callback: ${c.detail}. ${c.link}` })),
+      ...briefing.market.map((m) => ({ id: m.id, text: `market insight: ${m.insight}` })),
+    ],
+  };
   const r = await api("/api/turn", {
     method: "POST",
     signal: turn.controller.signal,
@@ -826,8 +837,8 @@ async function requestTurn(transcript, turn) {
       transcript,
       coverage: S.coverage,
       threads: S.threads,
-      briefing: agents.briefing(),
-      director: agents.director(),
+      briefing,
+      director,
       meta: {
         elapsedMin: elapsedMin(),
         durationMin: S.durationMin,
@@ -996,6 +1007,7 @@ $("end-interview").addEventListener("click", () => {
 
 function addTurn(role, text, decision, interrupted = false, extra = {}) {
   S.transcript.push({ role, text, decision, ...(interrupted ? { interrupted: true } : {}), ...extra, atMin: Number(elapsedMin().toFixed(2)) });
+  if (role === "interviewer" && decision !== "opening" && S.lastCtx) S.turnLog?.push({ index: S.transcript.length - 1, ...S.lastCtx });
   renderTranscript();
   if (role === "candidate") agents.onAnswer();
 }
@@ -1187,6 +1199,7 @@ async function endInterview() {
     return;
   }
 
+  runEval();
   try {
     const r = await api("/api/report", {
       method: "POST",
@@ -1203,6 +1216,61 @@ async function endInterview() {
   }
   $("report-actions").hidden = false;
   if (media.url) { $("dl-video").href = media.url; $("dl-video").hidden = false; }
+}
+
+// ---------- eval: graded by another model, and saved to GitHub for test runs (if configured)
+
+function buildRun() {
+  const B = agents.state;
+  return {
+    meta: {
+      startedAt: new Date(S.startedAt).toISOString(), durationMin: S.durationMin, elapsedMin: Number(elapsedMin().toFixed(1)),
+      candidate: S.plan.candidate_name || "", persona: S.sim || null, host: location.host, maxFollowUps: S.maxFollowUps,
+    },
+    plan: S.plan,
+    transcript: S.transcript,
+    turnLog: S.turnLog,
+    coverage: S.coverage,
+    agents: {
+      directorRead: B.director?.candidate || "", directorHistory: B.directorHistory,
+      tensionsRaised: B.raisedItems.map((t) => ({ earlier: t.earlier, now: t.now })), tensionsOpen: B.tensions.map((t) => ({ earlier: t.earlier, now: t.now })),
+      callbacksUsed: B.usedCallbacks.map((c) => c.detail), claims: B.claims.map((c) => c.text), threads: S.threads,
+      marketQueries: B.queries || [], marketShared: B.shared.map(({ insight, source }) => ({ insight, source })),
+      marketUnshared: B.market.map(({ insight, source }) => ({ insight, source })),
+      runs: B.runs,
+    },
+  };
+}
+
+async function runEval() {
+  if (S.evalStarted) return; // e.g. the report is retried
+  S.evalStarted = true;
+  const el = $("eval-card");
+  el.hidden = false;
+  el.innerHTML = `<div class="card"><h2 style="margin-top:0">Interview eval</h2><p class="muted">Another model is reviewing how the interview went…</p></div>`;
+  try {
+    const r = await api("/api/eval", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run: buildRun() }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || `error ${r.status}`);
+    renderEval(data);
+  } catch (e) {
+    el.innerHTML = `<div class="card"><h2 style="margin-top:0">Interview eval</h2><p class="error">${esc(e.message)}</p></div>`;
+  }
+}
+
+function renderEval({ eval: ev, stats, saved, saveError, saving, evalModel }) {
+  const cell = (k, label) => `<div class="stat"><b>${stats[k] ?? "–"}</b><span>${label}</span></div>`;
+  const ag = ev.agents || {};
+  $("eval-card").innerHTML = `<div class="card">
+    <h2 style="margin-top:0">Interview eval</h2>
+    <p class="muted">Reviewed by ${esc(evalModel)}. ${saved ? `Saved: <a href="${esc(saved)}" target="_blank" rel="noopener">view on GitHub</a>.` : saveError ? `<span class="error">Couldn't save: ${esc(saveError)}</span>` : saving === false && S.sim ? "Not saved: RUNS_GITHUB_REPO isn't set up." : "Real-candidate runs aren't saved."}</p>
+    <div class="stats">${cell("rhythm", "rhythm")}${cell("comfort", "comfort")}${cell("evidence", "evidence")}${cell("ownership", "ownership")}${cell("adaptation", "adaptation")}${cell("natural", "natural")}<div class="stat"><b>${stats.two_part_pct ?? "–"}%</b><span>two-part asks</span></div><div class="stat"><b>${stats.pushed_after_hedge}</b><span>pushed after hedge</span></div></div>
+    <p>${esc(ev.interview?.summary || "")}</p>
+    <h3>Top issues</h3>
+    <ul>${(ev.top_issues || []).map((x) => `<li><b>${esc(x.title)}</b> (turns ${esc((x.turns || []).join(", "))}): ${esc(x.evidence)}<br><span class="muted">Fix: ${esc(x.fix)}</span></li>`).join("")}</ul>
+    <h3>Agents</h3>
+    <ul>${["director", "memory", "market", "scorer"].filter((k) => ag[k]).map((k) => `<li><b>${k}</b> ${ag[k].score ?? "–"}/5: ${esc(ag[k].note || "")}</li>`).join("")}</ul>
+  </div>`;
 }
 
 function renderReport() {

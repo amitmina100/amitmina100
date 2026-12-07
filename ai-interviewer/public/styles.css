@@ -339,3 +339,9 @@ body.locked #view-setup > :not(.unlock) { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* eval */
+#eval-card .stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+#eval-card .stat { border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; min-width: 78px; text-align: center; }
+#eval-card .stat b { display: block; font-size: 18px; }
+#eval-card .stat span { font-size: 11px; color: var(--text-2); }

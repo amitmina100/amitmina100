@@ -135,7 +135,7 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
       .then((out) => {
         if (out.configured === false) { B.exa = false; return; }
         B.exa = true;
-        if (out.query) B.lastQuery = out.query;
+        if (out.query) { B.lastQuery = out.query; B.queries = [...(B.queries || []), out.query].slice(-10); }
         for (const m of out.insights || []) {
           if (B.marketAngles.includes(m.angle)) continue;
           B.marketAngles.push(m.angle);
@@ -183,7 +183,7 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
 
     reset() {
       Object.assign(B, { claims: [], tensions: [], raised: [], callbacks: [], market: [], marketAngles: [], lastMarketShareAt: -99, log: [], lastQuery: "", raisedItems: [], shared: [], usedCallbacks: [], offered: { tensions: [], callbacks: [], market: [] } });
-      Object.assign(B, { director: { candidate: "", note: "", comfort: "" }, directorHistory: [] });
+      Object.assign(B, { director: { candidate: "", note: "", comfort: "" }, directorHistory: [], queries: [] });
       for (const r of Object.values(B.runs)) Object.assign(r, { n: 0, ms: 0, running: false, error: "" });
       dirSeq = 0; dirApplied = 0; dirWords = 0; dirAt = 0;
       seq = 0; appliedSeq = 0; ids = 0; interviewerTurns = 0; lastMarketKey = ""; liveWords = 0; liveAt = 0;
