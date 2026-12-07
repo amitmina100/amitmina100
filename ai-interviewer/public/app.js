@@ -433,9 +433,11 @@ async function endAnswer() {
       $("voice-warning").textContent = S.stickyWarning;
     }
     if (S.answerPrefix) { const t = S.answerPrefix; S.answerPrefix = ""; return submitAnswer(t); }
+    if (S.resume) { const r = S.resume; S.resume = null; return resumeSpeech(r); } // finish the sentence
     return runInterviewerTurn(); // pick up where it left off
   }
   S.fromBarge = false;
+  S.resume = null;
   if (!text) {
     clearTimeout(S.fillerTimer);
     if (S.answerPrefix) { const t = S.answerPrefix; S.answerPrefix = ""; return submitAnswer(t); }
@@ -630,8 +632,9 @@ $("start-interview").addEventListener("click", async () => {
   const opening = S.plan.opening || `Hi, I'm an AI interviewer. ${S.plan.questions[0].text}`;
   $("caption").textContent = opening;
   setStatus("Speaking");
+  // The greeting can't be interrupted: it's short, and the mic picking up the interviewer's
+  // own voice (speakers, no headphones) would otherwise cut it off before the first question.
   const turn = (currentTurn = { interrupted: false });
-  bargeIn.arm(onBargeIn);
   const greeting = tts.say(opening);
   agents.onInterviewerSpeaking();
   await greeting;
@@ -678,8 +681,37 @@ function handleInterruption(turn, final) {
   else agents.onInterviewerTurn([]);
   addTurn("interviewer", `${spoken} …`, decision, true);
   $("caption").textContent = spoken + " …";
+  // If it turns out nothing was said (echo of the interviewer's own voice), finish this line.
+  S.resume = final?.say ? { final, spoken, applied: spoken.length >= 0.7 * final.say.length } : null;
   S.fromBarge = true;
   startListening(turn.preroll);
+}
+
+// Finish a line that was cut off by a false interruption: say the rest of it, no new reply.
+async function resumeSpeech({ final, spoken, applied }) {
+  const words = (t) => t.trim().split(/\s+/).filter(Boolean);
+  const rest = words(final.say).slice(words(spoken).length).join(" ");
+  const last = S.transcript.at(-1);
+  if (last?.role === "interviewer" && last.interrupted) { S.transcript.pop(); renderTranscript(); }
+  if (!applied) applyTurnState(final);
+  clearTimeout(S.fillerTimer);
+  setOrb("speaking");
+  setStatus("Speaking");
+  $("caption").textContent = final.say;
+  const turn = (currentTurn = { interrupted: false });
+  bargeIn.arm(onBargeIn);
+  if (rest) await tts.say(rest);
+  currentTurn = null;
+  if (!S.active) return;
+  if (turn.interrupted) {
+    const heard = `${spoken} ${tts.spokenText()}`.trim();
+    addTurn("interviewer", `${heard} …`, final.decision, true);
+    S.fromBarge = true;
+    return startListening(turn.preroll);
+  }
+  addTurn("interviewer", final.say, final.decision, false, final.used?.length ? { used: final.used } : {});
+  if (final.decision === "wrap_up") return endInterview();
+  startListening();
 }
 
 function applyTurnState(final) {
