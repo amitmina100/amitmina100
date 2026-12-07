@@ -37,6 +37,11 @@ export const keys = {
 
 export const isHosted = () => Boolean(env.VERCEL);
 
+// The interviewer always speaks in this voice (Amit Mina's ElevenLabs voice clone).
+// ELEVENLABS_VOICE_ID overrides it. The test candidate uses a premade voice instead.
+export const INTERVIEWER_VOICE_ID = () => env.ELEVENLABS_VOICE_ID || "UoxJRRyfsU5Oy0PhJv7a";
+export const CANDIDATE_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb"; // George
+
 // ElevenLabs premade voices. Used when the key can't list the account's voices.
 export const DEFAULT_VOICES = [
   { voice_id: "JBFqnCBsd6RMkjVDRZzb", name: "George (warm, British)" },
@@ -331,7 +336,7 @@ async function tts(req, res) {
   const pcm = format === "pcm_24000";
   if (!text?.trim()) return sendJson(res, 400, { error: "No text" });
   if (text.length > 1000) return sendJson(res, 400, { error: "Text too long" });
-  const voice = voiceId || env.ELEVENLABS_VOICE_ID || DEFAULT_VOICES[0].voice_id;
+  const voice = voiceId || INTERVIEWER_VOICE_ID();
   const r = await elFetch(`/v1/text-to-speech/${encodeURIComponent(voice)}/stream?output_format=${pcm ? "pcm_24000" : "mp3_44100_128"}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -474,7 +479,8 @@ export function status(req) {
     elevenlabsConfigured: Boolean(keys.elevenlabs),
     liveavatarConfigured: Boolean(keys.liveavatar),
     exaConfigured: Boolean(keys.exa),
-    voiceId: env.ELEVENLABS_VOICE_ID || DEFAULT_VOICES[0].voice_id,
+    voiceId: INTERVIEWER_VOICE_ID(),
+    candidateVoiceId: CANDIDATE_VOICE_ID,
     models: MODELS,
     voice: EL,
   };
@@ -497,7 +503,7 @@ async function voiceCheck(req, res) {
     }
   };
   const [tts, stt] = await Promise.all([
-    probe(() => elFetch(`/v1/text-to-speech/${encodeURIComponent(env.ELEVENLABS_VOICE_ID || DEFAULT_VOICES[0].voice_id)}?output_format=mp3_22050_32`, {
+    probe(() => elFetch(`/v1/text-to-speech/${encodeURIComponent(INTERVIEWER_VOICE_ID())}?output_format=mp3_22050_32`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: "Hi.", model_id: EL.ttsModel }),

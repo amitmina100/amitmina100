@@ -212,7 +212,6 @@ $("save-keys").addEventListener("click", async () => {
 let tts = browserTts;
 let stt = browserStt;
 let voiceEngine = "browser";
-let elevenVoices = [];
 let elevenUsable = true; // false when the voice check found a problem with the ElevenLabs key
 
 async function setupVoiceEngine() {
@@ -226,29 +225,15 @@ async function applyEngine() {
   voiceEngine = $("engine").value;
   tts = voiceEngine === "elevenlabs" ? elevenTts : browserTts;
   if (voiceEngine === "elevenlabs") {
-    if (!elevenVoices.length) {
-      const data = await (await api("/api/voices")).json();
-      elevenVoices = data.voices;
-      elevenVoices.defaultId = data.defaultVoiceId;
-      if (data.error) console.warn("Couldn't list ElevenLabs voices:", data.error);
-      $("voice-note").textContent = data.error
-        ? /voices_read/.test(data.error)
-          ? "Your own ElevenLabs voices aren't listed: the ElevenLabs key on the server needs the Voices: Read permission. A custom voice ID you enter is remembered."
-          : `Your own ElevenLabs voices couldn't be listed (${data.error.slice(0, 120)}). A custom voice ID you enter is remembered.`
-        : "";
-      // A voice ID entered by hand earlier: offer it at the top.
-      const custom = localStorage.getItem("interviewer.customVoice");
-      if (custom && !elevenVoices.some((v) => v.voice_id === custom)) {
-        elevenVoices.unshift({ voice_id: custom, name: `Your saved voice (…${custom.slice(-6)})`, own: true });
-      }
-    }
-    // A saved choice wins, unless it's no longer in the list; then the account's own voice.
-    const stored = localStorage.getItem("interviewer.voice");
-    const saved = elevenVoices.some((v) => v.voice_id === stored) ? stored : elevenVoices.defaultId || config.voiceId;
-    fillVoices(elevenVoices.map((v) => ({ id: v.voice_id, name: v.name, preferred: v.voice_id === saved })), true);
+    // Always the interviewer's own voice (set on the server); no picker.
+    fillVoices([{ id: config.voiceId, name: "Amit Mina (cloned voice)", preferred: true }], false);
+    $("voice").hidden = true;
+    $("voice-note").textContent = "Amit Mina (cloned voice)";
     checkVoice();
   } else {
     fillVoices(browserVoices(), false);
+    $("voice").hidden = false;
+    $("voice-note").textContent = "";
     $("browser-support").textContent = browserStt.available
       ? "✓ Browser speech recognition available"
       : "⚠ This browser has no speech recognition. Use Chrome or Edge, or type answers.";
@@ -314,19 +299,6 @@ $("voice").addEventListener("change", () => {
   // Remember the choice in this browser.
   if (voiceEngine === "elevenlabs" && $("voice").value !== "__custom") localStorage.setItem("interviewer.voice", $("voice").value);
 });
-// Remember a voice ID entered by hand, and offer it in the list from now on.
-$("custom-voice").addEventListener("change", () => {
-  const id = $("custom-voice").value.trim();
-  if (voiceEngine !== "elevenlabs" || !/^[A-Za-z0-9]{10,40}$/.test(id)) return;
-  localStorage.setItem("interviewer.customVoice", id);
-  localStorage.setItem("interviewer.voice", id);
-  if (!elevenVoices.some((v) => v.voice_id === id)) {
-    elevenVoices.unshift({ voice_id: id, name: `Your saved voice (…${id.slice(-6)})`, own: true });
-    elevenVoices.defaultId = elevenVoices.defaultId || id;
-  }
-  fillVoices(elevenVoices.map((v) => ({ id: v.voice_id, name: v.name, preferred: v.voice_id === id })), true);
-});
-
 speechSynthesis.onvoiceschanged = () => { if (voiceEngine === "browser") fillVoices(browserVoices(), false); };
 
 Object.assign(hooks, {
@@ -968,7 +940,7 @@ function setupSimTile() {
   // A second voice, different from the interviewer's.
   const interviewer = hooks.voice();
   if (voiceEngine === "elevenlabs" && elevenUsable) {
-    S.candidateVoice = (elevenVoices.find((v) => !v.own && v.voice_id !== interviewer) || elevenVoices.find((v) => v.voice_id !== interviewer) || {}).voice_id || interviewer;
+    S.candidateVoice = config.candidateVoiceId || interviewer;
   } else {
     S.candidateVoice = (browserVoices().find((v) => v.id !== interviewer) || {}).id || interviewer;
   }
