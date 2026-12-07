@@ -204,6 +204,7 @@ Rules:
 - If the candidate's answers contradicted each other, say so and note how they explained it when asked. An inconsistency that was clarified is not a negative signal on its own.
 - Compare what the candidate said with the Veblen profile: note what the conversation confirmed, contradicted or couldn't verify.
 - This report supports a human decision-maker; it is not the decision.
+- Refer to the candidate by name or as "they"; never guess pronouns from a name.
 
 Return ONLY a JSON object:
 {
