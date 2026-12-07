@@ -118,8 +118,9 @@ function saveCurrent() {
 
 function renderSaved() {
   const list = savedList();
-  $("saved-card").hidden = !list.length;
-  $("saved-list").innerHTML = list.map((x) => `
+  $("saved-list").innerHTML = !list.length
+    ? `<p class="muted small">None yet. When you generate an interview plan, it's saved here with its profile and settings, so you can run it again without setting it up.</p>`
+    : list.map((x) => `
     <div class="saved-row">
       <div class="who"><b>${esc(x.name)}</b><span>${esc(x.role || x.roleHypothesis || "")}${x.role || x.roleHypothesis ? " · " : ""}${x.durationMin} min · saved ${new Date(x.savedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span></div>
       <button data-open="${esc(x.id)}" class="primary">Open</button>
