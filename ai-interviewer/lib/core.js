@@ -364,17 +364,29 @@ async function transcribe(req, res) {
   sendJson(res, 200, { text: (data.text || "").trim() });
 }
 
+// The account's voices, the user's own (cloned) voices first. Without ELEVENLABS_VOICE_ID,
+// the default is the first cloned voice, so a voice clone is used without extra setup.
 async function voices(req, res) {
+  const configured = env.ELEVENLABS_VOICE_ID || "";
+  let error = null;
   if (keys.elevenlabs) {
     try {
       const r = await elFetch("/v2/voices?page_size=100");
       if (r.ok) {
         const data = await r.json();
-        if (data.voices?.length) return sendJson(res, 200, { voices: data.voices.map((v) => ({ voice_id: v.voice_id, name: v.name })) });
-      }
-    } catch { /* fall through to defaults */ }
+        const own = (v) => ["cloned", "professional", "generated"].includes(v.category);
+        const list = (data.voices || [])
+          .map((v) => ({ voice_id: v.voice_id, name: own(v) ? `${v.name} (your voice)` : v.name, own: own(v) }))
+          .sort((a, b) => b.own - a.own);
+        if (list.length) return sendJson(res, 200, { voices: list, defaultVoiceId: configured || list.find((v) => v.own)?.voice_id || DEFAULT_VOICES[0].voice_id });
+      } else error = await elError(r);
+    } catch (e) { error = e.message; }
   }
-  sendJson(res, 200, { voices: DEFAULT_VOICES });
+  // Can't list the account's voices (often: the key lacks the voices_read permission).
+  const list = configured && !DEFAULT_VOICES.some((v) => v.voice_id === configured)
+    ? [{ voice_id: configured, name: "Configured voice (ELEVENLABS_VOICE_ID)" }, ...DEFAULT_VOICES]
+    : DEFAULT_VOICES;
+  sendJson(res, 200, { voices: list, defaultVoiceId: configured || DEFAULT_VOICES[0].voice_id, error });
 }
 
 // ---------------------------------------------------------------- LiveAvatar (HeyGen real-time avatar)

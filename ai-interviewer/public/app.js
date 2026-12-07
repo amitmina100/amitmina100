@@ -216,8 +216,15 @@ async function applyEngine() {
   voiceEngine = $("engine").value;
   tts = voiceEngine === "elevenlabs" ? elevenTts : browserTts;
   if (voiceEngine === "elevenlabs") {
-    if (!elevenVoices.length) elevenVoices = (await (await api("/api/voices")).json()).voices;
-    const saved = localStorage.getItem("interviewer.voice") || config.voiceId;
+    if (!elevenVoices.length) {
+      const data = await (await api("/api/voices")).json();
+      elevenVoices = data.voices;
+      elevenVoices.defaultId = data.defaultVoiceId;
+      if (data.error) console.warn("Couldn't list ElevenLabs voices:", data.error);
+    }
+    // A saved choice wins, unless it's no longer in the list; then the account's own voice.
+    const stored = localStorage.getItem("interviewer.voice");
+    const saved = elevenVoices.some((v) => v.voice_id === stored) ? stored : elevenVoices.defaultId || config.voiceId;
     fillVoices(elevenVoices.map((v) => ({ id: v.voice_id, name: v.name, preferred: v.voice_id === saved })), true);
     checkVoice();
   } else {
