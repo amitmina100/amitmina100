@@ -33,11 +33,17 @@ const DIRECTOR_MODEL = process.env.DIRECTOR_MODEL || AGENT_MODEL;
 
 async function chat(model, messages, { temperature = 0.7, maxTokens = 1500, effort = "low" } = {}) {
   for (let attempt = 0; ; attempt++) {
-    const r = await fetch(`${BASE}/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}` },
-      body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens, ...(effort ? { reasoning: { effort } } : {}) }),
-    });
+    let r;
+    try {
+      r = await fetch(`${BASE}/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}` },
+        body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens, ...(effort ? { reasoning: { effort } } : {}) }),
+      });
+    } catch (e) {
+      if (attempt < 4) { await new Promise((s) => setTimeout(s, 2000)); continue; }
+      throw e;
+    }
     if (r.ok) return (await r.json()).choices[0].message.content || "";
     if (attempt < 8 && (r.status === 429 || r.status >= 500)) { await new Promise((s) => setTimeout(s, r.status === 429 ? 8000 * (attempt + 1) : 1500)); continue; }
     throw new Error(`${r.status} ${(await r.text()).slice(0, 300)}`);
