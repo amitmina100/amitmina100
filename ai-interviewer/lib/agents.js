@@ -7,7 +7,12 @@
 // ---------------------------------------------------------------- shared
 
 const env = process.env;
-export const AGENT_MODEL = () => env.AGENT_MODEL || "anthropic/claude-haiku-5.5";
+// Memory, scorer and market: small, cheap and good at structured notes.
+export const AGENT_MODEL = () => env.AGENT_MODEL || "thinkingmachines/inkling-2-mini";
+// The director's judgement is the point of it, so it gets a stronger (still cheap) model.
+export const DIRECTOR_MODEL = () => env.DIRECTOR_MODEL || "anthropic/claude-haiku-5.5";
+// The test candidate: a different model family from the interviewer, so Claude isn't talking to Claude.
+export const CANDIDATE_MODEL = () => env.CANDIDATE_MODEL || "qwen/qwen4-35b-a3b";
 export const EXA_BASE = () => env.EXA_BASE_URL || "https://api.exa.ai";
 
 function numbered(transcript = []) {

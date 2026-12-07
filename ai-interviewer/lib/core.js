@@ -19,7 +19,9 @@ export const MODELS = {
   get turn() { return env.TURN_MODEL || "anthropic/claude-sonnet-5.5"; },
   get report() { return env.REPORT_MODEL || "anthropic/claude-opus-5.5"; },
   get agent() { return agents.AGENT_MODEL(); },
-  toJSON() { return { plan: this.plan, turn: this.turn, report: this.report, agent: this.agent }; },
+  get director() { return agents.DIRECTOR_MODEL(); },
+  get candidate() { return agents.CANDIDATE_MODEL(); },
+  toJSON() { return { plan: this.plan, turn: this.turn, report: this.report, agent: this.agent, director: this.director, candidate: this.candidate }; },
 };
 
 export const EL = {
@@ -289,7 +291,7 @@ async function observe(req, res) {
     return sendJson(res, 200, agents.cleanScore(out, body.plan));
   }
   if (body.agent === "director") {
-    const out = await llmJson(MODELS.agent, agents.directorMessages(body), { ...agentOpts, temperature: 0.5, maxTokens: 1200 });
+    const out = await llmJson(MODELS.director, agents.directorMessages(body), { ...agentOpts, temperature: 0.5, maxTokens: 1200 });
     return sendJson(res, 200, agents.cleanDirector(out));
   }
   sendJson(res, 400, { error: "Unknown agent" });
@@ -311,7 +313,7 @@ async function market(req, res) {
 async function candidate(req, res) {
   const body = await readJson(req);
   if (!Array.isArray(body.transcript) || body.transcript.at(-1)?.role !== "interviewer") return sendJson(res, 400, { error: "The last turn must be the interviewer's" });
-  const text = (await llmText(MODELS.agent, agents.candidateMessages(body), { maxTokens: 500, temperature: 0.9, reasoning: { effort: "low" } })).trim();
+  const text = (await llmText(MODELS.candidate, agents.candidateMessages(body), { maxTokens: 500, temperature: 0.9, reasoning: { effort: "low" } })).trim();
   const silent = /^\[?silent\]?\.?$/i.test(text) || !text;
   sendJson(res, 200, { text: silent ? "" : text, silent });
 }

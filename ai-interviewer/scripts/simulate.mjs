@@ -22,14 +22,14 @@ const KEY = process.env.OPENROUTER_API_KEY;
 const BASE = process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
 const TURN_MODEL = process.env.TURN_MODEL || "anthropic/claude-sonnet-5.5";
 // Candidate and judge use other models than the interviewer, so per-model rate limits don't collide.
-const SIM_MODEL = process.env.SIM_MODEL || "anthropic/claude-haiku-5.5";
+const SIM_MODEL = process.env.SIM_MODEL || "qwen/qwen4-35b-a3b";
 const JUDGE_MODEL = process.env.JUDGE_MODEL || "anthropic/claude-opus-5.5";
 const PLAN_MODEL = process.env.PLAN_MODEL || "anthropic/claude-opus-5.5";
 const TURNS = Number(args.turns || 7);
 const prompts = await import(pathToFileURL(path.resolve(args.prompts || "lib/prompts.js")).href);
 const agents = await import(pathToFileURL(path.resolve("lib/agents.js")).href);
-const AGENT_MODEL = process.env.AGENT_MODEL || "anthropic/claude-haiku-5.5";
-const DIRECTOR_MODEL = process.env.DIRECTOR_MODEL || AGENT_MODEL;
+const AGENT_MODEL = process.env.AGENT_MODEL || agents.AGENT_MODEL();
+const DIRECTOR_MODEL = process.env.DIRECTOR_MODEL || agents.DIRECTOR_MODEL();
 
 async function chat(model, messages, { temperature = 0.7, maxTokens = 1500, effort = "low" } = {}) {
   for (let attempt = 0; ; attempt++) {
