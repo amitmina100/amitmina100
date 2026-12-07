@@ -110,6 +110,16 @@
 
       <div class="card">
         <h2 style="margin-top:0">Voice &amp; device check</h2>
+        <label class="answerer" style="margin-bottom:16px">Who answers
+          <select id="answerer">
+            <option value="">A real candidate (camera and microphone)</option>
+            <option value="strong">Test candidate · strong, concrete answers</option>
+            <option value="terse">Test candidate · terse, short answers</option>
+            <option value="nervous">Test candidate · nervous, rambles, goes quiet once</option>
+            <option value="inconsistent">Test candidate · contradicts earlier answers</option>
+          </select>
+          <span class="muted small" id="answerer-note"></span>
+        </label>
         <div class="grid3">
           <label>Voice engine
             <select id="engine">
@@ -141,16 +151,6 @@
           <button id="test-voice">▶ Test voice</button>
           <span class="muted small" id="browser-support"></span>
         </div>
-        <label class="answerer">Who answers
-          <select id="answerer">
-            <option value="">A real candidate (camera and microphone)</option>
-            <option value="strong">Test candidate · strong, concrete answers</option>
-            <option value="terse">Test candidate · terse, short answers</option>
-            <option value="nervous">Test candidate · nervous, rambles, goes quiet once</option>
-            <option value="inconsistent">Test candidate · contradicts earlier answers</option>
-          </select>
-          <span class="muted small" id="answerer-note"></span>
-        </label>
         <label class="consent" id="consent-row">
           <input type="checkbox" id="consent" />
           The candidate knows they're speaking with an AI interviewer (which may appear as an AI-generated video avatar of a real person) and agrees to camera, microphone and transcript recording.

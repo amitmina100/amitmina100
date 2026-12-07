@@ -329,7 +329,8 @@ Object.assign(hooks, {
     const lastCand = [...S.transcript].reverse().find((t) => t.role === "candidate");
     const lastInt = S.transcript.at(-1);
     const gaveTime = lastInt?.role === "interviewer" && /take your time|no rush|no hurry/i.test(lastInt.text);
-    return gaveTime || lastCand?.silence ? 18000 : 9000;
+    // The first answer gets more room: people often take a moment to get going.
+    return gaveTime || lastCand?.silence ? 18000 : lastCand ? 9000 : 14000;
   },
   onNoSpeech: (sec) => onSilence(sec),
   warn: (msg) => {
@@ -771,6 +772,9 @@ const norm = (t) => (t || "").toLowerCase().replace(/[^a-z0-9' ]+/g, " ").replac
 function sameAnswer(a, b) {
   const x = norm(a).split(" "), y = norm(b).split(" ");
   if (Math.abs(x.length - y.length) > 1) return false;
+  // The last word must match exactly: a reply prepared from "rewrote the D" must not be
+  // used for "rewrote the decoder" (it would answer a cut-off word).
+  if (x.at(-1) !== y.at(-1)) return false;
   let diff = 0;
   for (let i = 0; i < Math.max(x.length, y.length); i++) if (x[i] !== y[i]) diff++;
   return diff <= Math.max(1, Math.floor(x.length / 12)); // tolerate small recognition corrections
