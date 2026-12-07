@@ -90,8 +90,10 @@ export function sendJson(res, status, obj) {
 }
 
 // ---------------------------------------------------------------- access password
-// A hosted deployment is reachable by anyone with the link, and every call spends
-// OpenRouter and ElevenLabs credit, so it requires APP_PASSWORD.
+// Off by default: anyone with the link can use the app (and spend API credit).
+// To turn it back on, set REQUIRE_APP_PASSWORD=true and APP_PASSWORD in the environment.
+
+const passwordOn = () => env.REQUIRE_APP_PASSWORD === "true";
 
 function passwordOk(req) {
   const expected = env.APP_PASSWORD || "";
@@ -102,8 +104,9 @@ function passwordOk(req) {
 }
 
 export function authError(req) {
+  if (!passwordOn()) return null;
   if (env.APP_PASSWORD) return passwordOk(req) ? null : { status: 401, error: "Access password required." };
-  if (isHosted()) return { status: 503, error: "This deployment has no APP_PASSWORD set. Add it in the Vercel project's environment variables." };
+  return { status: 503, error: "REQUIRE_APP_PASSWORD is on but APP_PASSWORD isn't set. Add it in the Vercel project's environment variables." };
   return null; // local use without a password
 }
 
@@ -443,9 +446,9 @@ export function status(req) {
   return {
     ok: true,
     hosted: isHosted(),
-    passwordRequired: Boolean(env.APP_PASSWORD) || isHosted(),
+    passwordRequired: passwordOn(),
     authorized: !authError(req),
-    setupError: isHosted() && !env.APP_PASSWORD ? authError(req).error : null,
+    setupError: passwordOn() && !env.APP_PASSWORD ? authError(req).error : null,
     openrouterConfigured: Boolean(keys.openrouter),
     elevenlabsConfigured: Boolean(keys.elevenlabs),
     liveavatarConfigured: Boolean(keys.liveavatar),

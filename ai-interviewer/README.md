@@ -17,9 +17,9 @@ An adaptive voice and video interviewer, with ElevenLabs for the interviewer's v
    | `OPENROUTER_API_KEY` | your OpenRouter key |
    | `ELEVENLABS_API_KEY` | your ElevenLabs key |
    | `EXA_API_KEY` | optional: your Exa key, for market insights (see "Listening agents") |
-   | `APP_PASSWORD` | a password of your choice. **Required:** without it, the hosted app refuses to run, because anyone with the link could spend your credit |
+   | `APP_PASSWORD` + `REQUIRE_APP_PASSWORD=true` | optional access password. Off by default: without it, anyone with the link can use the app and spend your API credit |
 
-4. Click **Deploy**. When you open the site, it asks for the password once per browser.
+4. Click **Deploy**. If the password is on, the site asks for it once per browser.
 
 Vercel deploys the repository's production branch (usually `main`). To deploy another branch, merge it first or change **Settings → Git → Production Branch**.
 
@@ -112,7 +112,7 @@ If the avatar can't start, or drops during the interview, the interview carries 
 - **Echo on speakers:** interrupting relies on the browser's echo cancellation. On laptop speakers some of the interviewer's voice can leak into the mic. The interviewer recovers from these false interruptions and switches interrupting off after two, but headphones work best.
 - **ElevenLabs plan limits:** the app prefetches at most 2 sentences at a time and retries when ElevenLabs answers 429 (too many requests). The free tier's character quota can run out quickly.
 - **No storage:** the recording, transcript and report stay in the browser as downloads. There's no database yet.
-- **One shared password:** the hosted version has a single access password, not individual accounts. A candidate taking the interview remotely needs the link and the password.
+- **No access control by default:** anyone with the link can run interviews on your API credit. An optional single shared password can be turned on (`REQUIRE_APP_PASSWORD=true` and `APP_PASSWORD`); there are no individual accounts.
 - **Shared screen:** the interviewer panel (coverage and transcript) is on the same screen as the candidate. A real deployment would split the candidate view from the recruiter view.
 
 ## Responsible use
