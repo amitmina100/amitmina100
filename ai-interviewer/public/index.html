@@ -140,7 +140,17 @@
           <button id="test-voice">▶ Test voice</button>
           <span class="muted small" id="browser-support"></span>
         </div>
-        <label class="consent">
+        <label class="answerer">Who answers
+          <select id="answerer">
+            <option value="">A real candidate (camera and microphone)</option>
+            <option value="strong">Test candidate · strong, concrete answers</option>
+            <option value="terse">Test candidate · terse, short answers</option>
+            <option value="nervous">Test candidate · nervous, rambles, goes quiet once</option>
+            <option value="inconsistent">Test candidate · contradicts earlier answers</option>
+          </select>
+          <span class="muted small" id="answerer-note"></span>
+        </label>
+        <label class="consent" id="consent-row">
           <input type="checkbox" id="consent" />
           The candidate knows they're speaking with an AI interviewer (which may appear as an AI-generated video avatar of a real person) and agrees to camera, microphone and transcript recording.
         </label>
@@ -164,17 +174,19 @@
             </div>
             <div class="tile">
               <video id="camera" autoplay muted playsinline></video>
-              <div class="tile-label">Candidate <span class="rec" id="rec-indicator">● rec</span></div>
+              <div class="sim-face" id="sim-face" hidden><div class="sim-dot"></div><span id="sim-persona"></span></div>
+              <div class="tile-label"><span id="cand-label">Candidate</span> <span class="rec" id="rec-indicator">● rec</span></div>
             </div>
           </div>
 
           <div class="caption" id="caption"></div>
           <div class="live" id="live-text"></div>
-          <div class="level" title="Microphone level"><div id="level-fill"></div></div>
+          <div class="level" id="mic-level" title="Microphone level"><div id="level-fill"></div></div>
 
           <div class="controls">
             <button id="done-answer" class="primary" disabled>I'm done answering <kbd>Space</kbd></button>
             <button id="skip-speech">Skip speech</button>
+            <button id="sim-pause" hidden>⏸ Pause test candidate</button>
             <button id="retry-turn" hidden>Retry</button>
             <button id="end-interview" class="danger">End interview</button>
             <span class="timer" id="timer">0:00 / 20:00</span>
@@ -193,8 +205,8 @@
             <div class="latency" id="latency"></div>
           </div>
           <div id="coverage"></div>
-          <div id="threads"></div>
           <div id="notes"></div>
+          <div id="threads"></div>
           <h3>Transcript</h3>
           <div id="transcript" class="transcript"></div>
         </aside>

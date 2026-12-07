@@ -297,6 +297,15 @@ async function market(req, res) {
   sendJson(res, 200, { configured: true, query, insights: agents.cleanInsights(out, results) });
 }
 
+// Test candidate: the next answer of an LLM playing the candidate. POST {profile, persona, transcript}
+async function candidate(req, res) {
+  const body = await readJson(req);
+  if (!Array.isArray(body.transcript) || body.transcript.at(-1)?.role !== "interviewer") return sendJson(res, 400, { error: "The last turn must be the interviewer's" });
+  const text = (await llmText(MODELS.agent, agents.candidateMessages(body), { maxTokens: 500, temperature: 0.9, reasoning: { effort: "low" } })).trim();
+  const silent = /^\[?silent\]?\.?$/i.test(text) || !text;
+  sendJson(res, 200, { text: silent ? "" : text, silent });
+}
+
 // One small Exa search, so the setup screen can show whether market insights will work.
 async function exaCheck(req, res) {
   if (!keys.exa) return sendJson(res, 200, { configured: false });
@@ -508,6 +517,7 @@ export const ROUTES = {
   observe: ["POST", observe, true],
   market: ["POST", market, true],
   "exa-check": ["GET", exaCheck, true],
+  candidate: ["POST", candidate, true],
   tts: ["POST", tts, true],
   "stt-token": ["POST", sttToken, true],
   transcribe: ["POST", transcribe, true],

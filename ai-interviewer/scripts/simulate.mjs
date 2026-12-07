@@ -46,20 +46,7 @@ const tag = (t, n) => (t.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`)) || [])[1
 const json = (t) => JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
 const safeJson = (t) => { try { return json(t); } catch { return {}; } };
 
-const PERSONAS = {
-  strong: "You answer well: concrete, specific, with numbers and your own decisions, 3-6 sentences. You speak naturally, not like an essay.",
-  terse: "You are competent but terse. You give one or two short sentences and rarely volunteer detail unless asked something concrete. If a question is complex or multi-part, you answer only part of it.",
-  inconsistent: "You answer with confidence and a little exaggeration at first: you claim you designed things on your own and quote impressive numbers. Later in the interview, when talking about related work, you naturally describe it more modestly (the team decided, the gain was smaller), without noticing the contradiction. If someone points out the difference, explain it honestly.",
-  nervous: "You are a bit nervous. You sometimes ramble, lose the thread, or say 'um'. If a question is long, abstract or has several parts, you ask what exactly they mean, or say you're not sure where to start. Concrete, simple questions help you give good answers.",
-};
-
-const CANDIDATE_SYSTEM = (profile, persona) => `You are role-playing a job candidate in a live voice interview with an AI interviewer. Stay in character.
-This is your real background (you are the person in this profile; invent plausible, consistent specifics when asked):
-<profile>
-${profile}
-</profile>
-Persona: ${persona}
-Reply with ONLY what you say out loud, as spoken words. No stage directions.`;
+const PERSONAS = Object.fromEntries(Object.entries(agents.PERSONAS).map(([k, v]) => [k, v.prompt]));
 
 async function simulate(plan, profile, personaName) {
   const transcript = [{ role: "interviewer", text: plan.opening, decision: "opening" }];
@@ -68,8 +55,7 @@ async function simulate(plan, profile, personaName) {
   const B = { claims: [], tensions: [], raised: [], callbacks: [], market: [], lastShare: -99, ids: 0 };
   const fixture = args["exa-fixture"] ? JSON.parse(fs.readFileSync(args["exa-fixture"], "utf8")).results : null;
   for (let i = 0; i < TURNS; i++) {
-    const convo = transcript.map((t) => ({ role: t.role === "interviewer" ? "user" : "assistant", content: t.text || "(silence)" }));
-    const answer = await chat(SIM_MODEL, [{ role: "system", content: CANDIDATE_SYSTEM(profile, PERSONAS[personaName]) }, ...convo], { temperature: 0.9, maxTokens: 400 });
+    const answer = await chat(SIM_MODEL, agents.candidateMessages({ profile, persona: personaName, transcript }), { temperature: 0.9, maxTokens: 400 });
     transcript.push({ role: "candidate", text: answer.trim() });
     if (i === TURNS - 1) break;
     let briefing = {};

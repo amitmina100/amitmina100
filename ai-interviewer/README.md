@@ -93,6 +93,8 @@ Rules the app enforces: at most 2 tensions raised per interview, never right aft
 
 Agents use `AGENT_MODEL` (default Claude Haiku), a different model from the interviewer, so they don't share its rate limit. Typical timings: memory 1–3 s, scorer 1.5–3 s, market 2–4 s.
 
+**Watching it work:** on the plan screen, set **Who answers** to a test candidate (strong, terse, nervous, or one that contradicts its earlier answers). An AI plays the candidate from the profile and speaks in a second voice, with no camera or microphone, so you can watch a whole interview play out. **Pause test candidate** holds it before its next answer. The side panel shows each agent's live output: the memory agent's tensions and callbacks (waiting, offered to the interviewer, or raised), claims logged, the scorer's levels and quotes on the coverage bars, and the market agent's last search and insights with sources. Transcript badges mark turns where the interviewer raised a tension, used a callback or shared an insight.
+
 To test changes: `node scripts/simulate.mjs --plan plan.json --agents --personas inconsistent,strong` (`--exa-fixture results.json` uses saved search results for the market agent).
 
 ## Video avatar (optional): HeyGen LiveAvatar

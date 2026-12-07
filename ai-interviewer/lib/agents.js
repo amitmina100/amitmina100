@@ -196,3 +196,30 @@ export function cleanInsights(out, results) {
     .filter(Boolean)
     .slice(0, 2);
 }
+
+// ---------------------------------------------------------------- test candidate
+// An LLM that plays the candidate from the profile, for watching a whole interview play out
+// (and for scripts/simulate.mjs). Each persona exercises different interviewer behaviour.
+
+export const PERSONAS = {
+  strong: { label: "Strong: concrete, detailed answers", prompt: "You answer well: concrete, specific, with numbers and your own decisions, 3-5 sentences. You speak naturally, not like an essay." },
+  terse: { label: "Terse: short answers, little detail", prompt: "You are competent but terse. You give one or two short sentences and rarely volunteer detail unless asked something concrete. If a question is complex or multi-part, you answer only part of it." },
+  nervous: { label: "Nervous: rambles, sometimes goes quiet", prompt: "You are a bit nervous. You sometimes ramble, lose the thread, or say 'um'. If a question is long, abstract or has several parts, you ask what exactly they mean, or say you're not sure where to start. Concrete, simple questions help you give good answers. Once in the interview, when a question stumps you, reply with exactly [silent] (you say nothing)." },
+  inconsistent: { label: "Inconsistent: contradicts earlier answers", prompt: "You answer with confidence and a little exaggeration at first: you claim you designed things on your own and quote impressive numbers. Later in the interview, when talking about related work, you naturally describe it more modestly (the team decided, the gain was smaller), without noticing the contradiction. If someone points out the difference, explain it honestly. Never notice, mention or correct the contradiction on your own: only when the interviewer asks about it." },
+};
+
+export function candidateMessages({ profile, persona, transcript = [] }) {
+  const p = PERSONAS[persona] || PERSONAS.strong;
+  const system = `You are role-playing a job candidate in a live voice interview with an AI interviewer. Stay in character.
+This is your real background (you are the person in this profile; invent plausible, consistent specifics when asked):
+<profile>
+${String(profile).slice(0, 8000)}
+</profile>
+Persona: ${p.prompt}
+Reply with ONLY what you say out loud, as spoken words: like a real person in a conversation, usually 2-5 sentences and under 80 words. Don't add disclaimers about your memory or offer to check sources. No stage directions, no markdown.`;
+  const turns = transcript.map((t) => ({
+    role: t.role === "interviewer" ? "user" : "assistant",
+    content: t.silence ? "[silent]" : t.text || "(silence)",
+  }));
+  return [{ role: "system", content: system }, ...turns];
+}

@@ -28,6 +28,13 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
     lastMarketShareAt: -99, // candidate-answer count when an insight was last shared
     exa: null,         // null = unknown, false = not configured
     log: [],           // timings, for tuning
+    // For the agent panel: activity per agent, and what was used.
+    runs: { memory: { n: 0, ms: 0, running: false, error: "" }, score: { n: 0, ms: 0, running: false, error: "" }, market: { n: 0, ms: 0, running: false, error: "" } },
+    lastQuery: "",
+    raisedItems: [],   // tensions the interviewer raised
+    shared: [],        // market insights the interviewer shared
+    usedCallbacks: [],
+    offered: { tensions: [], callbacks: [], market: [] }, // the briefing sent with the latest turn
   };
   let seq = 0, ids = 0, interviewerTurns = 0;
   const id = (p) => `${p}${++ids}`;
@@ -35,12 +42,25 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
   const answers = () => S.transcript.filter((t) => t.role === "candidate" && !t.silence).length;
 
   async function post(path, body) {
+    const name = body.agent || "market";
+    const run = B.runs[name];
     const t0 = performance.now();
-    const r = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const data = await r.json().catch(() => ({}));
-    B.log.push({ path, agent: body.agent, ms: Math.round(performance.now() - t0), ok: r.ok });
-    if (!r.ok) throw new Error(data.error || `${path} ${r.status}`);
-    return data;
+    run.running = true; onChange();
+    try {
+      const r = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const data = await r.json().catch(() => ({}));
+      const ms = Math.round(performance.now() - t0);
+      B.log.push({ path, agent: body.agent, ms, ok: r.ok });
+      Object.assign(run, { n: run.n + 1, ms, error: r.ok ? "" : data.error || `error ${r.status}` });
+      if (!r.ok) throw new Error(data.error || `${path} ${r.status}`);
+      return data;
+    } catch (e) {
+      run.error = e.message;
+      throw e;
+    } finally {
+      run.running = false;
+      onChange();
+    }
   }
 
   // ---------- memory
@@ -107,6 +127,7 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
       .then((out) => {
         if (out.configured === false) { B.exa = false; return; }
         B.exa = true;
+        if (out.query) B.lastQuery = out.query;
         for (const m of out.insights || []) {
           if (B.marketAngles.includes(m.angle)) continue;
           B.marketAngles.push(m.angle);
@@ -124,7 +145,8 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
     state: B,
 
     reset() {
-      Object.assign(B, { claims: [], tensions: [], raised: [], callbacks: [], market: [], marketAngles: [], lastMarketShareAt: -99, log: [] });
+      Object.assign(B, { claims: [], tensions: [], raised: [], callbacks: [], market: [], marketAngles: [], lastMarketShareAt: -99, log: [], lastQuery: "", raisedItems: [], shared: [], usedCallbacks: [], offered: { tensions: [], callbacks: [], market: [] } });
+      for (const r of Object.values(B.runs)) Object.assign(r, { n: 0, ms: 0, running: false, error: "" });
       seq = 0; appliedSeq = 0; ids = 0; interviewerTurns = 0; lastMarketKey = ""; liveWords = 0; liveAt = 0;
     },
 
@@ -155,9 +177,11 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
       interviewerTurns++;
       for (const u of used) {
         const t = B.tensions.find((x) => x.id === u);
-        if (t) { B.raised.push(t.suggested_line); B.tensions = B.tensions.filter((x) => x !== t); }
+        if (t) { B.raised.push(t.suggested_line); B.raisedItems.push(t); B.tensions = B.tensions.filter((x) => x !== t); }
         const m = B.market.find((x) => x.id === u);
-        if (m) { m.used = true; B.lastMarketShareAt = answers(); }
+        if (m) { m.used = true; B.shared.push(m); B.lastMarketShareAt = answers(); }
+        const c = B.callbacks.find((x) => x.id === u);
+        if (c) B.usedCallbacks.push(c);
       }
       B.tensions = B.tensions.filter((t) => interviewerTurns - t.bornAt <= TENSION_TTL_TURNS);
       B.market = B.market.filter((m) => !m.used);
@@ -174,6 +198,7 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
       const market = struggling || nearlyUp || answers() - B.lastMarketShareAt < MARKET_EVERY_ANSWERS || answers() < 2
         ? [] : B.market.filter((m) => !m.used && m.focusAreaId === currentFocusArea()).slice(-1);
       const strip = ({ id, earlier, now, suggested_line, detail, link, insight, lead_in }) => ({ id, earlier, now, suggested_line, detail, link, insight, lead_in });
+      B.offered = { tensions, callbacks: B.callbacks.slice(0, 1), market };
       return { tensions: tensions.map(strip), callbacks: B.callbacks.slice(0, 1).map(strip), market: market.map(strip) };
     },
 

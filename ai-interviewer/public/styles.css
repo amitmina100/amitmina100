@@ -228,6 +228,30 @@ kbd { font-size: 10.5px; border: 1px solid currentColor; opacity: .6; border-rad
 .cov .bar { height: 6px; background: var(--track); border-radius: 999px; margin-top: 5px; overflow: hidden; }
 .cov .fill { height: 100%; background: var(--text); border-radius: 999px; transition: width .4s; }
 .cov .note { font-size: 12px; color: var(--text-3); margin-top: 3px; }
+.cov .quote { font-size: 12px; color: var(--text-2); margin-top: 3px; font-style: italic; }
+
+/* listening agents panel */
+#notes h3 { font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin: 20px 0 8px; }
+.agent { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; }
+.agent-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.agent-head b { font-weight: 600; }
+.agent-head .muted { font-size: 11px; }
+.agent-head .busy { color: var(--friend); }
+.agent .item { margin: 6px 0; color: var(--text-2); line-height: 1.4; }
+.agent .item small { display: block; color: var(--text-3); }
+.agent .tag { font-size: 10px; border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; margin-right: 4px; color: var(--text-2); white-space: nowrap; }
+.agent .tag.on { border-color: var(--friend); color: var(--friend); }
+.agent .tag.done { border-color: var(--text); color: var(--text); }
+.agent .empty { color: var(--text-3); font-size: 12px; }
+.agent .error { font-size: 12px; }
+.agent a { color: inherit; }
+
+/* test candidate */
+.sim-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--text-2); font-size: 13px; text-align: center; padding: 16px; }
+.sim-dot { width: 64px; height: 64px; border-radius: 50%; background: var(--track); transition: transform .2s, background .2s; }
+.sim-face.talking .sim-dot { background: var(--you); animation: simtalk .6s ease-in-out infinite alternate; }
+@keyframes simtalk { from { transform: scale(.92); } to { transform: scale(1.08); } }
+label.answerer select { margin-top: 6px; }
 .transcript { font-size: 13.5px; }
 #threads h3 { font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin: 20px 0 8px; }
 .threads { padding-left: 16px; font-size: 13px; color: var(--text-2); }

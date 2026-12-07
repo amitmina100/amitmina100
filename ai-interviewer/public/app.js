@@ -110,7 +110,17 @@ function collectPlanEdits() {
 }
 
 $("back-setup").addEventListener("click", () => show("setup"));
-$("consent").addEventListener("change", () => ($("start-interview").disabled = !$("consent").checked));
+$("consent").addEventListener("change", updateStartButton);
+// A test candidate needs no consent, camera or microphone.
+function updateStartButton() {
+  const sim = Boolean($("answerer").value);
+  $("consent-row").hidden = sim;
+  $("answerer-note").textContent = sim
+    ? "An AI plays the candidate from the profile and speaks its answers in a second voice. No camera or microphone is used. Good for watching all the features work."
+    : "";
+  $("start-interview").disabled = !sim && !$("consent").checked;
+}
+$("answerer").addEventListener("change", updateStartButton);
 $("silence").addEventListener("input", () => ($("silence-label").textContent = `${$("silence").value}s`));
 
 // ======================================================= settings (API keys)
@@ -298,8 +308,9 @@ speechSynthesis.onvoiceschanged = () => { if (voiceEngine === "browser") fillVoi
 Object.assign(hooks, {
   setOrb: (m) => setOrb(m),
   setStatus: (t) => setStatus(t),
-  rate: () => Number($("rate").value),
-  voice: () => ($("voice").value === "__custom" ? $("custom-voice").value.trim() : $("voice").value),
+  rate: () => (S.speaker === "candidate" ? 1.05 : Number($("rate").value)),
+  voice: () => (S.speaker === "candidate" ? S.candidateVoice
+    : $("voice").value === "__custom" ? $("custom-voice").value.trim() : $("voice").value),
   silenceMs: () => Number($("silence").value) * 1000,
   onFirstSound: (kind) => {
     const c = S.turnClock;
@@ -332,11 +343,12 @@ Object.assign(hooks, {
 });
 
 $("test-voice").addEventListener("click", () => tts.say("Hi, I'm your AI interviewer. This is how I'll sound during the conversation."));
-$("skip-speech").addEventListener("click", () => tts.cancel());
+$("skip-speech").addEventListener("click", () => { tts.cancel(); if (S.speaker === "candidate") candidateTts().cancel(); });
 
 // ======================================================= answering
 
 function startListening(preroll = []) {
+  if (S.sim) return simulatedAnswer();
   S.busy = false;
   bargeIn.disarm();
   if (avatar.active) avatar.listen(true);
@@ -604,14 +616,17 @@ $("start-interview").addEventListener("click", async () => {
   renderCoverage();
   renderTranscript();
   startTimer();
-  bargeIn.enabled = $("barge-in").checked;
+  S.sim = $("answerer").value || null;
+  S.simPaused = false;
+  bargeIn.enabled = !S.sim && $("barge-in").checked;
+  setupSimTile();
   Object.assign(S, { answerPrefix: "", fromBarge: false, falseBarges: 0, stickyWarning: "", threads: [] });
   agents.reset();
   renderThreads();
   renderNotes();
   $("latency").textContent = "";
   warmUp();
-  await startCamera();
+  if (!S.sim) await startCamera();
   await startAvatar();
   if (tts !== browserTts) fillers.load(tts === avatarTts ? "pcm_24000" : undefined); // in the background
 
@@ -842,12 +857,16 @@ async function runInterviewerTurn(adopted = null) {
 
   // Update interview state from the model's decision.
   applyTurnState(final);
-  addTurn("interviewer", final.say, final.decision);
+  addTurn("interviewer", final.say, final.decision, false, final.used?.length ? { used: final.used } : {});
   if (final.decision === "wrap_up") return endInterview();
   startListening();
 }
 
-$("retry-turn").addEventListener("click", () => runInterviewerTurn());
+$("retry-turn").addEventListener("click", () => {
+  $("retry-turn").hidden = true;
+  if (S.sim && S.transcript.at(-1)?.role === "interviewer") return simulatedAnswer();
+  runInterviewerTurn();
+});
 $("end-interview").addEventListener("click", () => {
   if (S.transcript.filter((t) => t.role === "candidate").length === 0 && !confirm("No answers recorded yet. End anyway?")) return;
   endInterview();
@@ -863,7 +882,7 @@ function renderTranscript() {
   const labels = { follow_up: "follow-up", next_question: "new question", answer_candidate: "clarification", wrap_up: "wrap-up", opening: "opening" };
   $("transcript").innerHTML = S.transcript.map((t) => `
     <div class="t ${t.role}">
-      <div class="who">${t.role}${t.decision ? `<span class="badge">${labels[t.decision] || t.decision}</span>` : ""}${t.interrupted ? `<span class="badge">cut off</span>` : ""}</div>
+      <div class="who">${t.role}${t.decision ? `<span class="badge">${labels[t.decision] || t.decision}</span>` : ""}${t.interrupted ? `<span class="badge">cut off</span>` : ""}${(t.used || []).map((u) => `<span class="badge">${{ t: "raised a tension", m: "shared a market insight", c: "callback" }[u[0]] || u}</span>`).join("")}</div>
       <div>${t.silence ? `<span class="muted">(silent for ${t.silentSec}s)</span>` : esc(t.text)}</div>
     </div>`).join("");
   $("transcript").scrollTop = $("transcript").scrollHeight;
@@ -875,14 +894,128 @@ function renderThreads() {
     : "";
 }
 
-// What the background agents noticed, for whoever is watching the interview.
+// The background agents' live output, for whoever is watching the interview.
 function renderNotes() {
   const B = agents.state;
-  const items = [
-    ...B.tensions.map((t) => `<li><b>Tension</b> ${esc(t.earlier)} → ${esc(t.now)}</li>`),
-    ...B.market.filter((m) => !m.used).map((m) => `<li><b>Market</b> ${esc(m.insight)} <a href="${esc(m.source.url)}" target="_blank" rel="noopener">source</a></li>`),
-  ];
-  $("notes").innerHTML = items.length ? `<h3>Noticed by the listening agents</h3><ul class="threads">${items.join("")}</ul>` : "";
+  const status = (r) => r.running ? `<span class="muted busy">working…</span>`
+    : r.error ? `<span class="muted error">${esc(r.error.slice(0, 80))}</span>`
+    : `<span class="muted">${r.n ? `${r.n} run${r.n > 1 ? "s" : ""} · last ${(r.ms / 1000).toFixed(1)}s` : "waiting"}</span>`;
+  const offered = (x) => B.offered.tensions.includes(x) || B.offered.callbacks.includes(x) || B.offered.market.includes(x);
+  const tag = (x) => offered(x) ? `<span class="tag on">offered to interviewer</span>` : `<span class="tag">waiting for a good moment</span>`;
+  const memory = [
+    ...B.tensions.map((t) => `<div class="item">${tag(t)}<b>Tension</b> “${esc(t.earlier)}” → “${esc(t.now)}”<small>Suggested: ${esc(t.suggested_line)}</small></div>`),
+    ...B.raisedItems.map((t) => `<div class="item"><span class="tag done">raised ✓</span>“${esc(t.earlier)}” → “${esc(t.now)}”</div>`),
+    ...B.callbacks.map((c) => `<div class="item">${tag(c)}<b>Callback</b> ${esc(c.detail)}<small>${esc(c.link)}</small></div>`),
+    ...B.usedCallbacks.slice(-3).map((c) => `<div class="item"><span class="tag done">used ✓</span>${esc(c.detail)}</div>`),
+    B.claims.length ? `<div class="item"><b>Claims logged: ${B.claims.length}</b>${B.claims.slice(-4).map((c) => `<small>• ${esc(c.text)}</small>`).join("")}</div>` : "",
+  ].join("") || `<div class="empty">Listening for claims and contradictions…</div>`;
+  const market = B.exa === false
+    ? `<div class="empty">Off: EXA_API_KEY isn't set.</div>`
+    : [
+      B.lastQuery ? `<div class="item"><small>Last search: “${esc(B.lastQuery)}”</small></div>` : "",
+      ...B.market.filter((m) => !m.used).map((m) => `<div class="item">${tag(m)}${esc(m.insight)}<small>Lead-in: ${esc(m.lead_in)} · <a href="${esc(m.source.url)}" target="_blank" rel="noopener">${esc(m.source.title || "source")}</a></small></div>`),
+      ...B.shared.map((m) => `<div class="item"><span class="tag done">shared ✓</span>${esc(m.insight)}<small><a href="${esc(m.source.url)}" target="_blank" rel="noopener">${esc(m.source.title || "source")}</a></small></div>`),
+    ].join("") || `<div class="empty">Searches while the interviewer talks. Insights can be shared after 2 answers, then at most every 3.</div>`;
+  const levels = S.coverage.filter((c) => c.level).length;
+  $("notes").innerHTML = `<h3>Listening agents</h3>
+    <div class="agent"><div class="agent-head"><b>Memory</b>${status(B.runs.memory)}</div>${memory}</div>
+    <div class="agent"><div class="agent-head"><b>Scorer</b>${status(B.runs.score)}</div><div class="empty">Updates the coverage bars above after each answer${levels ? ` · provisional levels for ${levels} area${levels > 1 ? "s" : ""}` : ""}.</div></div>
+    <div class="agent"><div class="agent-head"><b>Market</b>${status(B.runs.market)}</div>${market}</div>`;
+}
+
+// ---------- test candidate
+// An LLM plays the candidate from the profile and speaks in a second voice, so a whole
+// interview can be watched without a microphone.
+
+function candidateTts() {
+  return voiceEngine === "elevenlabs" && elevenUsable ? elevenTts : browserTts;
+}
+
+function setupSimTile() {
+  $("sim-face").hidden = !S.sim;
+  $("camera").hidden = Boolean(S.sim);
+  $("sim-pause").hidden = !S.sim;
+  $("type-form").hidden = Boolean(S.sim);
+  $("done-answer").hidden = Boolean(S.sim);
+  $("mic-level").hidden = Boolean(S.sim);
+  $("sim-pause").textContent = "⏸ Pause test candidate";
+  $("cand-label").textContent = S.sim ? "Test candidate" : "Candidate";
+  $("sim-persona").textContent = S.sim ? $("answerer").selectedOptions[0].text.replace(/^Test candidate · /, "") : "";
+  // A second voice, different from the interviewer's.
+  const interviewer = hooks.voice();
+  if (voiceEngine === "elevenlabs" && elevenUsable) {
+    S.candidateVoice = (elevenVoices.find((v) => !v.own && v.voice_id !== interviewer) || elevenVoices.find((v) => v.voice_id !== interviewer) || {}).voice_id || interviewer;
+  } else {
+    S.candidateVoice = (browserVoices().find((v) => v.id !== interviewer) || {}).id || interviewer;
+  }
+}
+
+$("sim-pause").addEventListener("click", () => {
+  S.simPaused = !S.simPaused;
+  $("sim-pause").textContent = S.simPaused ? "▶ Resume test candidate" : "⏸ Pause test candidate";
+});
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function simulatedAnswer() {
+  S.busy = true;
+  bargeIn.disarm();
+  $("done-answer").disabled = true;
+  setOrb("listening");
+  if (S.simPaused) setStatus("Paused");
+  while (S.simPaused && S.active) await sleep(300);
+  if (!S.active) return;
+  setStatus("Candidate is thinking…");
+  let data;
+  try {
+    const r = await api("/api/candidate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ profile: S.profile, persona: S.sim, transcript: S.transcript }),
+    });
+    data = await r.json();
+    if (!r.ok) throw new Error(data.error || `error ${r.status}`);
+  } catch (e) {
+    $("interview-error").textContent = `The test candidate failed (${e.message}). Press Retry.`;
+    $("retry-turn").hidden = false;
+    setStatus("Error");
+    return;
+  }
+  if (!S.active) return;
+
+  if (data.silent) {
+    setStatus("Candidate is silent…");
+    $("live-text").innerHTML = `<span class="interim">(the test candidate says nothing)</span>`;
+    await sleep(4000);
+    if (!S.active) return;
+    $("live-text").textContent = "";
+    S.turnClock = { start: performance.now() };
+    addTurn("candidate", "", null, false, { silence: true, silentSec: 9 });
+    return runInterviewerTurn();
+  }
+
+  // Speak the answer, revealing the words roughly in step with the voice, and feed them to
+  // the memory agent as they come, the way a live transcript would.
+  setStatus("Candidate speaking");
+  $("sim-face").classList.add("talking");
+  S.speaker = "candidate";
+  const words = data.text.split(/\s+/);
+  const t0 = performance.now();
+  const ticker = setInterval(() => {
+    const n = Math.min(words.length, Math.ceil(((performance.now() - t0) / 1000) * 2.7));
+    const part = words.slice(0, n).join(" ");
+    $("live-text").textContent = part;
+    if (n < words.length) agents.onLiveText(part);
+  }, 250);
+  try { await candidateTts().say(data.text); } catch (e) { console.warn("candidate voice:", e); }
+  clearInterval(ticker);
+  S.speaker = null;
+  $("sim-face").classList.remove("talking");
+  if (!S.active) return;
+  $("live-text").textContent = "";
+  S.turnClock = { start: performance.now() };
+  addTurn("candidate", data.text);
+  runInterviewerTurn();
 }
 
 function renderCoverage() {
@@ -892,7 +1025,8 @@ function renderCoverage() {
     return `<div class="cov">
       <div class="name"><span>${esc(fa.name)}</span><span class="muted">${c.evidence}/3</span></div>
       <div class="bar"><div class="fill" style="width:${(c.evidence / 3) * 100}%"></div></div>
-      ${c.note ? `<div class="note">${esc(c.note)}</div>` : ""}
+      ${c.note ? `<div class="note">${c.level ? `level ${c.level}/4 · ` : ""}${esc(c.note)}</div>` : ""}
+      ${c.quotes?.[0] ? `<div class="quote">“${esc(c.quotes[0])}”</div>` : ""}
     </div>`;
   }).join("");
 }
@@ -911,6 +1045,7 @@ async function endInterview() {
   currentTurn = null;
   stt.stop();
   tts.cancel();
+  if (S.speaker === "candidate") { candidateTts().cancel(); S.speaker = null; }
   clearInterval(timerHandle);
   setOrb("");
   await stopCamera();
