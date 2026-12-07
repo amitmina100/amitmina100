@@ -19,7 +19,9 @@
       <li data-step="plan"><i>2</i>Plan</li>
       <li data-step="interview"><i>3</i>Interview</li>
       <li data-step="report"><i>4</i>Report</li>
+      <li data-step="eval"><i>5</i>Eval</li>
     </ol>
+    <a class="nav-link" href="/how-it-works.html" target="_blank" rel="noopener">How it works ↗</a>
   </header>
 
   <main>
@@ -229,13 +231,23 @@
         <div class="spinner"></div>
       </div>
       <div id="report" hidden></div>
-      <div id="eval-card" hidden></div>
       <div class="card row end" id="report-actions" hidden>
         <a id="dl-video" class="button" download="interview.webm" hidden>⬇ Recording</a>
+        <button class="primary" id="run-eval">Run eval</button>
         <button id="copy-run">Copy run for Claude</button>
         <button id="dl-transcript">⬇ Transcript</button>
         <button id="dl-report">⬇ Report JSON</button>
-        <button class="primary" id="new-interview">New interview</button>
+        <button id="new-interview">New interview</button>
+      </div>
+    </section>
+
+    <!-- ============ 5. EVAL ============ -->
+    <section id="view-eval" class="view">
+      <div id="eval-page"></div>
+      <div class="card row end" id="eval-actions" hidden>
+        <button id="eval-back">← Back to report</button>
+        <button id="copy-run-eval">Copy run + eval for Claude</button>
+        <button id="eval-rerun">Run eval again</button>
       </div>
     </section>
   </main>

@@ -698,7 +698,7 @@ $("start-interview").addEventListener("click", async () => {
   Object.assign(S, {
     transcript: [], coverage: S.plan.focus_areas.map((fa) => ({ focus_area_id: fa.id, evidence: 0, note: "" })),
     currentQuestionId: S.plan.questions[0]?.id, followUpsOnCurrent: 0, asked: new Set([S.plan.questions[0]?.id]),
-    active: true, busy: true, report: null, startedAt: Date.now(), turnLog: [], lastCtx: null, evalStarted: false, evalResult: null,
+    active: true, busy: true, report: null, startedAt: Date.now(), turnLog: [], lastCtx: null, evalBusy: false, evalResult: null,
   });
   show("interview");
   renderCoverage();
@@ -1199,7 +1199,6 @@ async function endInterview() {
     return;
   }
 
-  runEval();
   try {
     const r = await api("/api/report", {
       method: "POST",
@@ -1242,21 +1241,35 @@ function buildRun() {
   };
 }
 
+// Runs when "Run eval" is clicked after an interview: opens the eval page and fills it in.
 async function runEval() {
-  if (S.evalStarted) return; // e.g. the report is retried
-  S.evalStarted = true;
-  const el = $("eval-card");
-  el.hidden = false;
-  el.innerHTML = `<div class="card"><h2 style="margin-top:0">Interview eval</h2><p class="muted">Another model is reviewing how the interview went…</p></div>`;
+  show("eval");
+  $("eval-actions").hidden = false;
+  if (S.evalBusy) return;
+  S.evalBusy = true;
+  $("run-eval").disabled = true;
+  $("eval-rerun").disabled = true;
+  const t0 = performance.now();
+  $("eval-page").innerHTML = `<div class="card"><h1 class="serif">Evaluating the interview…</h1>
+    <p class="muted">A different model (not the interviewer) is reviewing every turn against the rubric, alongside rule-based checks. This takes 10–40 seconds.</p><div class="spinner"></div></div>`;
   try {
     const r = await api("/api/eval", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run: buildRun() }) });
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || `error ${r.status}`);
+    data.secs = Math.round((performance.now() - t0) / 1000);
     renderEval(data);
   } catch (e) {
-    el.innerHTML = `<div class="card"><h2 style="margin-top:0">Interview eval</h2><p class="error">${esc(e.message)}</p></div>`;
+    $("eval-page").innerHTML = `<div class="card"><h1 class="serif">Eval failed</h1><p class="error">${esc(e.message)}</p></div>`;
+  } finally {
+    S.evalBusy = false;
+    $("run-eval").disabled = false;
+    $("eval-rerun").disabled = false;
   }
 }
+$("run-eval").addEventListener("click", runEval);
+$("eval-rerun").addEventListener("click", runEval);
+$("eval-back").addEventListener("click", () => show("report"));
+$("copy-run-eval").addEventListener("click", (e) => copyRun(e.currentTarget));
 
 // The whole run as readable text, to paste into a conversation with Claude for review.
 function runAsText() {
@@ -1300,7 +1313,10 @@ function runAsText() {
     `Agent runs: ${Object.entries(A.runs).map(([k, r]) => `${k} ${r.n}×, last ${(r.ms / 1000).toFixed(1)}s${r.error ? ` (error: ${r.error})` : ""}`).join("; ")}`,
   );
   if (ev) {
-    lines.push("", `## Eval (by ${ev.evalModel})`, JSON.stringify(ev.stats), one(ev.eval.interview?.summary),
+    lines.push("", `## Eval (by ${ev.evalModel}): ${ev.score?.total ?? "?"}/100`,
+      ...(ev.score?.areas || []).map((a) => `- ${a.name}: ${a.points}/${a.max} (${a.why})`),
+      ...(ev.score?.penalties || []).map((p) => `- penalty: ${p.name} ${p.count}× −${p.each}`),
+      JSON.stringify(ev.stats), one(ev.eval.interview?.summary),
       ...(ev.eval.top_issues || []).map((x) => `- ${one(x.title)} (turns ${(x.turns || []).join(", ")}): ${one(x.evidence)} Fix: ${one(x.fix)}`),
       ...["director", "memory", "market", "scorer"].filter((k) => ev.eval.agents?.[k]).map((k) => `- ${k} ${ev.eval.agents[k].score}/5: ${one(ev.eval.agents[k].note)}`));
   }
@@ -1322,20 +1338,71 @@ async function copyRun(btn) {
 $("copy-run").addEventListener("click", (e) => copyRun(e.currentTarget));
 $("copy-run-live").addEventListener("click", (e) => copyRun(e.currentTarget));
 
-function renderEval({ eval: ev, stats, saved, saveError, saving, evalModel }) {
-  S.evalResult = { eval: ev, stats, evalModel };
-  const cell = (k, label) => `<div class="stat"><b>${stats[k] ?? "–"}</b><span>${label}</span></div>`;
+function renderEval({ eval: ev, stats, score, saved, saveError, evalModel, secs }) {
+  S.evalResult = { eval: ev, stats, score, evalModel };
   const ag = ev.agents || {};
-  $("eval-card").innerHTML = `<div class="card">
-    <h2 style="margin-top:0">Interview eval</h2>
-    <p class="muted">Reviewed by ${esc(evalModel)}. ${saved ? `Saved: <a href="${esc(saved)}" target="_blank" rel="noopener">view on GitHub</a>.` : saveError ? `<span class="error">Couldn't save: ${esc(saveError)}</span>` : saving === false && S.sim ? "Not saved: RUNS_GITHUB_REPO isn't set up." : "Real-candidate runs aren't saved."}</p>
-    <div class="stats">${cell("rhythm", "rhythm")}${cell("comfort", "comfort")}${cell("evidence", "evidence")}${cell("ownership", "ownership")}${cell("adaptation", "adaptation")}${cell("natural", "natural")}<div class="stat"><b>${stats.rule_two_part_pct ?? stats.two_part_pct ?? "–"}%</b><span>two-part asks</span></div><div class="stat"><b>${stats.rule_praise_turns ?? "–"}</b><span>praise</span></div><div class="stat"><b>${stats.pushed_after_hedge}</b><span>pushed after hedge</span></div></div>
-    <p>${esc(ev.interview?.summary || "")}</p>
-    <h3>Top issues</h3>
-    <ul>${(ev.top_issues || []).map((x) => `<li><b>${esc(x.title)}</b> (turns ${esc((x.turns || []).join(", "))}): ${esc(x.evidence)}<br><span class="muted">Fix: ${esc(x.fix)}</span></li>`).join("")}</ul>
-    <h3>Agents</h3>
-    <ul>${["director", "memory", "market", "scorer"].filter((k) => ag[k]).map((k) => `<li><b>${k}</b> ${ag[k].score ?? "–"}/5: ${esc(ag[k].note || "")}</li>`).join("")}</ul>
-  </div>`;
+  const pct = (a) => Math.round((100 * a.points) / a.max);
+  const band = (p) => (p >= 85 ? "good" : p >= 70 ? "ok" : "low");
+  const interviewerTurns = S.transcript.filter((t) => t.role === "interviewer" && t.decision !== "opening");
+  const yesno = (v, bad) => (v === bad ? `<span class="flag">${bad ? "yes" : "no"}</span>` : `<span class="muted">${v ? "yes" : "no"}</span>`);
+  const list = (xs) => (xs || []).filter((x) => String(x).trim()).map((x) => `<li>${esc(x)}</li>`).join("");
+  const agentCard = (k, label, extra) => ag[k] ? `<div class="agent-eval"><div class="row between" style="margin:0"><b>${label}</b><span class="pill ${band((ag[k].score || 0) * 20)}">${ag[k].score ?? "–"}/5</span></div><p>${esc(ag[k].note || "")}</p>${extra || ""}</div>` : "";
+  $("eval-page").innerHTML = `
+    <div class="card eval-hero">
+      <div>
+        <div class="muted small">Interview eval · rubric ${esc(score.rubric)}</div>
+        <h1 class="serif" style="margin:4px 0 8px">${esc(S.plan.candidate_name || "Interview")}${S.sim ? ` <span class="muted small">test candidate: ${esc(S.sim)}</span>` : ""}</h1>
+        <p class="lead" style="margin:0">${esc(ev.interview?.summary || "")}</p>
+        <p class="muted small">Judged by ${esc(evalModel)} plus rule-based checks${secs ? ` · ${secs}s` : ""}${saved ? ` · <a href="${esc(saved)}" target="_blank" rel="noopener">saved to GitHub</a>` : saveError ? ` · <span class="error">not saved: ${esc(saveError)}</span>` : ""}</p>
+      </div>
+      <div class="big-score ${band(score.total)}"><b>${score.total}</b><span>/ 100</span></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">Score breakdown</h2>
+      ${score.areas.map((a) => `<div class="area">
+        <div class="row between" style="margin:0"><span>${esc(a.name)}</span><span class="mono">${a.points} / ${a.max}</span></div>
+        <div class="bar"><i class="${band(pct(a))}" style="width:${pct(a)}%"></i></div>
+        <div class="muted small">${esc(a.why)}</div></div>`).join("")}
+      ${score.penalties.length ? `<h3>Penalties</h3><ul>${score.penalties.map((p) => `<li>${esc(p.name)}: ${p.count} × −${p.each} = <b>−${p.count * p.each}</b></li>`).join("")}</ul>` : `<p class="muted small">No penalties.</p>`}
+      <h3>Rule-based checks</h3>
+      <div class="stats">
+        <div class="stat"><b>${stats.rule_two_part_pct ?? "–"}%</b><span>two-part asks</span></div>
+        <div class="stat"><b>${stats.rule_praise_turns ?? "–"}</b><span>turns opening with praise</span></div>
+        <div class="stat"><b>${stats.rule_system_mentions ?? "–"}</b><span>mentions of the system</span></div>
+        <div class="stat"><b>${stats.pushed_after_hedge ?? "–"}</b><span>pushed after a hedge</span></div>
+      </div>
+    </div>
+
+    <div class="card two-col">
+      <div><h2 style="margin-top:0">Top issues</h2>
+        <ol>${(ev.top_issues || []).map((x) => `<li><b>${esc(x.title)}</b> <span class="muted small">turns ${esc((x.turns || []).join(", "))}</span><br>${esc(x.evidence)}<br><span class="fix">Fix: ${esc(x.fix)}</span></li>`).join("") || "<li class='muted'>None</li>"}</ol></div>
+      <div><h2 style="margin-top:0">Best moments</h2>
+        <ul>${(ev.best_moments || []).map((x) => `<li><span class="muted small">turns ${esc((x.turns || []).join(", "))}</span> ${esc(x.why)}</li>`).join("") || "<li class='muted'>None</li>"}</ul></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">Agents</h2>
+      <div class="agent-grid">
+        ${agentCard("director", "Director", ag.director?.bad_advice?.filter((x) => String(x).trim()).length ? `<div class="muted small">Bad advice:</div><ul>${list(ag.director.bad_advice)}</ul>` : "")}
+        ${agentCard("memory", "Memory", `${ag.memory?.false_tensions?.filter((x) => String(x).trim()).length ? `<div class="muted small">False contradictions:</div><ul>${list(ag.memory.false_tensions)}</ul>` : ""}${ag.memory?.missed_contradictions?.filter((x) => String(x).trim()).length ? `<div class="muted small">Missed contradictions:</div><ul>${list(ag.memory.missed_contradictions)}</ul>` : ""}`)}
+        ${agentCard("market", "Market", ag.market?.misused?.filter((x) => String(x).trim()).length ? `<div class="muted small">Misused:</div><ul>${list(ag.market.misused)}</ul>` : "")}
+        ${agentCard("scorer", "Scorer", "")}
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">Turn by turn</h2>
+      <div class="table-wrap"><table class="turns">
+        <thead><tr><th>#</th><th>Interviewer said</th><th>One ask</th><th>Specific</th><th>Easy</th><th>Natural</th><th>Level</th><th>Pushed after hedge</th><th>Neutral</th><th>Note</th></tr></thead>
+        <tbody>${(ev.turns || []).map((t) => {
+          const said = interviewerTurns[(t.n || 0) - 1];
+          return `<tr><td>${t.n}</td><td class="said">${esc(said?.text || "")}<div class="muted small">${esc(said?.decision || "")}</div></td>
+            <td>${(stats.rule_two_part_turns || []).includes(t.n) ? `<span class="flag" title="The rule-based check found two asks in this turn">no (rule)</span>${t.one_ask === false ? "" : `<div class="muted small">judge: yes</div>`}` : yesno(t.one_ask, false)}</td><td>${t.specific ?? "–"}</td><td>${t.easy_to_start ?? "–"}</td><td>${t.natural ?? "–"}</td><td>${t.right_level ?? "–"}</td>
+            <td>${yesno(t.pushed_after_hedge, true)}</td><td>${yesno(t.neutral, false)}</td><td class="muted small">${esc(t.note || "")}</td></tr>`;
+        }).join("")}</tbody>
+      </table></div>
+    </div>`;
 }
 
 function renderReport() {

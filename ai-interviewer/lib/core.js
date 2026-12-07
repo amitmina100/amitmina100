@@ -351,13 +351,14 @@ async function evalRun(req, res) {
   }
   const ev = await llmJson(evals.EVAL_MODEL(), evals.evalMessages(run), evals.EVAL_OPTS);
   const stats = evals.evalStats(ev, run.transcript);
+  const score = evals.score100(ev, stats);
   if (save && !saveError) {
     try {
-      await evals.saveFile(`${folder}/eval.json`, JSON.stringify({ stats, ...ev }, null, 1), `Eval ${folder}`);
+      await evals.saveFile(`${folder}/eval.json`, JSON.stringify({ score, stats, ...ev }, null, 1), `Eval ${folder}`);
       saved = await evals.saveFile(`${folder}/README.md`, evals.evalMarkdown(run, ev, stats), `Summary ${folder}`);
     } catch (e) { saveError = e.message; }
   }
-  sendJson(res, 200, { eval: ev, stats, saved, saveError, saving: save, evalModel: evals.EVAL_MODEL() });
+  sendJson(res, 200, { eval: ev, stats, score, saved, saveError, saving: save, evalModel: evals.EVAL_MODEL() });
 }
 
 // Text-to-speech: streams MP3 for one sentence.

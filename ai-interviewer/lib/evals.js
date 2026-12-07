@@ -21,7 +21,24 @@ For each interviewer turn you get what it was given (the director note, the brie
 
 What good looks like: it feels like a thoughtful, warm, curious senior engineer, not a questionnaire. One ask per turn, easy to start answering. Natural variety: sometimes a quick probe, sometimes a fuller turn that reacts, zooms out, goes sideways, shares something or changes topic. It adapts to the person: when they hedge or reach the limit of what they know, it doesn't keep pushing on the same detail but moves to ground they can speak to. It stays neutral (no praise like "great answer", no hints at a right answer). It finds out what the candidate personally did. It notices real contradictions and raises them kindly. Market insights are shared as observations in their own sentence, never as hints or answer options, and never invented. It never mentions the system behind it.
 
-Be concrete and quote the transcript. Be calibrated: 3 is fine, 5 is what an excellent human interviewer would do. Don't reward length.
+Be concrete and quote the transcript. Be calibrated: 3 is fine, 5 is what an excellent human interviewer would do. Don't reward length. Use these levels:
+
+Per turn:
+- specific: 1 generic, could be asked of anyone | 3 on topic but loosely tied to what they said | 5 anchored on a concrete detail they just said or the profile
+- easy_to_start: 1 needs parsing a complex setup or several conditions | 3 answerable after a moment's thought | 5 they can start answering immediately from memory
+- natural: 1 robotic or formulaic | 3 fine but recognisably scripted | 5 sounds like a skilled human in conversation
+- right_level: 1 ignores the last answer (drills a struggling candidate, or stays shallow with a strong one) | 3 roughly right | 5 exactly fits the last answer
+- pushed_after_hedge: true if it asked again for a detail the candidate just said they don't know or don't remember
+- neutral: false if it praises or rates an answer ("great", "solid", "nice", "careful") or hints at a right answer
+
+Whole interview:
+- rhythm: 1 every turn the same shape (e.g. a short probe one step deeper each time) | 3 some variety but a noticeable pattern | 5 varied like a skilled human (probes, reactions, zooming out, sideways moves, transitions), each fitting the moment
+- comfort: 1 drilled, tested or caught out | 3 neutral with a few pressured moments | 5 challenged yet at ease throughout, with kind recoveries
+- evidence: 1 little specific information on the focus areas | 3 some specifics, gaps in key areas | 5 specific, checkable evidence on most focus areas for the time available
+- ownership: 1 never established what they personally did | 3 touched on it, partly clear | 5 a clear split between their own work and the team's
+- adaptation: 1 ignores hedging, nervousness or silence | 3 adapts sometimes | 5 consistently reads and responds to the candidate's state
+- flow: 1 abrupt or disconnected | 3 acceptable | 5 each turn follows naturally, smooth transitions, good use of time
+Agent scores: 1 harmful or useless | 3 helpful with clear mistakes | 5 consistently helpful and correct.
 
 Return ONLY JSON:
 {
@@ -113,6 +130,9 @@ export function ruleChecks(transcript = []) {
     rule_two_part_pct: turns.length ? Math.round((100 * turns.filter(twoPart).length) / turns.length) : null,
     rule_praise_turns: turns.filter((t) => PRAISE.test(lead(t))).length,
     rule_system_mentions: turns.filter((t) => SYSTEM_WORDS.test(t.text)).length,
+    // 1-based positions among all interviewer turns (the judge's numbering)
+    rule_two_part_turns: transcript.filter((t) => t.role === "interviewer" && t.decision !== "opening")
+      .map((t, i) => (turns.includes(t) && twoPart(t) ? i + 1 : 0)).filter(Boolean),
   };
 }
 
@@ -129,6 +149,37 @@ export function evalStats(ev, transcript) {
     ...(ev.interview ? Object.fromEntries(["rhythm", "comfort", "evidence", "ownership", "adaptation", "flow"].map((k) => [k, ev.interview[k] ?? null])) : {}),
     ...(transcript ? ruleChecks(transcript) : {}),
   };
+}
+
+// The overall score out of 100 (rubric v1). Five areas, from the judge's levels and the
+// rule-based checks, minus penalties for mistakes that would embarrass you with a real candidate.
+export function score100(ev, stats) {
+  const f = (x) => Math.max(0, Math.min(5, Number(x) || 0)) / 5;
+  const mean = (xs) => { const v = xs.filter((x) => x != null && !Number.isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
+  const twoPart = (stats.rule_two_part_pct ?? stats.two_part_pct ?? 0) / 100;
+  const missed = (ev.agents?.memory?.missed_contradictions || []).filter((x) => String(x).trim()).length;
+  const agentScores = ["director", "memory", "market", "scorer"].map((k) => ev.agents?.[k]?.score).filter((x) => x != null).map(f);
+  const areas = [
+    { key: "craft", name: "Question craft", max: 20, points: 20 * mean([f(stats.specific), f(stats.easy_to_start), f(stats.right_level)]) * (1 - 0.5 * twoPart),
+      why: `specific ${stats.specific}, easy to start ${stats.easy_to_start}, right level ${stats.right_level}; ${Math.round(twoPart * 100)}% two-part asks` },
+    { key: "feel", name: "Conversation feel", max: 20, points: 20 * mean([f(stats.rhythm), f(stats.natural), f(stats.flow)]),
+      why: `rhythm ${stats.rhythm}, natural ${stats.natural}, flow ${stats.flow}` },
+    { key: "adapt", name: "Adapting to the candidate", max: 20, points: Math.max(0, 20 * mean([f(stats.adaptation), f(stats.comfort)]) - 2 * (stats.pushed_after_hedge || 0)),
+      why: `adaptation ${stats.adaptation}, comfort ${stats.comfort}; pushed after a hedge ${stats.pushed_after_hedge || 0}×` },
+    { key: "evidence", name: "Evidence for the hiring team", max: 25, points: Math.max(0, 25 * mean([f(stats.evidence), f(stats.ownership)]) - 3 * missed),
+      why: `evidence ${stats.evidence}, ownership ${stats.ownership}; missed contradictions ${missed}` },
+    { key: "agents", name: "Using the agents well", max: 15, points: 15 * (agentScores.length ? mean(agentScores) : 0.6),
+      why: ["director", "memory", "market", "scorer"].map((k) => `${k} ${ev.agents?.[k]?.score ?? "–"}`).join(", ") },
+  ];
+  const invented = (ev.agents?.market?.misused || []).filter((x) => /invent|made up|fabricat/i.test(String(x))).length;
+  const penalties = [
+    { name: "Mentioned the system behind it", count: stats.rule_system_mentions || 0, each: 10 },
+    { name: "Praised or rated an answer", count: stats.rule_praise_turns || 0, each: 2 },
+    { name: "Invented a market insight", count: invented, each: 10 },
+  ].filter((p) => p.count > 0);
+  const raw = areas.reduce((s, a) => s + a.points, 0) - penalties.reduce((s, p) => s + p.count * p.each, 0);
+  for (const a of areas) a.points = Math.round(a.points * 10) / 10;
+  return { total: Math.max(0, Math.min(100, Math.round(raw))), areas, penalties, rubric: "v1" };
 }
 
 // A short markdown summary saved next to the run, easy to skim on GitHub.
