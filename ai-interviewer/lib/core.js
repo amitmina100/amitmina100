@@ -4,6 +4,7 @@
 
 import crypto from "node:crypto";
 import { planMessages, turnMessages, reportMessages } from "./prompts.js";
+import * as agents from "./agents.js";
 
 const env = process.env;
 const BASE_URL = () => env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
@@ -16,7 +17,8 @@ export const MODELS = {
   get plan() { return env.PLAN_MODEL || "anthropic/claude-opus-5.5"; },
   get turn() { return env.TURN_MODEL || "anthropic/claude-sonnet-5.5"; },
   get report() { return env.REPORT_MODEL || "anthropic/claude-opus-5.5"; },
-  toJSON() { return { plan: this.plan, turn: this.turn, report: this.report }; },
+  get agent() { return agents.AGENT_MODEL(); },
+  toJSON() { return { plan: this.plan, turn: this.turn, report: this.report, agent: this.agent }; },
 };
 
 export const EL = {
@@ -30,6 +32,7 @@ export const keys = {
   get openrouter() { return env.OPENROUTER_API_KEY || ""; },
   get elevenlabs() { return env.ELEVENLABS_API_KEY || ""; },
   get liveavatar() { return env.LIVEAVATAR_API_KEY || ""; },
+  get exa() { return env.EXA_API_KEY || ""; },
 };
 
 export const isHosted = () => Boolean(env.VERCEL);
@@ -250,14 +253,45 @@ async function turn(req, res) {
     send("final", {
       decision, say,
       question_id: state.question_id || null,
-      coverage: state.coverage || null,
-      threads: Array.isArray(state.threads) ? state.threads.filter((t) => typeof t === "string").slice(0, 6) : null,
+      // Briefing items the interviewer used this turn (a tension, a market insight).
+      used: Array.isArray(state.used) ? state.used.filter((t) => typeof t === "string").slice(0, 4) : [],
     });
   } catch (err) {
     console.error(err);
     send("error", { error: String(err.message || err) });
   }
   res.end();
+}
+
+// ---------------------------------------------------------------- background agents
+
+const agentOpts = { maxTokens: 1500, temperature: 0.2, reasoning: { effort: "low" } };
+
+// Memory and scorer: POST {agent: "memory" | "score", ...}
+async function observe(req, res) {
+  const body = await readJson(req);
+  if (!Array.isArray(body.transcript)) return sendJson(res, 400, { error: "No transcript" });
+  if (body.agent === "memory") {
+    const out = await llmJson(MODELS.agent, agents.memoryMessages(body), { ...agentOpts, maxTokens: 2500 });
+    return sendJson(res, 200, agents.cleanMemory(out));
+  }
+  if (body.agent === "score") {
+    const out = await llmJson(MODELS.agent, agents.scoreMessages(body), { ...agentOpts, maxTokens: 2500 });
+    return sendJson(res, 200, agents.cleanScore(out, body.plan));
+  }
+  sendJson(res, 400, { error: "Unknown agent" });
+}
+
+// Market: query -> Exa search -> insights. POST {topic, question, threads, used}
+async function market(req, res) {
+  if (!keys.exa) return sendJson(res, 200, { configured: false, insights: [] });
+  const body = await readJson(req);
+  const { query } = await llmJson(MODELS.agent, agents.queryMessages(body), { ...agentOpts, maxTokens: 300 });
+  if (!query) return sendJson(res, 200, { configured: true, insights: [] });
+  const results = await agents.exaSearch(String(query).slice(0, 200), keys.exa);
+  if (!results.length) return sendJson(res, 200, { configured: true, query, insights: [] });
+  const out = await llmJson(MODELS.agent, agents.insightMessages({ ...body, results }), { ...agentOpts, maxTokens: 800 });
+  sendJson(res, 200, { configured: true, query, insights: agents.cleanInsights(out, results) });
 }
 
 async function report(req, res) {
@@ -403,6 +437,7 @@ export function status(req) {
     openrouterConfigured: Boolean(keys.openrouter),
     elevenlabsConfigured: Boolean(keys.elevenlabs),
     liveavatarConfigured: Boolean(keys.liveavatar),
+    exaConfigured: Boolean(keys.exa),
     voiceId: env.ELEVENLABS_VOICE_ID || DEFAULT_VOICES[0].voice_id,
     models: MODELS,
     voice: EL,
@@ -443,6 +478,8 @@ export const ROUTES = {
   plan: ["POST", plan, true],
   turn: ["POST", turn, true],
   report: ["POST", report, true],
+  observe: ["POST", observe, true],
+  market: ["POST", market, true],
   tts: ["POST", tts, true],
   "stt-token": ["POST", sttToken, true],
   transcribe: ["POST", transcribe, true],

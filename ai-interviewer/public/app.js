@@ -5,6 +5,7 @@
 import { api, password, setUnauthorizedHandler } from "./api.js";
 import { hooks, audioGraph, elevenTts, elevenStt, browserTts, browserStt, browserVoices, bargeIn, fillers } from "./voice.js";
 import { avatar, avatarTts } from "./avatar.js";
+import { createAgents } from "./agents.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,6 +29,10 @@ const S = {
   threads: [],             // things the candidate mentioned that the interviewer may come back to
   turnClock: null,         // timings for the response-time readout
 };
+
+// Background agents (memory, scorer, market) keep a briefing for the interviewer.
+const agents = createAgents({ S, elapsedMin, onChange: () => { renderCoverage(); renderThreads(); renderNotes(); } });
+window.__agents = agents.state;
 
 // ======================================================= navigation
 
@@ -285,6 +290,7 @@ Object.assign(hooks, {
     $("live-text").innerHTML = note
       ? `<span class="interim">${esc(note)}</span>`
       : esc(final) + ` <span class="interim">${esc(interim)}</span>`;
+    if (!note && S.active && !S.busy) agents.onLiveText(`${final} ${interim}`.trim());
   },
   onLevel: (v) => { $("level-fill").style.width = `${Math.round(v * 100)}%`; },
   onAutoEnd: () => endAnswer(),
@@ -579,7 +585,9 @@ $("start-interview").addEventListener("click", async () => {
   startTimer();
   bargeIn.enabled = $("barge-in").checked;
   Object.assign(S, { answerPrefix: "", fromBarge: false, falseBarges: 0, stickyWarning: "", threads: [] });
+  agents.reset();
   renderThreads();
+  renderNotes();
   $("latency").textContent = "";
   warmUp();
   await startCamera();
@@ -591,7 +599,9 @@ $("start-interview").addEventListener("click", async () => {
   setStatus("Speaking");
   const turn = (currentTurn = { interrupted: false });
   bargeIn.arm(onBargeIn);
-  await tts.say(opening);
+  const greeting = tts.say(opening);
+  agents.onInterviewerSpeaking();
+  await greeting;
   currentTurn = null;
   if (!S.active) return;
   if (turn.interrupted) {
@@ -632,7 +642,7 @@ function handleInterruption(turn, final) {
   const decision = final?.decision || "follow_up";
   // Only move the interview forward if most of the reply was heard.
   if (final && spoken.length >= 0.7 * final.say.length) applyTurnState(final);
-  else if (final?.coverage?.length) { S.coverage = final.coverage; renderCoverage(); }
+  else agents.onInterviewerTurn([]);
   addTurn("interviewer", `${spoken} …`, decision, true);
   $("caption").textContent = spoken + " …";
   S.fromBarge = true;
@@ -640,8 +650,7 @@ function handleInterruption(turn, final) {
 }
 
 function applyTurnState(final) {
-  if (final.coverage?.length) S.coverage = final.coverage;
-  if (Array.isArray(final.threads)) { S.threads = final.threads; renderThreads(); }
+  agents.onInterviewerTurn(final.used || []);
   if (final.decision === "follow_up") {
     S.followUpsOnCurrent++;
   } else if (final.decision === "next_question") {
@@ -663,6 +672,7 @@ async function requestTurn(transcript, turn) {
       transcript,
       coverage: S.coverage,
       threads: S.threads,
+      briefing: agents.briefing(),
       meta: {
         elapsedMin: elapsedMin(),
         durationMin: S.durationMin,
@@ -803,6 +813,7 @@ async function runInterviewerTurn(adopted = null) {
     return;
   }
 
+  agents.onInterviewerSpeaking(); // web search for the topic while the reply plays
   await tts.finished();
   currentTurn = null;
   if (!S.active) return;
@@ -824,6 +835,7 @@ $("end-interview").addEventListener("click", () => {
 function addTurn(role, text, decision, interrupted = false, extra = {}) {
   S.transcript.push({ role, text, decision, ...(interrupted ? { interrupted: true } : {}), ...extra, atMin: Number(elapsedMin().toFixed(2)) });
   renderTranscript();
+  if (role === "candidate") agents.onAnswer();
 }
 
 function renderTranscript() {
@@ -840,6 +852,16 @@ function renderThreads() {
   $("threads").innerHTML = S.threads.length
     ? `<h3>Threads to come back to</h3><ul class="threads">${S.threads.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`
     : "";
+}
+
+// What the background agents noticed, for whoever is watching the interview.
+function renderNotes() {
+  const B = agents.state;
+  const items = [
+    ...B.tensions.map((t) => `<li><b>Tension</b> ${esc(t.earlier)} → ${esc(t.now)}</li>`),
+    ...B.market.filter((m) => !m.used).map((m) => `<li><b>Market</b> ${esc(m.insight)} <a href="${esc(m.source.url)}" target="_blank" rel="noopener">source</a></li>`),
+  ];
+  $("notes").innerHTML = items.length ? `<h3>Noticed by the listening agents</h3><ul class="threads">${items.join("")}</ul>` : "";
 }
 
 function renderCoverage() {
@@ -886,7 +908,7 @@ async function endInterview() {
     const r = await api("/api/report", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan: S.plan, transcript: S.transcript, profile: S.profile }),
+      body: JSON.stringify({ plan: S.plan, transcript: S.transcript, profile: S.profile, coverage: S.coverage, notes: agents.notes() }),
     });
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || "Report failed");

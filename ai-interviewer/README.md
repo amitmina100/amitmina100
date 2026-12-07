@@ -16,6 +16,7 @@ An adaptive voice and video interviewer, with ElevenLabs for the interviewer's v
    |---|---|
    | `OPENROUTER_API_KEY` | your OpenRouter key |
    | `ELEVENLABS_API_KEY` | your ElevenLabs key |
+   | `EXA_API_KEY` | optional: your Exa key, for market insights (see "Listening agents") |
    | `APP_PASSWORD` | a password of your choice. **Required:** without it, the hosted app refuses to run, because anyone with the link could spend your credit |
 
 4. Click **Deploy**. When you open the site, it asks for the password once per browser.
@@ -75,6 +76,24 @@ mic ─► PCM worklet (16 kHz) ─── WebSocket (single-use token) ───
 | `public/app.js` | Interview loop, camera and recording, UI |
 | `public/voice.js` | Voice engines: ElevenLabs TTS and Scribe (with browser fallbacks), end-of-answer detection |
 | `public/pcm-worklet.js` | Converts mic audio to 16 kHz PCM for Scribe |
+| `public/agents.js`, `lib/agents.js` | Background listening agents and their prompts |
+| `scripts/simulate.mjs` | Simulated interviews with an LLM candidate and judge, for tuning prompts |
+
+## Listening agents
+
+Only one agent speaks: the interviewer, with a single fast streaming call. Three more agents listen in the background and leave short notes (a "briefing") that the interviewer reads on its next turn. They never sit between the candidate finishing and the interviewer replying: the interviewer uses whatever is ready, and anything late is used next turn.
+
+| Agent | Runs | Does |
+|---|---|---|
+| Memory | while the candidate talks (every ~12 new words, at most every 4 s) and after each answer | Keeps a log of concrete claims. Flags tensions with earlier answers or the profile, with a friendly way to raise them ("Earlier it sounded like you designed it on your own, and just now it sounded like a team call. How did that split work?"). Finds callbacks to earlier details. Keeps the threads list. |
+| Scorer | after each answer | Evidence per focus area with quotes (the coverage panel). The interviewer no longer writes this, so its replies are shorter. |
+| Market | while the interviewer is talking | Writes a web search query about the current topic (never names or personal details), searches with Exa (last two years), and turns the results into one or two insights with a lead-in question ("What we're seeing a lot is teams moving benchmarks to bare metal. Did you run into noisy results?"). Only facts from the results; each keeps its source. Needs `EXA_API_KEY`; without it, this agent is off. |
+
+Rules the app enforces: at most 2 tensions raised per interview, never right after a silence; at most one shared market insight every 3 answers, only for the current topic, not in the last 2 minutes; at most one briefing item per turn. The side panel shows what the agents noticed. The report gets the agents' notes as hints, and still scores only from transcript quotes.
+
+Agents use `AGENT_MODEL` (default Claude Haiku), a different model from the interviewer, so they don't share its rate limit. Typical timings: memory 1–3 s, scorer 1.5–3 s, market 2–4 s.
+
+To test changes: `node scripts/simulate.mjs --plan plan.json --agents --personas inconsistent,strong` (`--exa-fixture results.json` uses saved search results for the market agent).
 
 ## Video avatar (optional): HeyGen LiveAvatar
 
