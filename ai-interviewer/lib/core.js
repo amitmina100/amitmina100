@@ -24,6 +24,10 @@ export const MODELS = {
   toJSON() { return { plan: this.plan, turn: this.turn, report: this.report, agent: this.agent, director: this.director, candidate: this.candidate }; },
 };
 
+// Models the interviewer may be voiced by, chosen per interview (POST /api/turn turnModel).
+export const TURN_MODELS = ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5"];
+const turnModel = (body) => (TURN_MODELS.includes(body?.turnModel) ? body.turnModel : MODELS.turn);
+
 export const EL = {
   get ttsModel() { return env.ELEVENLABS_TTS_MODEL || "eleven_flash_v2_5"; },
   get sttRealtimeModel() { return env.ELEVENLABS_STT_REALTIME_MODEL || "scribe_v2_realtime"; },
@@ -230,8 +234,9 @@ async function turn(req, res) {
     };
     const t0 = Date.now();
     let ttft = null;
-    if (body.trace) send("trace_in", { kind: "llm", model: MODELS.turn, params, messages });
-    const r = await llmRequest(MODELS.turn, messages, params);
+    const model = turnModel(body);
+    if (body.trace) send("trace_in", { kind: "llm", model, params, messages });
+    const r = await llmRequest(model, messages, params);
     if (!r.ok) throw new Error(`LLM error ${r.status}: ${(await r.text()).slice(0, 500)}`);
 
     let full = "";        // everything the model has produced

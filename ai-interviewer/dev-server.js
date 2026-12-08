@@ -51,7 +51,7 @@ async function settings(req, res) {
 
 // ---------- static files
 
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".txt": "text/plain" };
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".txt": "text/plain", ".wasm": "application/wasm", ".json": "application/json", ".md": "text/plain" };
 const PUBLIC = path.join(__dirname, "public");
 
 function serveStatic(req, res) {

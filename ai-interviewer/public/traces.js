@@ -12,6 +12,7 @@ const AGENTS = {
   score: { name: "Scorer", color: "var(--sco)" },
   market: { name: "Market", color: "var(--mkt)" },
   candidate: { name: "Test candidate", color: "var(--cand)" },
+  turn: { name: "End of answer", color: "var(--text-2)" },
 };
 
 const V = { list: [], transcript: [], title: "", startedAt: 0, open: new Set(), hidden: new Set(), lastSeen: 0, fromFile: false, dopen: new Map() };
@@ -89,6 +90,7 @@ function summary(e) {
     case "score": return esc((r.coverage || []).map((c) => `${c.focus_area_id} ${c.evidence}/3${c.level ? ` ${c.level}` : ""}`).join(" · "));
     case "market": return `${r.query ? `searched “${esc(r.query)}” · ` : ""}${(r.insights || []).length} insight${(r.insights || []).length === 1 ? "" : "s"}${r.insights?.[0] ? `: ${esc(r.insights[0].insight)}` : ""}`;
     case "candidate": return r.silent ? "(silent)" : esc(r.text || "");
+    case "turn": return `<b>${Math.round((r.probability || 0) * 100)}% finished</b> (Smart Turn, from the audio) · ends after ${((r.wait || 0) / 1000).toFixed(1)} s of silence · “…${esc((r.text || "").slice(-70))}”`;
     default: return "";
   }
 }
@@ -160,7 +162,7 @@ function detail(e) {
   return `<div class="detail">
     ${e.why ? `<p class="why">${esc(e.why)}</p>` : ""}
     ${extra}
-    ${(e.calls || []).length ? e.calls.map((c, i) => renderCall(c, e, i)).join("") : `<p class="why">No prompt recorded${e.status === "running" ? " yet" : ""}.</p>`}
+    ${(e.calls || []).length ? e.calls.map((c, i) => renderCall(c, e, i)).join("") : e.agent === "turn" ? `<p class="why">Runs in the browser on the last 8 seconds of audio; there's no prompt. Above 75% with finished-sounding words, the answer ends after 0.3 s of silence; 50–75%, 0.7 s; when the model and the words disagree, 1.2 s; below 50% with unfinished words, the patience setting.</p>` : `<p class="why">No prompt recorded${e.status === "running" ? " yet" : ""}.</p>`}
     <details class="msg call" data-key="${e.id}:parsed" ${dOpen(`${e.id}:parsed`, false)}><summary><b>parsed result</b></summary><pre class="p">${esc(JSON.stringify(r, null, 2))}</pre></details>
   </div>`;
 }

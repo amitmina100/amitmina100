@@ -7,6 +7,7 @@ import { hooks, audioGraph, elevenTts, elevenStt, browserTts, browserStt, browse
 import { avatar, avatarTts } from "./avatar.js";
 import { createAgents } from "./agents.js";
 import { traces } from "./trace.js";
+import { smartTurn } from "./smart-turn.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -79,6 +80,7 @@ $("gen-plan").addEventListener("click", async () => {
     renderPlan();
     show("plan");
     loadAvatars();
+    loadSmartTurn();
     warmUp();
   } catch (e) {
     $("setup-error").textContent = e.message;
@@ -140,6 +142,7 @@ function openSaved(id) {
   renderPlan();
   show("plan");
   loadAvatars();
+  loadSmartTurn();
   warmUp();
 }
 
@@ -204,6 +207,30 @@ function updateStartButton() {
 }
 $("answerer").addEventListener("change", updateStartButton);
 $("silence").addEventListener("input", () => ($("silence-label").textContent = `${$("silence").value}s`));
+// End-of-answer model (Smart Turn): on by default, loaded in the background once a plan exists.
+if (localStorage.getItem("interviewer.smartTurn") === "off") $("smart-turn").checked = false;
+function loadSmartTurn() {
+  smartTurn.enabled = $("smart-turn").checked;
+  if (!smartTurn.enabled) return renderSmartTurn();
+  $("smart-turn-note").textContent = "loading…";
+  smartTurn.load().then(renderSmartTurn);
+}
+function renderSmartTurn() {
+  $("smart-turn-note").textContent = !smartTurn.enabled ? "off: timing rules only"
+    : smartTurn.ready ? "ready" : smartTurn.error ? `unavailable (${smartTurn.error.slice(0, 80)}): timing rules only` : "loading…";
+}
+// Streamed voice playback (ElevenLabs): on by default.
+if (localStorage.getItem("interviewer.streamVoice") === "off") $("stream-voice").checked = false;
+elevenTts.streamingOn = $("stream-voice").checked;
+$("stream-voice").addEventListener("change", () => {
+  elevenTts.streamingOn = $("stream-voice").checked;
+  localStorage.setItem("interviewer.streamVoice", $("stream-voice").checked ? "on" : "off");
+});
+$("smart-turn").addEventListener("change", () => { localStorage.setItem("interviewer.smartTurn", $("smart-turn").checked ? "on" : "off"); loadSmartTurn(); });
+// Which model voices the interviewer. Remembered in this browser.
+if (localStorage.getItem("interviewer.turnModel")) $("turn-model").value = localStorage.getItem("interviewer.turnModel");
+if (!$("turn-model").value) $("turn-model").selectedIndex = 0;
+$("turn-model").addEventListener("change", () => localStorage.setItem("interviewer.turnModel", $("turn-model").value));
 
 // ======================================================= settings (API keys)
 
@@ -404,6 +431,10 @@ Object.assign(hooks, {
   },
   onLevel: (v) => { $("level-fill").style.width = `${Math.round(v * 100)}%`; },
   onAutoEnd: () => endAnswer(),
+  onTurnGuess: (g) => {
+    const id = traces.start("turn", { phase: `pause of ${(g.silentMs / 1000).toFixed(1)} s` });
+    traces.update(id, { status: "done", ms: g.ms, result: { probability: Number(g.probability.toFixed(3)), wait: g.wait, text: g.text.slice(-160) } });
+  },
   onPause: (text) => { stats.pauses++; if (S.active && !S.busy && stt.listening) startSpeculation(text); },
   onResume: () => { stats.resumes++; cancelSpeculation(); },
   noSpeechMs: () => {
@@ -849,6 +880,7 @@ async function requestTurn(transcript, turn) {
       briefing,
       director,
       trace: true,
+      turnModel: $("turn-model").value,
       meta: {
         elapsedMin: elapsedMin(),
         durationMin: S.durationMin,
@@ -1255,6 +1287,7 @@ function buildRun() {
     meta: {
       startedAt: new Date(S.startedAt).toISOString(), durationMin: S.durationMin, elapsedMin: Number(elapsedMin().toFixed(1)),
       candidate: S.plan.candidate_name || "", persona: S.sim || null, host: location.host, maxFollowUps: S.maxFollowUps,
+      turnModel: $("turn-model").value,
     },
     plan: S.plan,
     transcript: S.transcript,
@@ -1310,7 +1343,7 @@ function runAsText() {
   const ev = S.evalResult;
   const lines = [
     `# AI interviewer run · ${run.meta.candidate || "candidate"} · ${run.meta.persona ? `test candidate: ${run.meta.persona}` : "real candidate"}`,
-    `${run.meta.startedAt} · ${run.meta.elapsedMin} of ${run.meta.durationMin} min · ${run.meta.host}${S.active ? " · STILL IN PROGRESS" : ""}`,
+    `${run.meta.startedAt} · ${run.meta.elapsedMin} of ${run.meta.durationMin} min · ${run.meta.host} · interviewer model ${run.meta.turnModel}${S.active ? " · STILL IN PROGRESS" : ""}`,
     "",
     "## Transcript (with what the interviewer was given each turn)",
   ];

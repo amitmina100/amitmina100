@@ -14,6 +14,7 @@
 //   browserStt: Web Speech API (fallback, Chrome/Edge only).
 
 import { api } from "./api.js";
+import { smartTurn } from "./smart-turn.js";
 
 // Set by app.js: UI callbacks and settings.
 export const hooks = {
@@ -31,6 +32,7 @@ export const hooks = {
   onResume: () => {},         // the candidate kept talking: drop the prepared reply
   noSpeechMs: () => 9000,     // how long to wait for the candidate to start before nudging
   onNoSpeech: () => {},       // the candidate hasn't said anything since listening started
+  onTurnGuess: () => {},      // ({probability, ms, text, wait}) the end-of-turn model's read of a pause
 };
 
 // ======================================================= end-of-turn timing
@@ -42,6 +44,23 @@ const PAUSE_MS = 250;       // silence after which a reply is prepared (speculat
 const THINKING_MS = 7000;
 const TRAILING = /\b(and|but|so|because|cause|or|um+|uh+|er+|erm|like|the|a|an|to|of|with|that|which|who|then|if|when|while|my|our|their|we|i|i'm|is|was|were|are|for|in|on|at|from|by|about|basically|actually|kind of|sort of|you know)$/i;
 const THINKING = /\b(let me think|let me see|give me a (second|sec|moment|minute)|hold on|one (second|sec|moment)|just a (second|sec|moment)|good question|tough question|hmm+|that's a (good|tough|hard|great) (one|question))$/i;
+
+// With the end-of-turn model (smart-turn.js), which hears how the sentence sounds:
+const TURN_CHECK_MS = 100;  // run the model on the first quiet 100 ms chunk of a pause
+const QUICK_END_MS = 300;   // the model is confident they've finished, and the words agree
+const UNSURE_END_MS = 1200; // the model and the words disagree
+
+// How long a pause ends the answer, given the words so far and (if available) the model's
+// probability that the turn is complete. Without the model: the timing rules above.
+export function endOfTurnWait(text, live, probability) {
+  const base = live ? endOfTurnMs(text) : hooks.silenceMs();
+  if (probability == null || base === THINKING_MS) return base;
+  if (!live) return probability >= 0.75 ? 500 : probability >= 0.5 ? 1000 : base; // no captions to go on
+  const wordsDone = base === FAST_END_MS;
+  if (probability >= 0.75) return wordsDone ? QUICK_END_MS : UNSURE_END_MS;
+  if (probability >= 0.5) return wordsDone ? FAST_END_MS : UNSURE_END_MS;
+  return wordsDone ? UNSURE_END_MS : base;
+}
 
 export function endOfTurnMs(text) {
   const t = (text || "").trim().toLowerCase().replace(/[\s.,!?…-]+$/, "");
@@ -125,6 +144,19 @@ export const audioGraph = {
       this.worklet.connect(this.ctx.destination); // outputs silence; keeps the node running
       this.worklet.port.onmessage = (e) => { bargeIn.push(e.data); this.onChunk?.(e.data); };
     }
+  },
+
+  // The context and output node for streamed interviewer audio (created on demand in test
+  // candidate mode, where there's no microphone pipeline).
+  voiceOut() {
+    if (!this.ctx) this.ctx = new AudioContext();
+    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+    if (!this.out) {
+      this.out = this.ctx.createGain();
+      this.out.connect(this.ctx.destination);
+      if (this.recDest) this.out.connect(this.recDest);
+    }
+    return this.out;
   },
 
   // Add a remote audio track (the avatar's voice) to the recording.
@@ -239,6 +271,7 @@ export function makeQueueTts(speakOne) {
     },
     cancel() {
       this.gen++;
+      for (const item of this.queue) speakOne.discard?.(item);
       this.queue = [];
       this.buffer = "";
       this.playing = false;
@@ -334,22 +367,116 @@ export async function fetchTts(body) {
   }
 }
 
+// Streamed playback: the sentence's audio (raw 24 kHz PCM) starts playing as soon as the first
+// bytes arrive, instead of after the whole sentence has been generated and downloaded.
+const PCM_RATE = 24000;
+const START_BUFFER_S = 0.08; // audio to have in hand before starting, so playback doesn't stutter
+
+function openPcmStream(body) {
+  const s = { chunks: [], seconds: 0, done: false, error: null, listeners: new Set(), controller: new AbortController() };
+  const notify = () => s.listeners.forEach((f) => f());
+  withTtsSlot(async () => {
+    for (let attempt = 0; ; attempt++) {
+      const r = await api("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, format: "pcm_24000" }), signal: s.controller.signal });
+      if (r.status === 429 && attempt < 4) { await new Promise((res) => setTimeout(res, 300 * (attempt + 1))); continue; }
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `TTS failed (${r.status})`);
+      const reader = r.body.getReader();
+      let carry = null; // an odd trailing byte, completed by the next network chunk
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        let bytes = value;
+        if (carry) { const m = new Uint8Array(carry.length + bytes.length); m.set(carry); m.set(bytes, carry.length); bytes = m; carry = null; }
+        const even = bytes.length & ~1;
+        if (even < bytes.length) carry = bytes.slice(even);
+        if (!even) continue;
+        const pcm = new Int16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + even));
+        const f = new Float32Array(pcm.length);
+        for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
+        s.chunks.push(f);
+        s.seconds += f.length / PCM_RATE;
+        notify();
+      }
+      return;
+    }
+  }).catch((e) => { if (e.name !== "AbortError") s.error = e; })
+    .finally(() => { s.done = true; notify(); });
+  s.firstAudio = new Promise((resolve) => {
+    const check = () => { if (s.seconds >= START_BUFFER_S || s.done) { s.listeners.delete(check); resolve(); } };
+    s.listeners.add(check);
+    check();
+  });
+  return s;
+}
+
+function playPcmStream(s) {
+  const out = audioGraph.voiceOut();
+  const ctx = audioGraph.ctx;
+  return new Promise((resolve) => {
+    let i = 0, next = 0, finished = false, timer = null;
+    const sources = [];
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      s.listeners.delete(schedule);
+      stopCurrentAudio = null;
+      resolve();
+    };
+    function schedule() {
+      while (i < s.chunks.length) {
+        const f = s.chunks[i++];
+        const buf = ctx.createBuffer(1, f.length, PCM_RATE);
+        buf.copyToChannel(f, 0);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(out);
+        const t = Math.max(next, ctx.currentTime + 0.02);
+        src.start(t);
+        next = t + buf.duration;
+        sources.push(src);
+      }
+      if (s.done) {
+        clearTimeout(timer);
+        timer = setTimeout(done, Math.max(0, (next - ctx.currentTime) * 1000) + 30);
+      }
+    }
+    stopCurrentAudio = () => {
+      for (const src of sources) { try { src.stop(); } catch {} }
+      s.controller.abort();
+      done();
+    };
+    s.listeners.add(schedule);
+    schedule();
+  });
+}
+
+const canStream = () => typeof AudioContext === "function" && typeof ReadableStream === "function";
+
 export const elevenTts = makeQueueTts({
   prepare(text, previousText) {
     const body = { text, previousText, voiceId: hooks.voice(), speed: hooks.rate() };
+    if (elevenTts.streamingOn && canStream()) return { text, stream: openPcmStream(body) };
     const audio = withTtsSlot(() => fetchTts(body)).catch((e) => e);
     return { text, audio };
   },
-  ready: (item) => item.audio,
+  ready: (item) => (item.stream ? item.stream.firstAudio : item.audio),
   playFiller: (blob) => playBlob(blob),
   async play(item, result) {
+    if (item.stream) {
+      if (item.stream.chunks.length) return playPcmStream(item.stream);
+      if (item.stream.error) result = item.stream.error;
+      else return; // nothing to say (empty audio)
+    }
     if (result instanceof Blob) return playBlob(result);
     // ElevenLabs failed for this sentence: say it with the browser voice so the interview continues.
     hooks.warn(`ElevenLabs voice error: ${result.message}. Using the browser voice for now.`);
     return browserSpeak(item.text);
   },
+  discard(item) { item.stream?.controller.abort(); },
   stop() { stopCurrentAudio?.(); },
 });
+elevenTts.streamingOn = true; // set by app.js from the settings
 
 // Short backchannel sounds, generated once per voice at the start of an interview.
 const FILLER_TEXTS = ["Mm-hm.", "Okay.", "Mm.", "Right."];
@@ -426,6 +553,8 @@ export const elevenStt = {
 
   get available() { return Boolean(audioGraph.worklet); },
   paused: null,
+  turnGuess: null,           // {probability, at}: the end-of-turn model's read of the current pause
+  predicting: false,
   currentText() { return [...this.committed, this.partial].join(" ").replace(/\s+/g, " ").trim(); },
   speechEndedAt() { return this.vad.heard ? this.vad.lastVoice : 0; },
 
@@ -440,6 +569,7 @@ export const elevenStt = {
     this.startedAt = this.lastTextAt = performance.now();
     this.vad.reset();
     this.paused = null;
+    this.turnGuess = null;
     if (preroll.length) this.vad.heard = true;
     this.render();
     audioGraph.onChunk = (d) => this.onChunk(d);
@@ -522,13 +652,34 @@ export const elevenStt = {
     else if (!this.realtimeDisabled) this.pending.push(pcm);
   },
 
+  // Once a pause is long enough, ask the end-of-turn model whether they've finished. One
+  // answer per pause: if they start talking again, the next pause gets a fresh one.
+  guessTurn(silent, text) {
+    if (!smartTurn.ready || !smartTurn.enabled || !this.vad.heard || this.predicting || silent < TURN_CHECK_MS) return;
+    const at = this.vad.lastVoice;
+    if (this.turnGuess?.at === at) return;
+    this.predicting = true;
+    smartTurn.predict(this.pcm)
+      .then((r) => {
+        if (!this.listening || this.vad.lastVoice !== at) return;
+        this.turnGuess = { ...r, at };
+        hooks.onTurnGuess({ ...r, text, wait: endOfTurnWait(text, this.live, r.probability), silentMs: Math.round(this.vad.silentFor()) });
+        this.checkEnd();
+      })
+      .catch((e) => console.warn("smart-turn:", e.message))
+      .finally(() => { this.predicting = false; });
+  },
+
   checkEnd() {
     if (!this.listening) return;
     const text = this.currentText();
-    // Without live captions we can't tell whether the sentence sounds finished: be patient.
-    const wait = this.live ? endOfTurnMs(text) : hooks.silenceMs();
     const silent = this.vad.heard ? this.vad.silentFor() : 0;
-    if (this.live && text.trim() && wait === FAST_END_MS && silent >= PAUSE_MS) {
+    this.guessTurn(silent, text);
+    const guess = this.turnGuess?.at === this.vad.lastVoice ? this.turnGuess.probability : null;
+    // Without live captions we can't tell from the words whether the sentence sounds finished.
+    const wait = endOfTurnWait(text, this.live, guess);
+    const looksDone = wait === FAST_END_MS || wait === QUICK_END_MS;
+    if (this.live && text.trim() && looksDone && silent >= PAUSE_MS) {
       if (this.paused !== text) { this.paused = text; hooks.onPause(text); }
     } else if (this.paused && silent < PAUSE_MS) {
       this.paused = null; hooks.onResume();

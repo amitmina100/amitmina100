@@ -153,10 +153,24 @@
           <label>Patience when an answer trails off <span class="muted" id="silence-label">2s</span>
             <input type="range" id="silence" min="1" max="4" step="0.5" value="2" />
           </label>
+          <label>Interviewer model
+            <select id="turn-model">
+              <option value="anthropic/claude-sonnet-5.5">Claude Sonnet 5.5 (default)</option>
+              <option value="anthropic/claude-haiku-5.5">Claude Haiku 5.5 (faster, ~0.25 s sooner)</option>
+            </select>
+          </label>
         </div>
         <label class="check">
           <input type="checkbox" id="barge-in" checked />
           <span>Let the candidate interrupt the interviewer <span class="muted">· works best when the candidate wears headphones</span></span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="stream-voice" checked />
+          <span>Stream the interviewer's voice <span class="muted">· each sentence starts playing as it's generated, instead of after it has fully downloaded</span></span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="smart-turn" checked />
+          <span>Detect the end of an answer from how it sounds <span class="muted">· Smart Turn model, runs in this browser · <span id="smart-turn-note">not loaded</span></span></span>
         </label>
         <div class="row">
           <button id="test-voice">▶ Test voice</button>

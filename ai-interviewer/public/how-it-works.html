@@ -241,7 +241,7 @@
         <text class="sub" x="130" y="405">time →</text>
         <text class="sub" x="525" y="405" text-anchor="middle">answer ends</text>
         <path class="grid" d="M535 375 L 535 395"/>
-        <text class="sub" x="640" y="405" text-anchor="middle">~1.5 s: first words heard</text>
+        <text class="sub" x="640" y="405" text-anchor="middle">~1–1.5 s: first words heard</text>
         <path class="grid" d="M612 375 L 612 395"/>
       </svg>
       <figcaption>Orange boxes run in the background and never delay the reply. If a note isn't ready in time, the interviewer uses the previous one and the late note waits for the next turn.</figcaption>
@@ -250,11 +250,11 @@
       <li><b>The candidate answers.</b> Their audio streams to ElevenLabs Scribe and comes back as live text.</li>
       <li><b>Live transcript.</b> The interviewer panel shows the words as they're spoken.</li>
       <li><b>Agents listen mid-answer.</b> Memory re-reads the answer every ~12 new words (so a contradiction is usually spotted before they finish); the director re-reads every ~25 words.</li>
-      <li><b>End of answer.</b> The browser listens to how the sentence ends: about 0.7 seconds of quiet after a complete-sounding sentence, about 2 seconds if it trails off ("and…", "um…"; adjustable in the plan screen), and 7 seconds after "let me think". From a 0.25-second pause the reply is already prepared speculatively, and thrown away if they keep talking.</li>
-      <li><b>The interviewer replies.</b> It gets the plan, the transcript, coverage, threads, the briefing and the director's note, and streams back a decision (follow up, next question, answer them, or wrap up) and its words. A short "mm-hm" can play while it thinks.</li>
+      <li><b>End of answer.</b> At the first pause, an end-of-turn model (Smart Turn v3, running in the browser) listens to the last 8 seconds of audio, the intonation and rhythm, not just the words, and estimates whether they've finished. Combined with the words: about 0.3 seconds of quiet when the model is confident and the sentence sounds complete, 0.7 seconds when it's fairly sure, 1.2 seconds when the model and the words disagree, about 2 seconds when both say they're mid-thought ("and…", "um…"; adjustable in the plan screen), and 7 seconds after "let me think". Without the model, the word-based timings alone. From a 0.25-second pause the reply is already prepared speculatively, and thrown away if they keep talking.</li>
+      <li><b>The interviewer replies.</b> It gets the plan, the transcript, coverage, threads, the briefing and the director's note, and streams back its words first, then its decision (follow up, next question, answer them, or wrap up), so speech can start sooner. Claude Sonnet 5.5 by default; Haiku 5.5 can be chosen in the plan screen for a faster reply. A short "mm-hm" can play while it thinks.</li>
       <li><b>Scorer updates</b> the evidence per focus area.</li>
       <li><b>While the interviewer is speaking,</b> the market agent searches the web for the topic and the director prepares its read for the next turn.</li>
-      <li><b>Voice.</b> Each sentence is sent to ElevenLabs as soon as it's complete, so speech starts after the first sentence rather than the whole reply. If the candidate starts talking, the voice stops (barge-in) and only the words actually spoken go into the transcript.</li>
+      <li><b>Voice.</b> Each sentence is sent to ElevenLabs as soon as it's complete, and its audio starts playing as soon as the first part arrives, rather than after the whole sentence. If the candidate starts talking, the voice stops (barge-in) and only the words actually spoken go into the transcript.</li>
     </ol>
 
     <!-- 5 -->
