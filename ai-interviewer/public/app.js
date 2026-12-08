@@ -1144,6 +1144,7 @@ function renderNotes() {
   const levels = S.coverage.filter((c) => c.level).length;
   const P = planner.state;
   const plannerCard = !P.enabled ? "" : `<div class="agent"><div class="agent-head"><b>Next move</b><span class="muted">${P.running ? "planning…" : P.choice ? "chosen" : P.options.length ? "options ready" : "waiting"}</span></div>${
+    P.balance ? `<div class="item"><span class="tag${P.balance.lean === "evidence" ? " on" : ""}">lean ${esc(P.balance.lean)}</span>${P.balance.must ? `<b>must ${esc(P.balance.must)}</b> ` : ""}<small>${esc(P.balance.why)}</small></div>` : ""}${
     P.options.length ? P.options.map((o, i) => `<div class="item">${P.choice?.pick === i ? `<span class="tag on">chosen</span>` : ""}<b>${esc(o.kind.replace("_", " "))}</b> ${esc(o.intent)}${P.choice?.pick === i && P.choice.why ? `<small>${esc(P.choice.why)}</small>` : ""}</div>`).join("")
     : `<div class="empty">Plans the next move while the candidate talks: reads the answer, lists options, chooses one.</div>`}</div>`;
   $("notes").innerHTML = `<h3>Listening agents</h3>${plannerCard}

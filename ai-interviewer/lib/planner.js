@@ -14,6 +14,7 @@ export const READER_MODEL = () => env.READER_MODEL || "qwen/qwen4-35b-a3b";
 export const OPTIONS_MODEL = () => env.OPTIONS_MODEL || "anthropic/claude-haiku-5.5";
 export const CHOOSER_MODEL = () => env.CHOOSER_MODEL || "anthropic/claude-sonnet-5.5";
 export const CHECK_MODEL = () => env.CHECK_MODEL || "anthropic/claude-haiku-5.5";
+export const BALANCE_MODEL = () => env.BALANCE_MODEL || "qwen/qwen4-35b-a3b";
 
 // Fast settings: no hidden reasoning, and the quickest provider (measured: ~0.4-0.8 s).
 export const FAST = { temperature: 0.2, reasoning: { enabled: false }, provider: { sort: "latency" } };
@@ -32,6 +33,12 @@ export const MOVES = {
   wrap_up: "time is up: thank them warmly and close",
 };
 const KINDS = Object.keys(MOVES);
+// The two families the balance gate weighs: learning what the team needs, and the conversation.
+export const FAMILY = {
+  deeper: "evidence", tension: "evidence", new_area: "evidence",
+  human: "conversation", look_ahead: "conversation", connect: "conversation", insight: "conversation", room: "conversation",
+  step_back: "both", answer_them: "both", wrap_up: "both",
+};
 
 const PURPOSE = `This is a conversation, not an interrogation: a senior engineer talking with someone about their work and career, grounded in their profile (the projects they've done, the choices they made, what they enjoyed, what was hard, where they want to go). The team needs to learn some things, in the plan, but that comes naturally from a good conversation: people show how they think when they're comfortable and talking about something they care about. The candidate should leave feeling it was a good, human conversation.`;
 
@@ -75,6 +82,66 @@ export function cleanReader(out = {}) {
   };
 }
 
+// ---------------------------------------------------------------- balance gate
+// Decides, each turn, whether the next move should gather evidence, build the conversation,
+// or either. The numbers are worked out here; the small model only has to weigh them.
+
+export function balanceFacts({ plan = {}, coverage = [], elapsedMin = 0, durationMin = 20, tensions = [], reader = null, director = null, recentMoves = [], asked = [] }) {
+  const cov = Object.fromEntries((coverage || []).map((c) => [c.focus_area_id, Number(c.evidence) || 0]));
+  const areas = (plan.focus_areas || []).map((f) => ({ id: f.id, name: f.name, evidence: cov[f.id] ?? 0 }));
+  const thin = areas.filter((a) => a.evidence < 2);
+  const left = Math.max(0, durationMin - elapsedMin);
+  const minutesPerThinArea = thin.length ? left / thin.length : null;
+  const debt = !thin.length ? "none" : minutesPerThinArea < 3 ? "high" : minutesPerThinArea < 5 ? "medium" : "low";
+  const phase = elapsedMin < Math.min(3, durationMin * 0.15) ? "warm-up" : elapsedMin >= durationMin * 0.7 ? "closing" : "middle";
+  const last4 = recentMoves.slice(-4);
+  const fam = (k) => FAMILY[k] || "both";
+  const askedSet = new Set(asked);
+  return {
+    phase, minutesLeft: Number(left.toFixed(1)), debt,
+    thinAreas: thin.map((a) => ({ ...a, unaskedQuestions: (plan.questions || []).filter((q) => q.focus_area_id === a.id && !askedSet.has(q.id)).length })),
+    pendingTensions: (tensions || []).map((t) => ({ id: t.id, earlier: t.earlier, now: t.now })),
+    mood: reader?.mood || null, hedging: reader?.hedging ?? null, topicDone: reader?.topic_done ?? null,
+    comfort: director?.comfort || null,
+    recentMix: { evidence: last4.filter((k) => fam(k) === "evidence").length, conversation: last4.filter((k) => fam(k) === "conversation").length, of: last4.length },
+    recentMoves: last4,
+  };
+}
+
+const BALANCE_SYSTEM = `You keep the balance in a live voice interview between two things the interviewer must do: LEARN what the hiring team needs (evidence: specifics, how they think, what they personally did, clearing up contradictions, covering every focus area before time runs out) and keep it a good, human CONVERSATION (comfort, rhythm, curiosity about the person, a two-way exchange). Too much evidence-hunting feels like an interrogation; too much conversation and the team learns too little. You don't speak to the candidate.
+
+From the facts, decide what the NEXT move should lean towards:
+- "evidence": the next move should gather evidence (go deeper, raise a contradiction, or move to a thin area).
+- "conversation": the next move should build the conversation (the human side, looking ahead, connecting, sharing an observation, giving room).
+- "either": both are fine right now.
+
+Guidance, not rules:
+- Warm-up: lean conversation, unless the answer clearly invites a follow-up.
+- Strained, hedging a lot, or comfort strained: lean conversation, even with evidence debt. Exception: a pending contradiction is never raised on a strained candidate; wait.
+- A pending contradiction and the candidate at ease or steady: lean evidence, must = raise it. Contradictions are the most important evidence: don't let one expire unraised.
+- Medium or high evidence debt in the middle or closing phase: lean evidence, and if the current topic is done, must = cover the thinnest area that still has unasked questions.
+- Three or more of the last four moves in one family, and the candidate is fine: lean the other way or either, so the rhythm varies.
+
+Return ONLY JSON: {"lean": "evidence|conversation|either", "must": "raise <tension id>" | "cover <focus area id>" | "", "why": "under 20 words"}`;
+
+export function balanceMessages(body) {
+  const facts = balanceFacts(body);
+  return [
+    { role: "system", content: BALANCE_SYSTEM },
+    { role: "user", content: `<facts>\n${JSON.stringify(facts, null, 1)}\n</facts>\nDecide the balance for the next move.` },
+  ];
+}
+
+export function cleanBalance(out = {}, body = {}) {
+  const lean = ["evidence", "conversation", "either"].includes(out.lean) ? out.lean : "either";
+  let must = String(out.must || "").trim().toLowerCase();
+  const tensionIds = new Set((body.tensions || []).map((t) => t.id));
+  const areaIds = new Set((body.plan?.focus_areas || []).map((f) => f.id));
+  const m = must.match(/^(raise|cover)\s+(\w+)$/);
+  if (!m || (m[1] === "raise" && !tensionIds.has(m[2])) || (m[1] === "cover" && !areaIds.has(m[2]))) must = "";
+  return { lean, must, why: str(out.why, 160) };
+}
+
 // ---------------------------------------------------------------- options
 
 const OPTIONS_SYSTEM = `You suggest possible next moves for an interviewer in a live voice conversation. You don't speak to the candidate; another colleague will choose one.
@@ -91,11 +158,18 @@ Write 4 or 5 options, each a DIFFERENT kind, each one a real possibility for thi
 - Refer to the candidate as "they" (or by name), never "he" or "she": you don't know their pronouns.
 - why: under 12 words.
 - uses: the id of the note it uses (t1, c2, m3), or "".
+- Prefer kinds that haven't been used in the recent moves: a conversation that keeps doing the same thing feels mechanical.
+
+Balance (from a colleague who weighs evidence against conversation):
+- lean "evidence": at least 3 options are evidence moves (deeper, tension, new_area, step_back), plus 1 conversation move.
+- lean "conversation": at least 3 options are conversation moves (human, look_ahead, connect, insight, room, step_back), plus 1 evidence move.
+- lean "either": a mix.
+- must "raise t1": include a tension option using t1. must "cover fa2": include a new_area option to an unasked plan question in fa2, with its question_id.
 
 Return ONLY JSON:
 {"options": [{"kind": "...", "intent": "...", "why": "...", "uses": "", "question_id": ""}]}`;
 
-export function optionsMessages({ plan = {}, transcript = [], asked = [], coverage = [], reader = null, notes = {}, director = null, elapsedMin = 0, durationMin = 20, pendingQuestion = "" }) {
+export function optionsMessages({ plan = {}, transcript = [], asked = [], coverage = [], reader = null, notes = {}, director = null, elapsedMin = 0, durationMin = 20, pendingQuestion = "", balance = null, recentMoves = [] }) {
   const askedSet = new Set(asked);
   const cov = Object.fromEntries((coverage || []).map((c) => [c.focus_area_id, c.evidence]));
   const questions = (plan.questions || []).map((q) => `- ${q.id} (${q.focus_area_id}${askedSet.has(q.id) ? ", asked" : ""}): ${q.text}`).join("\n");
@@ -119,6 +193,8 @@ export function optionsMessages({ plan = {}, transcript = [], asked = [], covera
 <latest_answer_read>\n${reader ? JSON.stringify(reader) : "(not read yet)"}\n</latest_answer_read>
 <notes_from_colleagues>\n${noteLines.join("\n") || "(none)"}\n</notes_from_colleagues>
 <read_of_the_room>\n${director?.note ? `${director.note}${director.comfort ? ` (comfort: ${director.comfort})` : ""}` : "(none yet)"}\n</read_of_the_room>
+<recent_moves>${recentMoves.length ? recentMoves.slice(-4).join(", ") : "(none yet)"}</recent_moves>
+<balance>${balance ? `lean ${balance.lean}${balance.must ? `; must: ${balance.must}` : ""} (${balance.why})` : "either"}</balance>
 Suggest the options.`,
     },
   ];
@@ -135,11 +211,10 @@ export function oneAsk(intent) {
   return t;
 }
 
-export function cleanOptions(out = {}, plan = {}) {
+export function cleanOptions(out = {}, plan = {}, body = {}) {
   const qids = new Set((plan.questions || []).map((q) => q.id));
   const seen = new Set();
-  return {
-    options: (Array.isArray(out.options) ? out.options : [])
+  const options = (Array.isArray(out.options) ? out.options : [])
       .map((o) => ({
         kind: KINDS.includes(o.kind) ? o.kind : "",
         intent: oneAsk(str(o.intent, 220)),
@@ -148,8 +223,27 @@ export function cleanOptions(out = {}, plan = {}) {
         question_id: qids.has(o.question_id) ? o.question_id : "",
       }))
       .filter((o) => o.kind && o.intent && !seen.has(o.kind) && seen.add(o.kind))
-      .slice(0, 5),
-  };
+      .slice(0, 5);
+  // The balance gate's "must" is guaranteed to be on the list, not left to the prompt.
+  const must = body.balance?.must || "";
+  const [verb, id] = must.split(" ");
+  if (verb === "raise" && !options.some((o) => o.kind === "tension" && o.uses === id)) {
+    const t = (body.notes?.tensions || []).find((x) => x.id === id);
+    if (t) { if (options.length >= 5) options.pop(); options.unshift({ kind: "tension", intent: oneAsk(t.suggested_line), why: "a contradiction worth clearing up", uses: id, question_id: "", required: true }); }
+  }
+  if (verb === "cover") {
+    const asked = new Set(body.asked || []);
+    const hit = options.find((o) => o.kind === "new_area" && (plan.questions || []).some((q) => q.id === o.question_id && q.focus_area_id === id));
+    if (hit) hit.required = true;
+    else {
+      const q = (plan.questions || []).find((x) => x.focus_area_id === id && !asked.has(x.id));
+      if (q) { if (options.length >= 5) options.pop(); options.unshift({ kind: "new_area", intent: `Bridge to: ${q.text}`, why: "the team hasn't heard about this yet", uses: "", question_id: q.id, required: true }); }
+    }
+  }
+  const tagged = options.map((o) => ({ ...o, family: FAMILY[o.kind] || "both" }));
+  // Keep each kind once (an added must may duplicate one already there).
+  const kinds = new Set();
+  return { options: tagged.filter((o) => (kinds.has(o.kind) && !o.required ? false : kinds.add(o.kind))).slice(0, 5) };
 }
 
 // ---------------------------------------------------------------- chooser
@@ -167,13 +261,14 @@ How to weigh it:
 - Notes from colleagues (a callback, a thread, an industry observation, a tension) usually make the conversation feel more attentive than another generic follow-up, when they fit. Raise a tension only when it really matters and they're at ease.
 - Keep an eye on time and on what the team still hasn't heard about, but let it guide, not drive: with little time left and areas untouched, moving on matters more.
 - If they asked the interviewer something, answer_them almost always comes first.
+- The balance (from a colleague who weighs evidence against conversation) tells you which family to lean towards this turn. Choose within that lean unless the candidate's state clearly says otherwise. An option marked REQUIRED is there because the balance asked for it: choose it unless they're strained or asked you something.
 
 Refer to the candidate as "they" (or by name), never "he" or "she".
 
 Return ONLY JSON:
-{"pick": <index of the chosen option>, "why": "under 25 words", "tone": "how to say it, under 12 words (e.g. light and curious; brief, then ask)"}`;
+{"pick": <index of the chosen option>, "why": "under 25 words", "tone": "how to say it, under 12 words (e.g. light and curious; brief, then ask). Never appreciative or affirming: the interviewer stays neutral about how they're doing."}`;
 
-export function chooserMessages({ options = [], reader = null, director = null, recentMoves = [], elapsedMin = 0, durationMin = 20, coverage = [], plan = {}, transcript = [], turnsOnTopic = 0 }) {
+export function chooserMessages({ options = [], reader = null, director = null, recentMoves = [], elapsedMin = 0, durationMin = 20, coverage = [], plan = {}, transcript = [], turnsOnTopic = 0, balance = null }) {
   const cov = Object.fromEntries((coverage || []).map((c) => [c.focus_area_id, c.evidence]));
   const areas = (plan.focus_areas || []).map((f) => `${f.name}: ${cov[f.id] ?? 0}/3`).join("; ");
   return [
@@ -189,8 +284,9 @@ Interviewer turns on the current topic: ${turnsOnTopic}
 Recent moves, oldest first: ${recentMoves.length ? recentMoves.join(", ") : "(none yet)"}${(() => { let n = 0; for (let i = recentMoves.length - 1; i >= 0 && recentMoves[i] === "deeper"; i--) n++; return n >= 2 ? `\nThe last ${n} moves were all "deeper": choose a different kind now.` : ""; })()}
 What the team has heard about (0-3): ${areas}
 </where_we_are>
+<balance>${balance ? `lean ${balance.lean}${balance.must ? `; must: ${balance.must}` : ""} (${balance.why})` : "either"}</balance>
 <options>
-${options.map((o, i) => `${i}. ${o.kind}: ${o.intent}  (why: ${o.why})`).join("\n")}
+${options.map((o, i) => `${i}. ${o.kind} [${o.family || FAMILY[o.kind] || "both"}]${o.required ? " REQUIRED" : ""}: ${o.intent}  (why: ${o.why})`).join("\n")}
 </options>
 Choose.`,
     },

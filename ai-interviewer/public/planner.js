@@ -26,7 +26,7 @@ const SEED_WAIT_MS = 800;   // a very short answer: wait this long for the optio
 export function createPlanner({ S, agents, elapsedMin, onChange = () => {} }) {
   const P = {
     enabled: true,
-    reader: null, options: [], choice: null,
+    reader: null, balance: null, options: [], choice: null,
     chosenOn: "",          // the answer text the chooser saw
     recentMoves: [],       // kinds of the last moves actually made
     running: false, queued: null,
@@ -63,8 +63,24 @@ export function createPlanner({ S, agents, elapsedMin, onChange = () => {} }) {
   function optionsBody(transcript, extra = {}) {
     return {
       plan: S.plan, transcript, asked: [...(S.asked || [])], coverage: S.coverage, reader: P.reader,
-      notes: notes(), director: director(), elapsedMin: elapsedMin(), durationMin: S.durationMin, ...extra,
+      notes: notes(), director: director(), elapsedMin: elapsedMin(), durationMin: S.durationMin,
+      balance: P.balance, recentMoves: P.recentMoves.slice(-4), ...extra,
     };
+  }
+
+  // The balance gate: should the next move gather evidence, build the conversation, or either?
+  async function balance(transcript, phase) {
+    try {
+      const n = notes();
+      P.balance = await call("balance", {
+        transcript: transcript.slice(-2), plan: S.plan, coverage: S.coverage, elapsedMin: elapsedMin(), durationMin: S.durationMin, tensions: n.tensions,
+        reader: P.reader, director: director(), recentMoves: P.recentMoves.slice(-4), asked: [...(S.asked || [])],
+      }, phase);
+      traces.update(P.balance._trace, { status: "applied", why: `lean ${P.balance.lean}${P.balance.must ? `, must ${P.balance.must}` : ""}` });
+    } catch (e) {
+      console.warn("planner balance:", e.message);
+      P.balance = null;
+    }
   }
 
   // reader -> options -> chooser on the answer so far.
@@ -78,6 +94,8 @@ export function createPlanner({ S, agents, elapsedMin, onChange = () => {} }) {
       const phase = transcript.at(-1)?.inProgress ? "mid-answer" : "after the answer";
       P.reader = await call("reader", { transcript }, phase);
       if (mine !== P.seq || !S.active) return;
+      await balance(transcript, phase);
+      if (mine !== P.seq || !S.active) return;
       const out = await call("options", optionsBody(transcript), phase);
       if (mine !== P.seq || !S.active || !out.options?.length) return;
       P.options = out.options;
@@ -85,7 +103,7 @@ export function createPlanner({ S, agents, elapsedMin, onChange = () => {} }) {
       const choice = await call("choose", {
         options: P.options, reader: P.reader, director: director(), recentMoves: P.recentMoves.slice(-4),
         elapsedMin: elapsedMin(), durationMin: S.durationMin, coverage: S.coverage, plan: S.plan, transcript,
-        turnsOnTopic: (S.followUpsOnCurrent || 0) + 1,
+        turnsOnTopic: (S.followUpsOnCurrent || 0) + 1, balance: P.balance,
       }, phase);
       if (mine !== P.seq || !S.active) return;
       P.choice = choice;
@@ -116,7 +134,7 @@ export function createPlanner({ S, agents, elapsedMin, onChange = () => {} }) {
     state: P,
 
     reset() {
-      Object.assign(P, { reader: null, options: [], choice: null, chosenOn: "", recentMoves: [], running: false, queued: null, words: 0, at: 0, seq: P.seq + 1 });
+      Object.assign(P, { reader: null, balance: null, options: [], choice: null, chosenOn: "", recentMoves: [], running: false, queued: null, words: 0, at: 0, seq: P.seq + 1 });
       P.cache.clear();
     },
 
@@ -124,10 +142,11 @@ export function createPlanner({ S, agents, elapsedMin, onChange = () => {} }) {
     onInterviewerSpeaking(say) {
       if (!P.enabled || !S.active || !S.plan) return;
       P.seq++;
-      Object.assign(P, { reader: null, options: [], choice: null, chosenOn: "", words: 0, at: 0 });
+      Object.assign(P, { reader: null, balance: null, options: [], choice: null, chosenOn: "", words: 0, at: 0 });
       P.cache.clear();
       const mine = P.seq;
-      P.seeding = call("options", optionsBody(S.transcript.slice(), { pendingQuestion: say }), "while the interviewer speaks")
+      P.seeding = balance(S.transcript.slice(), "while the interviewer speaks")
+        .then(() => (mine === P.seq ? call("options", optionsBody(S.transcript.slice(), { pendingQuestion: say }), "while the interviewer speaks") : {}))
         .then((out) => { if (mine === P.seq && out.options?.length && !P.options.length) { P.options = out.options; onChange(); } })
         .catch((e) => console.warn("planner seed:", e.message))
         .finally(() => { if (mine === P.seq) P.seeding = null; });

@@ -24,7 +24,7 @@ export const MODELS = {
   get candidate() { return agents.CANDIDATE_MODEL(); },
   toJSON() {
     return { plan: this.plan, turn: this.turn, report: this.report, agent: this.agent, director: this.director, candidate: this.candidate,
-      planner: { reader: planner.READER_MODEL(), options: planner.OPTIONS_MODEL(), chooser: planner.CHOOSER_MODEL(), check: planner.CHECK_MODEL() } };
+      planner: { reader: planner.READER_MODEL(), options: planner.OPTIONS_MODEL(), chooser: planner.CHOOSER_MODEL(), check: planner.CHECK_MODEL(), balance: planner.BALANCE_MODEL() } };
   },
 };
 
@@ -337,9 +337,13 @@ async function observe(req, res) {
     const out = await llmJson(planner.READER_MODEL(), planner.readerMessages(body), { ...planner.FAST, maxTokens: 400, trace });
     return sendJson(res, 200, withTrace(planner.cleanReader(out), trace));
   }
+  if (body.agent === "balance") {
+    const out = await llmJson(planner.BALANCE_MODEL(), planner.balanceMessages(body), { ...planner.FAST, maxTokens: 200, trace });
+    return sendJson(res, 200, withTrace(planner.cleanBalance(out, body), trace));
+  }
   if (body.agent === "options") {
     const out = await llmJson(planner.OPTIONS_MODEL(), planner.optionsMessages(body), { ...planner.FAST, temperature: 0.7, provider: undefined, maxTokens: 900, trace });
-    return sendJson(res, 200, withTrace(planner.cleanOptions(out, body.plan), trace));
+    return sendJson(res, 200, withTrace(planner.cleanOptions(out, body.plan, body), trace));
   }
   if (body.agent === "choose") {
     const out = await llmJson(planner.CHOOSER_MODEL(), planner.chooserMessages(body), { temperature: 0.3, reasoning: { effort: "low" }, maxTokens: 600, trace });

@@ -14,6 +14,7 @@ const AGENTS = {
   candidate: { name: "Test candidate", color: "var(--cand)" },
   turn: { name: "End of answer", color: "var(--text-2)" },
   reader: { name: "Reader", color: "var(--pl)" },
+  balance: { name: "Balance", color: "var(--pl)" },
   options: { name: "Options", color: "var(--pl)" },
   choose: { name: "Chooser", color: "var(--pl)" },
   check: { name: "Final check", color: "var(--pl)" },
@@ -95,6 +96,7 @@ function summary(e) {
     case "market": return `${r.query ? `searched “${esc(r.query)}” · ` : ""}${(r.insights || []).length} insight${(r.insights || []).length === 1 ? "" : "s"}${r.insights?.[0] ? `: ${esc(r.insights[0].insight)}` : ""}`;
     case "candidate": return r.silent ? "(silent)" : esc(r.text || "");
     case "reader": return `${esc(r.answered || "")} answer · ${esc(r.mood || "")}${r.hedging ? " · hedging" : ""}${r.topic_done ? " · topic done" : ""}${r.new ? ` · new: ${esc(r.new)}` : ""}${r.asked_interviewer ? ` · <b>asked: ${esc(r.asked_interviewer)}</b>` : ""}`;
+    case "balance": return `<b>lean ${esc(r.lean || "")}</b>${r.must ? ` · must ${esc(r.must)}` : ""}${r.why ? ` · ${esc(r.why)}` : ""}`;
     case "options": return (r.options || []).map((o) => `<b>${esc(o.kind)}</b>`).join(" · ") + (r.options?.[0] ? ` · e.g. ${esc(r.options[0].intent)}` : "");
     case "choose": return `${esc(e.why || "")}${r.tone ? ` · tone: ${esc(r.tone)}` : ""}`;
     case "check": return `${r.changed ? "<b>changed</b>" : "kept"} the choice${r.why ? ` · ${esc(r.why)}` : ""}`;
