@@ -34,9 +34,10 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
 
   async function call(name, body, phase) {
     const tid = traces.start(name, { phase });
+    const agent = name.startsWith("ideas:") ? "suggest" : name;
     const t0 = performance.now();
     try {
-      const r = await api("/api/observe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent: name, ...body, trace: true }), signal: AbortSignal.timeout(25000) });
+      const r = await api("/api/observe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent, ...body, trace: true }), signal: AbortSignal.timeout(25000) });
       const data = await r.json().catch(() => ({}));
       const { trace: calls = [], ...result } = data;
       traces.update(tid, { ms: Math.round(performance.now() - t0), calls, result, status: r.ok ? "done" : "error", error: r.ok ? "" : data.error || `error ${r.status}` });
