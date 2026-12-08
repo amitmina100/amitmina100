@@ -13,9 +13,14 @@
 import { api } from "./api.js";
 import { traces } from "./trace.js";
 
-const MIN_NEW_WORDS = 20;   // re-plan mid-answer after this much new speech
-const MIN_GAP_MS = 5000;
+// A planning round (reader -> balance -> options -> chooser) takes about 5 s, so the first one
+// starts early in the answer: otherwise answers under ~15 s end before any choice is made.
+const FIRST_WORDS = 8;      // first round after this many words
+const MIN_NEW_WORDS = 15;   // re-plan after this much new speech
+const MIN_GAP_MS = 3000;
 const CHECK_TIMEOUT_MS = 1100;
+const PICK_TIMEOUT_MS = 1500; // no choice yet: the check picks, with a little more time
+const CHOOSER_WAIT_MS = 1200; // the chooser is already running at the pause: wait this long for it
 // The final check only runs when the words after the choice could change it: a question for
 // the interviewer, a sign they're stuck, or a long stretch the chooser hasn't seen.
 const ASKS = /\?|\b(can i ask|could i ask|may i ask|what about you|how about you|is (this|the) (role|team|job)|what does the team|do you (use|have|work))\b/i;
@@ -23,13 +28,25 @@ const STUCK = /\b(i don'?t know|not sure|no idea|sorry|i'?m lost|can you repeat|
 const LONG_TAIL_WORDS = 30;
 const SEED_WAIT_MS = 800;   // a very short answer: wait this long for the options still being prepared
 
+// When nothing better is available in time: the required option, else the first that fits the
+// balance lean and isn't a third "deeper" in a row, else the first.
+function fallbackPick(options = [], balance = null, recentMoves = []) {
+  const fam = { deeper: "evidence", tension: "evidence", new_area: "evidence", human: "conversation", look_ahead: "conversation", connect: "conversation", insight: "conversation", room: "conversation" };
+  const deepRun = recentMoves.slice(-2).length === 2 && recentMoves.slice(-2).every((k) => k === "deeper");
+  const ok = (o) => !(deepRun && o.kind === "deeper") && o.kind !== "wrap_up" && o.kind !== "answer_them";
+  let i = options.findIndex((o) => o.required);
+  if (i === -1 && balance?.lean && balance.lean !== "either") i = options.findIndex((o) => ok(o) && (fam[o.kind] || "both") !== (balance.lean === "evidence" ? "conversation" : "evidence"));
+  if (i === -1) i = options.findIndex(ok);
+  return i === -1 ? 0 : i;
+}
+
 export function createPlanner({ S, agents, elapsedMin, onChange = () => {} }) {
   const P = {
     enabled: true,
     reader: null, balance: null, options: [], choice: null,
     chosenOn: "",          // the answer text the chooser saw
     recentMoves: [],       // kinds of the last moves actually made
-    running: false, queued: null,
+    running: false, queued: null, stage: "", choosing: null,
     words: 0, at: 0,
     cache: new Map(),      // answer text -> move (a speculative reply and the real one share it)
     seeding: null,         // the options being prepared while the interviewer asks
@@ -99,12 +116,15 @@ export function createPlanner({ S, agents, elapsedMin, onChange = () => {} }) {
       const out = await call("options", optionsBody(transcript), phase);
       if (mine !== P.seq || !S.active || !out.options?.length) return;
       P.options = out.options;
+      P.optionsOn = text;
       onChange();
+      P.stage = "choose";
+      let release; P.choosing = new Promise((r) => { release = r; });
       const choice = await call("choose", {
         options: P.options, reader: P.reader, director: director(), recentMoves: P.recentMoves.slice(-4),
         elapsedMin: elapsedMin(), durationMin: S.durationMin, coverage: S.coverage, plan: S.plan, transcript,
         turnsOnTopic: (S.followUpsOnCurrent || 0) + 1, balance: P.balance,
-      }, phase);
+      }, phase).finally(() => { P.stage = ""; release(); });
       if (mine !== P.seq || !S.active) return;
       P.choice = choice;
       P.chosenOn = text;
@@ -134,7 +154,7 @@ export function createPlanner({ S, agents, elapsedMin, onChange = () => {} }) {
     state: P,
 
     reset() {
-      Object.assign(P, { reader: null, balance: null, options: [], choice: null, chosenOn: "", recentMoves: [], running: false, queued: null, words: 0, at: 0, seq: P.seq + 1 });
+      Object.assign(P, { reader: null, balance: null, options: [], choice: null, chosenOn: "", recentMoves: [], running: false, queued: null, stage: "", choosing: null, words: 0, at: 0, seq: P.seq + 1 });
       P.cache.clear();
     },
 
@@ -156,7 +176,7 @@ export function createPlanner({ S, agents, elapsedMin, onChange = () => {} }) {
     onLiveText(text) {
       if (!P.enabled || !S.active) return;
       const words = text.trim().split(/\s+/).filter(Boolean).length;
-      if (words - P.words < MIN_NEW_WORDS || performance.now() - P.at < MIN_GAP_MS) return;
+      if (words < FIRST_WORDS || (P.words && (words - P.words < MIN_NEW_WORDS || performance.now() - P.at < MIN_GAP_MS))) return;
       P.words = words; P.at = performance.now();
       const full = S.answerPrefix ? `${S.answerPrefix} ${text}` : text;
       pipeline([...S.transcript, { role: "candidate", text: full, inProgress: true }]);
@@ -171,8 +191,11 @@ export function createPlanner({ S, agents, elapsedMin, onChange = () => {} }) {
       if (P.cache.has(text)) return P.cache.get(text);
       const promise = (async () => {
         if (!P.options.length && P.seeding) await Promise.race([P.seeding, new Promise((r) => setTimeout(r, SEED_WAIT_MS))]);
+        // The chooser is finishing a round right now: worth a short wait rather than guessing.
+        if (P.stage === "choose" && P.choosing) await Promise.race([P.choosing, new Promise((r) => setTimeout(r, CHOOSER_WAIT_MS))]);
         if (!P.options.length) return null;
         let pick = P.choice?.pick ?? null;
+        let source = pick == null ? "" : "chosen while they talked";
         let why = P.choice?.why || "";
         const options = P.options;
         // No choice yet, or words after the choice that could change it: a quick check.
@@ -180,21 +203,23 @@ export function createPlanner({ S, agents, elapsedMin, onChange = () => {} }) {
         const tailWords = tail.trim().split(/\s+/).filter(Boolean).length;
         const mightChange = tailWords > 0 && (ASKS.test(tail) || STUCK.test(tail) || tailWords > LONG_TAIL_WORDS);
         if (pick == null || mightChange) {
+          const before = pick;
           try {
             const check = await Promise.race([
-              call("check", { options, chosen: pick, transcript, seenText: P.chosenOn }, "at the pause"),
-              new Promise((_, rej) => setTimeout(() => rej(new Error("check took too long")), CHECK_TIMEOUT_MS)),
+              call("check", { options, chosen: pick, transcript, seenText: P.chosenOn, balance: P.balance, recentMoves: P.recentMoves.slice(-4) }, "at the pause"),
+              new Promise((_, rej) => setTimeout(() => rej(new Error("check took too long")), before == null ? PICK_TIMEOUT_MS : CHECK_TIMEOUT_MS)),
             ]);
             if (check.pick !== pick) why = check.why || why;
             pick = check.pick;
+            source = before == null ? "picked at the pause (answer too short to finish planning)" : pick !== before ? "changed at the pause" : source;
           } catch (e) {
             console.warn("planner check:", e.message);
-            if (pick == null) pick = 0;
+            if (pick == null) { pick = fallbackPick(options, P.balance, P.recentMoves); source = "fallback by the balance lean (no time to choose)"; }
           }
         }
         const o = options[pick];
         if (!o) return null;
-        return { ...o, why: why || o.why, tone: P.choice?.tone || "", note: noteFor(o.uses) };
+        return { ...o, why: why || o.why, tone: P.choice?.tone || "", note: noteFor(o.uses), source, lean: P.balance?.lean || "" };
       })();
       P.cache.set(text, promise);
       return promise;

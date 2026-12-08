@@ -878,7 +878,8 @@ async function requestTurn(transcript, turn) {
   const director = agents.director();
   // What the interviewer was given for this turn, kept for the eval.
   S.lastCtx = {
-    move: move ? { kind: move.kind, intent: move.intent, why: move.why, uses: move.uses || "" } : null,
+    move: move ? { kind: move.kind, intent: move.intent, why: move.why, uses: move.uses || "", source: move.source || "", lean: move.lean || "" } : null,
+    noPlan: planner.state.enabled && !move ? "no move was ready in time: the interviewer decided on its own (the single-prompt way)" : "",
     director: director?.note || "",
     offered: [
       ...briefing.tensions.map((t) => ({ id: t.id, text: `tension: ${t.suggested_line}` })),
@@ -1419,7 +1420,7 @@ function runAsText() {
     if (t.role === "interviewer") {
       const ctx = log.get(i);
       if (ctx) {
-        if (ctx.move) lines.push(`  > planned move: ${ctx.move.kind}: ${one(ctx.move.intent)}${ctx.move.why ? ` (why: ${one(ctx.move.why)})` : ""}`);
+        if (ctx.move) lines.push(`  > planned move: ${ctx.move.kind}: ${one(ctx.move.intent)}${ctx.move.why ? ` (why: ${one(ctx.move.why)})` : ""}${ctx.move.source ? ` [${ctx.move.source}]` : ""}`); else if (ctx.noPlan) lines.push(`  > no planned move (decided alone)`);
         lines.push(`  > director: ${one(ctx.director) || "(none)"}`);
         for (const o of ctx.offered) lines.push(`  > offered ${o.id}: ${one(o.text)}`);
       }

@@ -155,7 +155,8 @@ function interviewerBoxes(e) {
   const r = e.result || {};
   const offered = (g.offered || []).map((o) => `<p><b>${esc(o.id)}</b> ${esc(o.text)}${(r.used || []).includes(o.id) ? ` <span class="st applied">used</span>` : ""}</p>`).join("");
   const mv = g.move;
-  const planBox = mv ? `<div class="box" style="grid-column:1/-1"><h4>Planned move: ${esc(mv.kind.replace("_", " "))}${r.planned ? (r.followed_plan ? ` · <span class="st applied">followed</span>` : ` · <span class="st cut">set aside</span>`) : ""}</h4><p>${esc(mv.intent)}</p>${mv.why ? `<p class="muted small">Why: ${esc(mv.why)}</p>` : ""}</div>` : "";
+  const planBox = mv ? `<div class="box" style="grid-column:1/-1"><h4>Planned move: ${esc(mv.kind.replace("_", " "))}${r.planned ? (r.followed_plan ? ` · <span class="st applied">followed</span>` : ` · <span class="st cut">set aside</span>`) : ""}</h4><p>${esc(mv.intent)}</p>${mv.why ? `<p class="muted small">Why: ${esc(mv.why)}</p>` : ""}${mv.source || mv.lean ? `<p class="muted small">How it was decided: ${esc(mv.source || "?")}${mv.lean ? ` · balance leaned ${esc(mv.lean)}` : ""}</p>` : ""}</div>`
+    : g.noPlan ? `<div class="box" style="grid-column:1/-1"><h4>No planned move</h4><p class="none">${esc(g.noPlan)}</p></div>` : "";
   return `<div class="gs">${planBox}
     <div class="box"><h4>Given: inner voice (director)</h4>${g.director ? `<p>${esc(g.director)}</p>` : `<p class="none">no director note yet</p>`}
       <h4 style="margin-top:10px">Given: briefing offered</h4>${offered || `<p class="none">nothing offered this turn</p>`}</div>

@@ -307,12 +307,16 @@ Change the choice ONLY if, in those last words, the candidate:
 - sounded upset, stuck or lost (pick room if it's an option),
 - said something that makes the chosen move impossible or awkward (for example, they already answered what it would ask).
 Do NOT change it because there's an interesting detail that could be followed: going deeper is not a reason to change. When in doubt, keep it.
-If no move was chosen yet, pick the option that fits best.
+If no move was chosen yet (the answer was too short for your colleague to finish), pick one yourself, by these rules in order:
+1. If they asked the interviewer something, answer_them. If they sounded stuck or upset, room.
+2. An option marked REQUIRED, if it still fits what they said.
+3. Follow the balance lean: "evidence" means deeper, tension, new_area or step_back; "conversation" means human, look_ahead, connect, insight, room or step_back.
+4. Not deeper if the last two moves were deeper. A short, complete answer usually means the topic has given what it will: moving on or turning to the person often beats digging further.
 
 Return ONLY JSON: {"pick": <index>, "changed": true|false, "why": "under 15 words"}`;
 
 // seenText: the part of the answer the chooser had already seen; the rest is new.
-export function checkMessages({ options = [], chosen = null, transcript = [], seenText = "" }) {
+export function checkMessages({ options = [], chosen = null, transcript = [], seenText = "", balance = null, recentMoves = [] }) {
   const last = transcript.at(-1);
   const full = last?.role === "candidate" ? String(last.text || "") : "";
   const newWords = seenText && full.startsWith(seenText) ? full.slice(seenText.length).trim() : "";
@@ -321,8 +325,10 @@ export function checkMessages({ options = [], chosen = null, transcript = [], se
     {
       role: "user",
       content: `<recent_conversation>\n${lines(transcript, 3)}\n</recent_conversation>
-${chosen == null ? "" : `<words_after_the_choice>${newWords || full}</words_after_the_choice>\n`}<options>\n${options.map((o, i) => `${i}. ${o.kind}: ${o.intent}`).join("\n")}\n</options>
-<chosen>${chosen == null ? "none yet: pick the best" : `${chosen} (${options[chosen]?.kind})`}</chosen>`,
+${chosen == null ? "" : `<words_after_the_choice>${newWords || full}</words_after_the_choice>\n`}<options>\n${options.map((o, i) => `${i}. ${o.kind}${o.required ? " REQUIRED" : ""}: ${o.intent}`).join("\n")}\n</options>
+<chosen>${chosen == null ? "none yet: pick one by the rules" : `${chosen} (${options[chosen]?.kind})`}</chosen>${chosen == null ? `
+<balance>${balance ? `lean ${balance.lean}${balance.must ? `; must: ${balance.must}` : ""}` : "either"}</balance>
+<recent_moves>${recentMoves.length ? recentMoves.slice(-4).join(", ") : "(none yet)"}</recent_moves>` : ""}`,
     },
   ];
 }
