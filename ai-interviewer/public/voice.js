@@ -196,6 +196,12 @@ export function makeQueueTts(speakOne) {
     deferred: [],      // while held, only the first chunk is voiced; the rest waits for release
 
     hold() { this.gate = new Promise((r) => (this.openGate = r)); },
+    // Pause (test candidate mode): no new sentence starts until resume(). Separate from
+    // hold(), which speculative replies use, so starting a new reply doesn't undo a pause.
+    pauseGate: Promise.resolve(),
+    openPause: null,
+    pause() { if (!this.openPause) this.pauseGate = new Promise((r) => (this.openPause = r)); },
+    resume() { this.openPause?.(); this.openPause = null; this.pauseGate = Promise.resolve(); },
     release() {
       this.openGate?.(); this.openGate = null; this.gate = Promise.resolve();
       const later = this.deferred; this.deferred = [];
@@ -207,7 +213,7 @@ export function makeQueueTts(speakOne) {
     spokenText() { return this.played.join(" "); },
     // Play a short pre-made sound right away while the reply is still being written.
     playFiller(blob) {
-      if (this.playing || this.played.length || this.openGate || !speakOne.playFiller) return false;
+      if (this.playing || this.played.length || this.openGate || this.openPause || !speakOne.playFiller) return false;
       if (!this.sounded) { this.sounded = true; hooks.onFirstSound("filler"); }
       hooks.setOrb("speaking");
       this.filler = speakOne.playFiller(blob).then(() => { if (!this.playing) hooks.setOrb("thinking"); });
@@ -248,8 +254,11 @@ export function makeQueueTts(speakOne) {
       await this.gate;
       if (this.filler) { await this.filler; this.filler = null; }
       while (this.queue.length && gen === this.gen) {
+        await this.pauseGate;
+        if (gen !== this.gen) break;
         const item = this.queue.shift();
         const ready = await speakOne.ready?.(item);
+        await this.pauseGate;
         if (gen !== this.gen) break;
         hooks.setOrb("speaking");
         this.played.push(item.text);
@@ -283,6 +292,24 @@ export function makeQueueTts(speakOne) {
       this.check();
     },
   };
+}
+
+// Freeze and unfreeze audio that's playing right now (test candidate pause). Streamed audio
+// and the recording run on the AudioContext; a downloaded sentence plays in the <audio>
+// element; the browser voice is speechSynthesis.
+let elWasPlaying = false;
+export function pauseAudio() {
+  audioGraph.ctx?.suspend().catch(() => {});
+  const el = audioGraph.ttsEl;
+  elWasPlaying = Boolean(el.src) && !el.paused && !el.ended;
+  if (elWasPlaying) el.pause();
+  if (typeof speechSynthesis !== "undefined" && speechSynthesis.speaking) speechSynthesis.pause();
+}
+export function resumeAudio() {
+  audioGraph.ctx?.resume().catch(() => {});
+  if (elWasPlaying) audioGraph.ttsEl.play().catch(() => {});
+  elWasPlaying = false;
+  if (typeof speechSynthesis !== "undefined" && speechSynthesis.paused) speechSynthesis.resume();
 }
 
 // ======================================================= browser TTS
@@ -436,9 +463,11 @@ function playPcmStream(s) {
         next = t + buf.duration;
         sources.push(src);
       }
-      if (s.done) {
-        clearTimeout(timer);
-        timer = setTimeout(done, Math.max(0, (next - ctx.currentTime) * 1000) + 30);
+      if (s.done && !timer) {
+        // Poll the audio clock rather than a fixed timeout: it stops while the context is
+        // suspended (pause), so the sentence only counts as finished once really heard.
+        const poll = () => { if (finished) return; if (ctx.currentTime >= next - 0.01) done(); else timer = setTimeout(poll, 40); };
+        timer = setTimeout(poll, 40);
       }
     }
     stopCurrentAudio = () => {

@@ -3,7 +3,7 @@
 // the browser's Web Speech API. Video: getUserMedia preview + MediaRecorder.
 
 import { api, password, setUnauthorizedHandler } from "./api.js";
-import { hooks, audioGraph, elevenTts, elevenStt, browserTts, browserStt, browserVoices, bargeIn, fillers } from "./voice.js";
+import { hooks, audioGraph, elevenTts, elevenStt, browserTts, browserStt, browserVoices, bargeIn, fillers, pauseAudio, resumeAudio } from "./voice.js";
 import { avatar, avatarTts } from "./avatar.js";
 import { createAgents } from "./agents.js";
 import { traces } from "./trace.js";
@@ -705,9 +705,16 @@ async function startAvatar() {
 // ======================================================= interview loop
 
 function setOrb(mode) { $("orb").className = `orb ${mode || ""}`; }
-function setStatus(text) { $("status").textContent = text; }
+function setStatus(text) {
+  // While paused, keep showing "Paused" and remember the latest status for when it resumes.
+  if (S.simPaused && text !== "Paused") { statusBeforePause = text; return; }
+  $("status").textContent = text;
+}
 
-function elapsedMin() { return (Date.now() - S.startedAt) / 60000; }
+// Interview time excludes time spent paused (test candidate mode).
+let statusBeforePause = "";
+function pausedMs() { return (S.pausedMs || 0) + (S.pausedAt ? Date.now() - S.pausedAt : 0); }
+function elapsedMin() { return (Date.now() - S.startedAt - pausedMs()) / 60000; }
 
 let timerHandle = null;
 function startTimer() {
@@ -738,6 +745,8 @@ $("start-interview").addEventListener("click", async () => {
   startTimer();
   S.sim = $("answerer").value || null;
   S.simPaused = false;
+  S.pausedMs = 0;
+  S.pausedAt = null;
   bargeIn.enabled = !S.sim && $("barge-in").checked;
   setupSimTile();
   Object.assign(S, { answerPrefix: "", fromBarge: false, falseBarges: 0, stickyWarning: "", threads: [] });
@@ -1149,12 +1158,38 @@ function setupSimTile() {
   }
 }
 
-$("sim-pause").addEventListener("click", () => {
-  S.simPaused = !S.simPaused;
-  $("sim-pause").textContent = S.simPaused ? "▶ Resume test candidate" : "⏸ Pause test candidate";
-});
+// Pause stops the interview where it is: the voice that's playing freezes mid-word (an
+// avatar finishes the sentence it's already saying), no new sentence starts, the test
+// candidate doesn't start its next answer, and the interview clock stops.
+function pauseInterview() {
+  if (S.simPaused) return;
+  S.simPaused = true;
+  S.pausedAt = Date.now();
+  for (const engine of new Set([tts, candidateTts()])) engine.pause?.();
+  pauseAudio();
+  statusBeforePause = $("status").textContent;
+  setStatus("Paused");
+  $("sim-pause").textContent = "▶ Resume test candidate";
+}
+function resumeInterview() {
+  if (!S.simPaused) return;
+  S.pausedMs = (S.pausedMs || 0) + (Date.now() - S.pausedAt);
+  S.pausedAt = null;
+  S.simPaused = false;
+  resumeAudio();
+  for (const engine of new Set([tts, candidateTts()])) engine.resume?.();
+  if (statusBeforePause) setStatus(statusBeforePause);
+  $("sim-pause").textContent = "⏸ Pause test candidate";
+}
+$("sim-pause").addEventListener("click", () => (S.simPaused ? resumeInterview() : pauseInterview()));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const untilResumed = async () => { while (S.simPaused && S.active) await sleep(200); };
+// A wait that doesn't count time spent paused.
+async function pausableSleep(ms) {
+  let left = ms;
+  while (left > 0 && S.active) { const step = Math.min(200, left); await sleep(step); if (!S.simPaused) left -= step; }
+}
 
 async function simulatedAnswer() {
   S.busy = true;
@@ -1162,7 +1197,7 @@ async function simulatedAnswer() {
   $("done-answer").disabled = true;
   setOrb("listening");
   if (S.simPaused) setStatus("Paused");
-  while (S.simPaused && S.active) await sleep(300);
+  await untilResumed();
   if (!S.active) return;
   setStatus("Candidate is thinking…");
   let data;
@@ -1187,7 +1222,7 @@ async function simulatedAnswer() {
   if (data.silent) {
     setStatus("Candidate is silent…");
     $("live-text").innerHTML = `<span class="interim">(the test candidate says nothing)</span>`;
-    await sleep(4000);
+    await pausableSleep(4000);
     if (!S.active) return;
     $("live-text").textContent = "";
     S.turnClock = { start: performance.now() };
@@ -1197,13 +1232,18 @@ async function simulatedAnswer() {
 
   // Speak the answer, revealing the words roughly in step with the voice, and feed them to
   // the memory agent as they come, the way a live transcript would.
+  await untilResumed(); // paused while the answer was being written
+  if (!S.active) return;
   setStatus("Candidate speaking");
   $("sim-face").classList.add("talking");
   S.speaker = "candidate";
   const words = data.text.split(/\s+/);
-  const t0 = performance.now();
+  let spokenMs = 0, lastTick = performance.now();
   const ticker = setInterval(() => {
-    const n = Math.min(words.length, Math.ceil(((performance.now() - t0) / 1000) * 2.7));
+    const now = performance.now();
+    if (!S.simPaused) spokenMs += now - lastTick; // the words stop appearing while paused
+    lastTick = now;
+    const n = Math.min(words.length, Math.ceil((spokenMs / 1000) * 2.7));
     const part = words.slice(0, n).join(" ");
     $("live-text").textContent = part;
     if (n < words.length) agents.onLiveText(part);
@@ -1214,6 +1254,8 @@ async function simulatedAnswer() {
   $("sim-face").classList.remove("talking");
   if (!S.active) return;
   $("live-text").textContent = "";
+  await untilResumed();
+  if (!S.active) return;
   S.turnClock = { start: performance.now() };
   addTurn("candidate", data.text);
   runInterviewerTurn();
@@ -1236,6 +1278,7 @@ function renderCoverage() {
 
 async function endInterview() {
   if (!S.active) return;
+  resumeInterview(); // un-freeze the audio and the voice queues
   S.active = false;
   cancelSpeculation();
   avatar.stop();
