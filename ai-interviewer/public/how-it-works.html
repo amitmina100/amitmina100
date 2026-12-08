@@ -56,7 +56,7 @@
 
   <main class="doc">
     <h1 class="serif">How the interviewer works</h1>
-    <p class="lead">A live voice interviewer, with a small team of AI colleagues listening alongside it. Each one does one job, works in the background, and passes short notes to a planner that picks the interviewer's next move, so the conversation feels attentive without slowing the reply down.</p>
+    <p class="lead">A live voice interviewer with a mind working in the background. While the candidate talks, four parts of that mind (the director, memory, market and the plan) each suggest questions the interviewer could ask next, and a running understanding of the candidate is kept up to date. When the candidate finishes, the interviewer chooses the question that fits best and asks it.</p>
     <nav class="toc">
       <a href="#plain">In plain words</a>
       <a href="#example">An example</a>
@@ -65,7 +65,7 @@
       <a href="#room">2. The room</a>
       <a href="#system">3. The system</a>
       <a href="#turn">4. One turn, step by step</a>
-      <a href="#planner">Planning the next move</a>
+      <a href="#pool">Choosing the next question</a>
       <a href="#agents">5. The agents</a>
       <a href="#prompt">6. What the interviewer sees</a>
       <a href="#guardrails">7. Guardrails</a>
@@ -74,32 +74,33 @@
 
     <h2 id="plain" class="serif">In plain words</h2>
     <p>You paste a candidate's profile: their CV, LinkedIn, GitHub, and the role you're hiring for. A strong model reads it and writes an interview plan: a few focus areas (the things the team needs to learn about this person), main questions for each, ordered from easy to hard, ideas for follow-ups, and a rubric for scoring. You can edit the plan before you start.</p>
-    <p>Then the interview runs as a voice conversation. The candidate talks into their microphone; their words are transcribed live, as they speak. Only one voice ever talks back: the interviewer. Behind it, a small team of AI colleagues listens to every word. A <b>memory</b> agent keeps a log of what the candidate has claimed and notices when something doesn't fit what they said earlier or what's in their profile. A <b>director</b> reads the room: is the candidate relaxed or under strain, and what does this moment need? A <b>scorer</b> tracks how much evidence the team has gathered for each focus area, so it's clear what's still thin. A <b>market</b> agent searches the web for what teams are doing in the area being discussed, so the interviewer can bring an outside observation.</p>
-    <p>None of these colleagues talks to the candidate, and none of them decides what to ask. That's the job of the <b>planner</b>, which works while the candidate is still answering. Every few seconds it reads the answer so far and asks: what did this answer give us? Should the next move gather more evidence (dig deeper, clear up a contradiction, move to an area we know little about) or build the conversation (ask how they felt about it, what they'd want to work on next, connect it to something they said earlier, or simply give them room)? It writes four or five different possible moves, then a chooser picks one. By the time the candidate stops talking, the next move has usually already been decided.</p>
-    <p>When they stop, a small model in the browser listens to the rhythm and intonation of their last few seconds to judge whether they've actually finished or are just pausing to think. Once it's confident, the interviewer is handed the chosen move and says it in its own words, streaming its reply straight into a natural-sounding voice, so the first words are heard about a second after the candidate finishes. While it speaks, the agents and the planner are already preparing for the next answer.</p>
-    <p>After the interview, a strong model writes a report: a score for each focus area, backed by quotes from the transcript, for a person to make the hiring decision. Separately, a model from a different family grades the interviewer itself out of 100 (how natural it was, how well it adapted, how much evidence it gathered), so the system can be improved. Every step can be inspected in the Agent traces window: what each agent was given, what it returned, and how each move was decided.</p>
+    <p>Then the interview runs as a voice conversation. The candidate talks into their microphone, and their words are transcribed live, as they speak. Only one voice ever talks back: the interviewer. Behind it, a few listeners keep notes. A <b>memory</b> agent logs what the candidate has claimed and notices when something doesn't fit what they said earlier or what's in their profile. A <b>director</b> reads the room: is the candidate relaxed or under strain? A <b>scorer</b> tracks how much the team has learned about each focus area. A <b>market</b> agent searches the web for what teams are doing in the area being discussed.</p>
+    <p>Those notes feed the interviewer's <b>background mind</b>. While the candidate is still answering, four parts of it each suggest fully formed questions from their own angle. The director side thinks about the person: what they enjoyed, what was hard, why they made a choice, what they'd like to do next. The memory side thinks about what they said: a detail worth exploring, a link to something earlier, something that doesn't quite fit. The market side brings an observation from the industry. The plan side remembers what the team still needs to hear about. Together they make a <b>pool</b> of seven or eight questions, refreshed every few seconds as the answer grows. Separately, after every answer, an <b>understanding</b> of the candidate is rewritten from the whole conversation: their skills, how deep their knowledge goes, how they think, their personality, and what hasn't been shown yet.</p>
+    <p>When the candidate stops, a small model in the browser listens to the rhythm and intonation of their last few seconds to judge whether they've actually finished or are just pausing to think. Then the interviewer looks at its understanding of the person, the last question and answer, and the pool, and chooses. The key question it asks itself: would another question on this thread show something new, or would it go deeper than it needs to? Often a different direction, another part of their work or the person behind it, reveals more. It asks the chosen question exactly as written, with a few words linking it to what they just said, and its voice is heard about one and a half to two seconds after they finish.</p>
+    <p>After the interview, a strong model writes a report: a score for each focus area, backed by quotes, for a person to make the hiring decision. Separately, a model from a different family grades the interviewer itself out of 100, so the system can be improved. Every step can be inspected in the Agent traces window: every question that was suggested, which one was picked and why, and the understanding the interviewer was working from.</p>
 
     <h2 id="example" class="serif">An example</h2>
     <p>Imagine a candidate, Sam, interviewing for a forward-deployed engineer role: someone who embeds with customer teams to ship AI agents into production. Their profile says they built an evaluation pipeline for a client's support chatbot. The plan has four focus areas: shipping LLM systems to production, evaluation and safety, working with customers, and technical depth.</p>
-    <p><b>Minute 2.</b> The interviewer asks Sam to walk through the evaluation pipeline. Sam starts talking. After about eight words the planner's first round begins. The reader notes that Sam is answering directly and sounds relaxed. The balance gate sees it's early in the interview and Sam is at ease, so it leans <i>conversation</i>: no need to push yet. The options it gets back include going deeper into how test cases were chosen, asking what Sam enjoyed about the project, and stepping back to ask what the client actually needed. As Sam keeps talking, the round re-runs with the longer answer. Sam mentions, almost in passing, that they "had to talk the client out of shipping before the evals were green". The chooser picks the human move: <i>what was it like to push back on a client?</i> That's also evidence for the "working with customers" area, without it feeling like an interrogation.</p>
-    <p><b>Sam stops.</b> The end-of-turn model hears a falling, finished intonation and the sentence sounds complete, so the interviewer waits only about a third of a second. It says something like: "Telling a client 'not yet' is never easy. How did that conversation actually go?"</p>
-    <p><b>Minute 9.</b> Earlier Sam said they "owned the whole deployment". Now, describing an incident, they say "the client's platform team handled the rollout". Memory flags the difference as a tension and suggests a friendly way to ask about it. By now Sam is comfortable and the scorer shows "shipping to production" is still thin, so the balance gate leans <i>evidence</i> and says the tension must be on the list of options. The chooser picks it, and the interviewer says: "Earlier it sounded like you ran the deployment end to end, and here the platform team did the rollout. How did that split work?" It's curious, not a gotcha.</p>
-    <p><b>Minute 17.</b> Two areas still have little evidence and three minutes are left. The gate leans <i>evidence</i> and insists on covering the thinnest area, so the planner picks a bridge to the next plan question rather than another follow-up on the current story. When time is up, the interviewer thanks Sam and says the team will review it and be in touch.</p>
-    <p><b>Afterwards.</b> The report scores each area, quoting what Sam said, and notes the ownership question for a human to weigh. The eval checks the interviewer: did it ask one thing at a time, did it vary its moves, did it pick up the contradiction, did it stay neutral?</p>
+    <p><b>Minute 2.</b> The interviewer asks Sam to walk through the evaluation pipeline. Sam starts talking, and after a few seconds the pool begins to fill. Memory suggests "How did you choose which real tickets went into the test set?". The director suggests "What did you enjoy most about that project?". Market suggests "A lot of teams now run evals as a release gate. Did yours block a release?". The plan suggests a bridge to working with customers. As Sam keeps talking, the suggestions are rewritten. Sam mentions, almost in passing, that they "had to talk the client out of shipping before the evals were green", and memory now offers "What happened when you told the client it wasn't ready?".</p>
+    <p><b>Sam stops.</b> The understanding so far says Sam is clearly hands-on with evals, but how they work with customers hasn't been shown. A question about the test set would go one level deeper on something already clear, so the interviewer picks the memory question about the client: "Telling a client it wasn't ready, that's a hard conversation. What happened when you told them?"</p>
+    <p><b>Minute 9.</b> Earlier Sam said they "owned the whole deployment". Now, describing an incident, they say "the client's platform team handled the rollout". Memory flags the difference, and its questions include a curious one about it: "Earlier it sounded like you ran the deployment end to end, and here the platform team did the rollout. How did that split work?". Sam is relaxed, and ownership matters for this role, so the interviewer picks it. It's curious, not a gotcha.</p>
+    <p><b>Minute 13.</b> The last three questions were all about the same incident. The understanding now lists what's still missing: how Sam handles disagreement, and what they want to do next. The interviewer passes on another follow-up about the incident and picks the director's question: "Let's step back from the incident for a moment. If you could pick the next problem to work on, what would it be?"</p>
+    <p><b>Afterwards.</b> The report scores each area, quoting what Sam said, and notes the ownership question for a human to weigh. The eval checks the interviewer: one thing at a time, varied questions, the contradiction picked up, neutral throughout.</p>
 
     <h2 id="wrong" class="serif">What can go wrong</h2>
     <p>Every step is a guess, made quickly, by a model that only has words to go on. The main places where things can slip:</p>
     <ul>
       <li><b>Mishearing.</b> Transcription can get names, acronyms and jargon wrong ("Kafka" heard as "caf car"). Every agent then reasons about the wrong words, and memory can even flag a contradiction that was never said. Watch the live transcript; the traces show exactly what each agent heard.</li>
-      <li><b>Cutting in, or waiting too long.</b> A thoughtful pause can be mistaken for the end of an answer, and the interviewer starts talking over the candidate (it stops as soon as they speak again). The opposite also happens: a long, awkward silence after a clear finish. Background noise, a quiet microphone or a strong accent make this worse. The patience setting in the plan screen trades one risk for the other.</li>
-      <li><b>Planning not ready in time.</b> A planning round takes about five seconds. For very short answers, or when the model service is slow, the move is picked in a hurry at the pause, or by simple rules, or the interviewer falls back to deciding on its own, which tends to dig into the last sentence. The traces say, for every reply, which of these happened.</li>
-      <li><b>A choice made too early.</b> The move is chosen while the candidate is still talking. If they change direction in their last few sentences, the choice can be stale. A quick check catches the obvious cases (a question for the interviewer, sounding stuck), but not every turn.</li>
-      <li><b>Misreading the room.</b> The director and the balance gate judge mood from words alone: no face, no tone of voice. They can push for evidence when someone is quietly struggling, or stay chatty when the candidate wants to be challenged.</li>
-      <li><b>False contradictions.</b> People simplify, and "I owned it" and "the team did it" can both be true. Memory can flag those as tensions. That's why at most two are raised per interview, always as a curious question, never an accusation, and the report leaves the judgement to a person.</li>
-      <li><b>Wrong outside knowledge.</b> The market agent's web search can return something outdated, irrelevant or simply wrong, and the interviewer may repeat it as an observation.</li>
-      <li><b>The interviewer not doing what it was told.</b> Even with a clear move, the voice model can ask two questions at once, slip in praise ("great answer!"), or set the plan aside. Rules in the prompt reduce this; the eval measures how often it still happens.</li>
-      <li><b>Garbage in, garbage out.</b> Everything starts from the profile. If it's thin, out of date or wrong (overlapping jobs, missing dates, inflated titles), the plan asks about the wrong things, and memory measures the candidate against a profile that isn't accurate.</li>
-      <li><b>Slow or failing services.</b> Several AI services are called many times a minute. When one is slow or rate-limited, replies get slower, agents skip a beat, or the voice drops back to the browser's own speech. Interview state lives in the browser tab, so closing or reloading it ends the interview.</li>
+      <li><b>Cutting in, or waiting too long.</b> A thoughtful pause can be mistaken for the end of an answer, and the interviewer starts talking over the candidate (it stops as soon as they speak again). The opposite also happens: a long silence after a clear finish. Background noise, a quiet microphone or a strong accent make this worse. The patience setting in the plan screen trades one risk for the other.</li>
+      <li><b>A thin or stale pool.</b> For a very short answer, the background mind may not have caught up. The interviewer then chooses from questions written during the previous answer, or from a quick round on the final words. If the pool is empty, it falls back to deciding on its own, which tends to dig into the last sentence. The traces mark questions written "before this answer".</li>
+      <li><b>Swinging the other way.</b> The interviewer is told to consider other directions, and in tests it now picks "the person" or "another area" more often than "deeper". It can leave a thread one question too early, or ask several personal questions in a row.</li>
+      <li><b>A stale understanding.</b> The understanding is rewritten after each answer and takes a few seconds. For a quick exchange, the interviewer may be working from the picture one answer ago.</li>
+      <li><b>Misreading the room.</b> The director judges mood from words alone: no face, no tone of voice. The interviewer can push when someone is quietly struggling, or stay light when they want to be challenged.</li>
+      <li><b>False contradictions.</b> People simplify, and "I owned it" and "the team did it" can both be true. Memory can flag those anyway. That's why a contradiction is always asked as a curious question, never an accusation, and the report leaves the judgement to a person.</li>
+      <li><b>Wrong outside knowledge.</b> The market side can bring an observation that's outdated, irrelevant or simply wrong, and the interviewer may repeat it.</li>
+      <li><b>Not quite neutral.</b> The few linking words are written live and can still lean evaluative ("a precise way to pin it down"). Code drops a link with an obvious rating word, but not every way of praising has an obvious word.</li>
+      <li><b>Garbage in, garbage out.</b> Everything starts from the profile. If it's thin, out of date or wrong, the plan asks about the wrong things, and memory measures the candidate against a profile that isn't accurate.</li>
+      <li><b>Slow or failing services.</b> Several AI services are called many times a minute; the four question sources alone run every few seconds while the candidate talks. When a service is slow or rate-limited, replies get slower, the pool thins out, or the voice drops back to the browser's own speech. Interview state lives in the browser tab, so closing or reloading it ends the interview.</li>
       <li><b>The scores are not a verdict.</b> The report only sees what was said in this one conversation, through all of the steps above. It's evidence for a person to weigh, not a hiring decision.</li>
     </ul>
 
@@ -109,16 +110,16 @@
     <div class="steps-row">
       <div class="step-card"><b>1 · Profile</b><span class="mono">you paste it</span><p>The candidate's background: CV, projects, the role. It's what everything else is built from.</p></div>
       <div class="step-card"><b>2 · Plan</b><span class="mono">Claude Opus 5.5</span><p>Focus areas, main questions in an easy-to-hard arc, follow-up ideas and a scoring rubric. You can edit it.</p></div>
-      <div class="step-card"><b>3 · Interview</b><span class="mono">Sonnet 5.5 + agents</span><p>The live voice conversation. The interviewer speaks; four agents listen and pass notes to a planner, which picks the next move.</p></div>
+      <div class="step-card"><b>3 · Interview</b><span class="mono">Sonnet 5.5 + agents</span><p>The live voice conversation. The background mind suggests questions while the candidate talks; the interviewer chooses one and asks it.</p></div>
       <div class="step-card"><b>4 · Report</b><span class="mono">Claude Opus 5.5</span><p>Scores per focus area, backed by quotes from the transcript, for a human to decide.</p></div>
       <div class="step-card"><b>5 · Eval</b><span class="mono">GLM-5.3 + rules</span><p>Grades the interviewer itself, out of 100, so we can improve it. A different model family, so it's not marking its own work.</p></div>
     </div>
 
     <!-- 2 -->
-    <h2 id="room" class="serif">2. The room: one voice, a planner, four listeners</h2>
-    <p>Think of a senior interviewer with colleagues sitting in. Only the interviewer speaks. Four colleagues listen and take notes. A fifth, the planner, reads those notes while the candidate is still answering, weighs gathering evidence against keeping it a conversation, and hands the interviewer one next move. The interviewer says it in its own words.</p>
+    <h2 id="room" class="serif">2. The room: one voice, and a mind working in the background</h2>
+    <p>Think of an experienced interviewer. While the candidate talks, their mind is busy: noticing how the person is doing, remembering what they said earlier, thinking about the industry, keeping track of what still needs covering. Several possible next questions form. When the candidate finishes, the interviewer picks the one that fits best. Here, each of those strands of thought is a separate agent.</p>
     <figure>
-      <svg viewBox="0 0 960 460" role="img" aria-label="Conceptual diagram: the candidate talks with the interviewer; memory, director, scorer and market agents pass notes to a reply planner (reader, balance gate, options, chooser), which hands the interviewer one chosen move.">
+      <svg viewBox="0 0 960 470" role="img" aria-label="Conceptual diagram: the candidate talks with the interviewer. Director, memory, market and plan each suggest questions into a question pool; an understanding of the candidate is kept alongside. The interviewer chooses one question from the pool.">
         <defs>
           <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker>
           <marker id="ah-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--friend)"/></marker>
@@ -134,57 +135,58 @@
         <text class="lbl" x="331" y="176" text-anchor="middle">Interviewer</text>
         <text class="sub" x="331" y="195" text-anchor="middle">Claude Sonnet 5.5 (or Haiku)</text>
         <text class="sub" x="331" y="218" text-anchor="middle">the only voice the candidate hears</text>
-        <text class="sub" x="331" y="234" text-anchor="middle">says the chosen move,</text>
-        <text class="sub" x="331" y="250" text-anchor="middle">in its own words</text>
-        <!-- conversation arrows -->
+        <text class="sub" x="331" y="234" text-anchor="middle">chooses one question</text>
+        <text class="sub" x="331" y="250" text-anchor="middle">and links it to their answer</text>
         <path class="arrow v" d="M170 190 C 200 176, 210 176, 232 184"/>
         <path class="arrow v" d="M232 228 C 210 240, 200 240, 170 226"/>
         <text class="sub" x="201" y="166" text-anchor="middle">answers</text>
         <text class="sub" x="201" y="256" text-anchor="middle">questions</text>
-        <!-- planner -->
-        <rect class="accent" x="478" y="40" width="200" height="320" rx="18" style="fill-opacity:.5"/>
-        <text class="lbl" x="578" y="66" text-anchor="middle">Reply planner</text>
-        <text class="sub" x="578" y="82" text-anchor="middle">re-runs as the answer grows</text>
-        <rect class="box" x="494" y="96" width="168" height="52" rx="10"/><text class="lbl" x="506" y="117">Reader</text><text class="sub" x="506" y="134">what did this answer give?</text>
-        <rect class="box" x="494" y="160" width="168" height="52" rx="10"/><text class="lbl" x="506" y="181">Balance gate</text><text class="sub" x="506" y="198">evidence or conversation?</text>
-        <rect class="box" x="494" y="224" width="168" height="52" rx="10"/><text class="lbl" x="506" y="245">Options</text><text class="sub" x="506" y="262">4–5 possible moves</text>
-        <rect class="box" x="494" y="288" width="168" height="52" rx="10"/><text class="lbl" x="506" y="309">Chooser</text><text class="sub" x="506" y="326">picks one, and its tone</text>
-        <path class="arrow a" d="M578 148 L 578 157"/><path class="arrow a" d="M578 212 L 578 221"/><path class="arrow a" d="M578 276 L 578 285"/>
-        <!-- move to interviewer -->
-        <path class="arrow a" d="M494 314 C 460 314, 450 260, 430 240"/>
-        <text class="sub" x="440" y="300" text-anchor="middle" style="fill:var(--friend)">one move</text>
-        <!-- agents -->
-        <rect class="accent" x="726" y="20" width="222" height="80" rx="14"/>
-        <text class="lbl" x="740" y="46">Director · inner voice</text>
-        <text class="sub" x="740" y="66">reads the room: how they're doing,</text>
-        <text class="sub" x="740" y="82">what this moment needs</text>
-        <rect class="box" x="726" y="112" width="222" height="80" rx="14"/>
-        <text class="lbl" x="740" y="138">Memory · what they said</text>
-        <text class="sub" x="740" y="158">claims, contradictions, details</text>
-        <text class="sub" x="740" y="174">worth linking back to, open threads</text>
-        <rect class="box" x="726" y="204" width="222" height="80" rx="14"/>
-        <text class="lbl" x="740" y="230">Scorer · what we've learned</text>
-        <text class="sub" x="740" y="250">evidence per focus area, so the</text>
-        <text class="sub" x="740" y="266">planner knows what's still thin</text>
-        <rect class="box" x="726" y="296" width="222" height="80" rx="14"/>
-        <text class="lbl" x="740" y="322">Market · outside knowledge</text>
-        <text class="sub" x="740" y="342">searches the web (Exa) for what</text>
-        <text class="sub" x="740" y="358">teams do in this area</text>
-        <!-- notes to planner -->
-        <path class="arrow a" d="M722 60 C 700 70, 695 110, 682 130"/>
-        <path class="arrow a" d="M722 152 C 705 156, 695 175, 682 186"/>
-        <path class="arrow a" d="M722 244 C 705 244, 695 250, 682 250"/>
-        <path class="arrow a" d="M722 336 C 705 330, 695 320, 682 314"/>
-        <text class="sub" x="702" y="12" text-anchor="middle" style="fill:var(--friend)">notes</text>
-        <!-- conversation tap line -->
-        <path class="arrow" d="M201 268 C 201 395, 600 395, 836 395 L 836 380" stroke-dasharray="4 4"/>
-        <path class="arrow" d="M578 395 L 578 364" stroke-dasharray="4 4"/>
-        <text class="sub" x="380" y="416" text-anchor="middle">everyone hears the whole conversation</text>
-        <text class="sub" x="480" y="446" text-anchor="middle">The planner turns many notes into one move; the interviewer can still set it aside if the candidate's very last words call for it.</text>
+        <!-- pool -->
+        <rect class="accent" x="470" y="40" width="226" height="250" rx="18" style="fill-opacity:.5"/>
+        <text class="lbl" x="583" y="66" text-anchor="middle">Question pool</text>
+        <text class="sub" x="583" y="82" text-anchor="middle">7–8 questions, refreshed as they talk</text>
+        <rect class="box" x="484" y="94" width="198" height="40" rx="9"/><text class="sub" x="494" y="111" style="fill:var(--text)">person · What did you enjoy</text><text class="sub" x="494" y="126" style="fill:var(--text)">most about that project?</text>
+        <rect class="box" x="484" y="140" width="198" height="40" rx="9"/><text class="sub" x="494" y="157" style="fill:var(--text)">deeper · How did you choose</text><text class="sub" x="494" y="172" style="fill:var(--text)">the tickets for the test set?</text>
+        <rect class="box" x="484" y="186" width="198" height="40" rx="9"/><text class="sub" x="494" y="203" style="fill:var(--text)">connect · Earlier you said you</text><text class="sub" x="494" y="218" style="fill:var(--text)">owned the rollout. How…?</text>
+        <rect class="box" x="484" y="232" width="198" height="40" rx="9"/><text class="sub" x="494" y="249" style="fill:var(--text)">another area · When you embed</text><text class="sub" x="494" y="264" style="fill:var(--text)">with a customer team, how…?</text>
+        <path class="arrow a" d="M468 190 C 450 190, 445 200, 430 205"/>
+        <text class="sub" x="448" y="178" text-anchor="middle" style="fill:var(--friend)">pick</text>
+        <!-- understanding -->
+        <rect class="accent" x="470" y="306" width="226" height="64" rx="14"/>
+        <text class="lbl" x="484" y="330">Understanding</text>
+        <text class="sub" x="484" y="348">skills, depth, personality, what</text>
+        <text class="sub" x="484" y="362">hasn't shown yet · after each answer</text>
+        <path class="arrow a" d="M468 330 C 420 330, 380 300, 360 280"/>
+        <!-- sources -->
+        <rect class="accent" x="740" y="20" width="208" height="76" rx="14"/>
+        <text class="lbl" x="754" y="44">Director</text>
+        <text class="sub" x="754" y="62">the person: enjoyed, hard, why,</text>
+        <text class="sub" x="754" y="78">how they work, what next</text>
+        <rect class="accent" x="740" y="106" width="208" height="76" rx="14"/>
+        <text class="lbl" x="754" y="130">Memory</text>
+        <text class="sub" x="754" y="148">what they said: deeper, a link to</text>
+        <text class="sub" x="754" y="164">earlier, something that doesn't fit</text>
+        <rect class="accent" x="740" y="192" width="208" height="76" rx="14"/>
+        <text class="lbl" x="754" y="216">Market</text>
+        <text class="sub" x="754" y="234">an industry observation (Exa),</text>
+        <text class="sub" x="754" y="250">then their experience</text>
+        <rect class="accent" x="740" y="278" width="208" height="76" rx="14"/>
+        <text class="lbl" x="754" y="302">Plan + scorer</text>
+        <text class="sub" x="754" y="320">what the team still needs to hear</text>
+        <text class="sub" x="754" y="336">about, with a bridge</text>
+        <path class="arrow a" d="M736 58 C 715 60, 712 90, 700 110"/>
+        <path class="arrow a" d="M736 144 C 718 144, 712 150, 700 155"/>
+        <path class="arrow a" d="M736 230 C 718 230, 712 215, 700 210"/>
+        <path class="arrow a" d="M736 316 C 715 316, 712 270, 700 255"/>
+        <text class="sub" x="718" y="12" text-anchor="middle" style="fill:var(--friend)">suggest questions</text>
+        <!-- tap -->
+        <path class="arrow" d="M201 268 C 201 405, 600 405, 844 405 L 844 358" stroke-dasharray="4 4"/>
+        <text class="sub" x="380" y="426" text-anchor="middle">everyone hears the whole conversation</text>
+        <text class="sub" x="480" y="458" text-anchor="middle">No sorting in between: every suggested question reaches the interviewer, which makes the call.</text>
       </svg>
-      <figcaption>Blue: the conversation. Orange: private work behind the interviewer. The candidate never sees or hears the agents. With "Plan each reply in steps" turned off (or if no move is ready in time), the notes go straight to the interviewer and it decides on its own, the way it worked before the planner.</figcaption>
+      <figcaption>Blue: the conversation. Orange: the background mind. The candidate never sees or hears it. The plan screen can switch to the older reply planner, or to a single prompt that decides on its own; see <a href="#pool">choosing the next question</a>.</figcaption>
     </figure>
-    <div class="callout">Why not one big model doing everything? Because each job needs a different moment and a different kind of attention, and one prompt asked to weigh everything at once almost always takes the easy path: one more question on the last sentence. Splitting the work lets the slow thinking (reading the room, searching the web, checking for contradictions, weighing evidence against conversation, choosing a move) happen <i>while people are talking</i>, so the interviewer can reply in about a second and still sound like it has been paying close attention.</div>
+    <div class="callout">Why not one big model doing everything? Because one prompt asked to weigh everything at once almost always takes the easy path: one more question on the last sentence. Here each strand of thought has its own angle, so the questions on offer are naturally varied, and all the slow thinking happens <i>while the candidate is talking</i>. The interviewer's only job at the pause is a judgement call between a handful of ready questions.</div>
 
     <!-- 3 -->
     <h2 id="system" class="serif">3. The system</h2>
@@ -199,7 +201,7 @@
         <text class="sub" x="40" y="148">• plays the voice sentence by sentence</text>
         <text class="sub" x="40" y="168">• handles interruptions (barge-in)</text>
         <text class="sub" x="40" y="188">• schedules the agents (agents.js)</text>
-        <text class="sub" x="40" y="208">• builds the briefing for each turn</text>
+        <text class="sub" x="40" y="208">• keeps the question pool (pool.js)</text>
         <text class="sub" x="40" y="228">• interviewer panel, transcript, report</text>
         <text class="sub" x="40" y="248">• saved interviews (this browser only)</text>
         <rect class="accent" x="40" y="280" width="250" height="70" rx="12"/>
@@ -210,21 +212,22 @@
         <text class="lbl" x="390" y="60">Vercel function</text>
         <text class="sub" x="390" y="78">api/[route].js · one function</text>
         <text class="sub" x="390" y="108">/plan · /turn (streams)</text>
-        <text class="sub" x="390" y="128">/observe (memory, scorer,</text>
-        <text class="sub" x="390" y="144">   director)</text>
+        <text class="sub" x="390" y="128">/observe (memory, scorer, director,</text>
+        <text class="sub" x="390" y="144">   question ideas, understanding)</text>
         <text class="sub" x="390" y="164">/market · /candidate</text>
         <text class="sub" x="390" y="184">/tts · /stt-token · /transcribe</text>
         <text class="sub" x="390" y="204">/report · /eval</text>
         <text class="sub" x="390" y="224">/avatar-session · /health</text>
         <text class="sub" x="390" y="262">holds all API keys</text>
-        <text class="sub" x="390" y="280">prompts live in lib/prompts.js,</text>
-        <text class="sub" x="390" y="296">lib/agents.js, lib/evals.js</text>
+        <text class="sub" x="390" y="280">prompts live in lib/pool.js,</text>
+        <text class="sub" x="390" y="296">lib/prompts.js, lib/agents.js,</text>
+        <text class="sub" x="390" y="312">lib/planner.js, lib/evals.js</text>
 
         <rect class="ext" x="670" y="30" width="270" height="110" rx="14"/>
         <text class="lbl" x="688" y="56">OpenRouter · language models</text>
-        <text class="sub" x="688" y="78">Sonnet 5.5 interviewer · Opus 5.5 plan, report</text>
-        <text class="sub" x="688" y="96">Haiku 5.5 director · Inkling-2-mini agents</text>
-        <text class="sub" x="688" y="114">Qwen4-35B test candidate · GLM-5.3 eval</text>
+        <text class="sub" x="688" y="78">Sonnet 5.5 interviewer, understanding</text>
+        <text class="sub" x="688" y="96">Opus 5.5 plan, report · Haiku 5.5 ideas, director</text>
+        <text class="sub" x="688" y="114">Inkling-2-mini agents · Qwen4 test · GLM-5.3 eval</text>
         <rect class="ext" x="670" y="155" width="270" height="70" rx="14"/>
         <text class="lbl" x="688" y="181">ElevenLabs · voice</text>
         <text class="sub" x="688" y="201">Flash v2.5 speech · Scribe transcription</text>
@@ -251,7 +254,7 @@
     <h2 id="turn" class="serif">4. One turn, step by step</h2>
     <p>The key idea: almost all the thinking happens <b>while someone is talking</b>. Nothing sits between the candidate finishing and the interviewer replying except the reply itself.</p>
     <figure>
-      <svg viewBox="0 0 960 420" role="img" aria-label="Swimlane flow of one conversational turn across candidate, browser, agents, interviewer and voice lanes.">
+      <svg viewBox="0 0 960 420" role="img" aria-label="Swimlane flow of one conversational turn across candidate, browser, agents, interviewer and voice lanes: questions are suggested while the candidate answers, and the interviewer chooses one at the end.">
         <rect class="lanebg" x="0" y="10" width="960" height="70" opacity=".55"/>
         <rect class="lanebg" x="0" y="150" width="960" height="70" opacity=".55"/>
         <rect class="lanebg" x="0" y="290" width="960" height="70" opacity=".55"/>
@@ -269,11 +272,11 @@
         <!-- agents -->
         <rect class="accent" x="150" y="160" width="128" height="50" rx="10"/><text class="lbl" x="160" y="182">③ memory</text><text class="sub" x="160" y="199">every ~12 words</text>
         <rect class="accent" x="284" y="160" width="128" height="50" rx="10"/><text class="lbl" x="294" y="182">③ director</text><text class="sub" x="294" y="199">every ~25 words</text>
-        <rect class="accent" x="418" y="160" width="184" height="50" rx="10"/><text class="lbl" x="428" y="182">③ planner picks a move</text><text class="sub" x="428" y="199">after 8 words, then every ~15</text>
+        <rect class="accent" x="418" y="160" width="184" height="50" rx="10"/><text class="lbl" x="428" y="182">③ questions suggested</text><text class="sub" x="428" y="199">director · memory · market · plan</text>
         <rect class="accent" x="610" y="160" width="110" height="50" rx="10"/><text class="lbl" x="622" y="182">⑥ scorer</text><text class="sub" x="622" y="199">after the answer</text>
-        <rect class="accent" x="728" y="160" width="207" height="50" rx="10"/><text class="lbl" x="740" y="182">⑦ market search + director</text><text class="sub" x="740" y="199">prepare for the next turn</text>
+        <rect class="accent" x="728" y="160" width="207" height="50" rx="10"/><text class="lbl" x="740" y="182">⑦ understanding, market</text><text class="sub" x="740" y="199">prepare for the next turn</text>
         <!-- interviewer -->
-        <rect class="voice" x="560" y="235" width="200" height="45" rx="10"/><text class="lbl" x="572" y="255">⑤ says the chosen move</text><text class="sub" x="572" y="271">streams word by word</text>
+        <rect class="voice" x="560" y="235" width="200" height="45" rx="10"/><text class="lbl" x="572" y="255">⑤ chooses a question</text><text class="sub" x="572" y="271">and links it to their answer</text>
         <!-- voice -->
         <rect class="voice" x="610" y="305" width="120" height="40" rx="10"/><text class="lbl" x="620" y="330">first sentence</text>
         <rect class="voice" x="735" y="305" width="200" height="40" rx="10"/><text class="lbl" x="747" y="330">rest, as it streams</text>
@@ -284,7 +287,7 @@
         <path class="arrow a" d="M456 137 L 456 157"/>
         <path class="arrow" d="M595 137 C 610 180, 610 210, 620 232"/>
         <path class="arrow a" d="M500 212 C 510 245, 530 255, 556 257"/>
-        <text class="sub" x="420" y="250" style="fill:var(--friend)">notes → the move</text>
+        <text class="sub" x="420" y="250" style="fill:var(--friend)">the pool</text>
         <path class="arrow v" d="M660 282 L 660 302"/>
         <path class="arrow" d="M940 325 L 952 325 Q 956 325 956 315 L 956 80 Q 956 70 946 68 L 940 68"/>
         <!-- time axis -->
@@ -292,7 +295,7 @@
         <text class="sub" x="130" y="405">time →</text>
         <text class="sub" x="525" y="405" text-anchor="middle">answer ends</text>
         <path class="grid" d="M535 375 L 535 395"/>
-        <text class="sub" x="640" y="405" text-anchor="middle">~1–1.5 s: first words heard</text>
+        <text class="sub" x="640" y="405" text-anchor="middle">~1.5–2 s: first words heard</text>
         <path class="grid" d="M612 375 L 612 395"/>
       </svg>
       <figcaption>Orange boxes run in the background and never delay the reply. If a note isn't ready in time, the interviewer uses the previous one and the late note waits for the next turn.</figcaption>
@@ -300,119 +303,131 @@
     <ol>
       <li><b>The candidate answers.</b> Their audio streams to ElevenLabs Scribe and comes back as live text.</li>
       <li><b>Live transcript.</b> The interviewer panel shows the words as they're spoken.</li>
-      <li><b>Agents listen mid-answer.</b> Memory re-reads the answer every ~12 new words (so a contradiction is usually spotted before they finish); the director re-reads every ~25 words.</li>
-      <li><b>The next move is planned mid-answer</b> (reply planner, on by default; see <a href="#planner">how the next move is planned</a> below). After the first 8 words, then every ~15 new words: a <i>reader</i> notes what the answer gives; a <i>balance gate</i> decides whether the next move should gather evidence or build the conversation; an <i>options</i> step lists 4–5 possible moves of different kinds; a <i>chooser</i> picks one. At the pause, whatever was chosen is used, checked quickly if the last words could change it.</li>
-      <li><b>End of answer.</b> At the first pause, an end-of-turn model (Smart Turn v3, running in the browser) listens to the last 8 seconds of audio, the intonation and rhythm, not just the words, and estimates whether they've finished. Combined with the words: about 0.3 seconds of quiet when the model is confident and the sentence sounds complete, 0.7 seconds when it's fairly sure, 1.2 seconds when the model and the words disagree, about 2 seconds when both say they're mid-thought ("and…", "um…"; adjustable in the plan screen), and 7 seconds after "let me think". Without the model, the word-based timings alone. From a 0.25-second pause the reply is already prepared speculatively, and thrown away if they keep talking.</li>
-      <li><b>The interviewer replies.</b> With a planned move, it only has to say it: a short prompt with the conversation, the move, why, and the tone, plus the rules that are always true. It may set the plan aside if the candidate's very last words call for it, and that's recorded. Without a plan (planner off, or nothing ready in time), it gets the plan, the transcript, coverage, threads, the briefing and the director's note, and decides on its own; either way it streams back its words first, then its decision (follow up, next question, answer them, or wrap up), so speech can start sooner. Claude Sonnet 5.5 by default; Haiku 5.5 can be chosen in the plan screen for a faster reply. A short "mm-hm" can play while it thinks.</li>
+      <li><b>The background mind works mid-answer.</b> Memory re-reads the answer every ~12 new words (so a contradiction is usually spotted before they finish); the director re-reads every ~25 words. After the first 8 words, and then every ~15 new words, the four question sources (director, memory, market, plan) each suggest 1–3 questions, side by side. Each source's new questions replace its previous ones, so the pool always reflects the answer so far. See <a href="#pool">choosing the next question</a>.</li>
+      <li><b>End of answer.</b> At the first pause, an end-of-turn model (Smart Turn v3, running in the browser) listens to the last 8 seconds of audio, the intonation and rhythm, not just the words, and estimates whether they've finished. Combined with the words: about 0.3 seconds of quiet when the model is confident and the sentence sounds complete, 0.7 seconds when it's fairly sure, 1.2 seconds when the model and the words disagree, about 2 seconds when both say they're mid-thought ("and…", "um…"; adjustable in the plan screen), and 7 seconds after "let me think". From a 0.25-second pause the reply is already prepared speculatively, and thrown away if they keep talking.</li>
+      <li><b>The interviewer chooses.</b> It gets its understanding of the candidate, the last question and answer, the time, and the whole pool. It picks one question and writes a few linking words; the question is asked exactly as written. One short call: Claude Sonnet 5.5 by default, Haiku 5.5 in the plan screen for a faster reply. A short "mm-hm" can play while it decides. With an empty pool, after a silence, or when time is up, it decides on its own with the single prompt instead.</li>
       <li><b>Scorer updates</b> the evidence per focus area.</li>
-      <li><b>While the interviewer is speaking,</b> the market agent searches the web for the topic and the director prepares its read for the next turn.</li>
-      <li><b>Voice.</b> Each sentence is sent to ElevenLabs as soon as it's complete, and its audio starts playing as soon as the first part arrives, rather than after the whole sentence. If the candidate starts talking, the voice stops (barge-in) and only the words actually spoken go into the transcript.</li>
+      <li><b>While the interviewer is speaking,</b> the understanding of the candidate is rewritten from the whole conversation, the market agent searches the web for the topic, and the director prepares its read for the next turn.</li>
+      <li><b>Voice.</b> The reply goes to ElevenLabs sentence by sentence, and audio starts playing as soon as the first part arrives. If the candidate starts talking, the voice stops (barge-in) and only the words actually spoken go into the transcript.</li>
     </ol>
 
-    <h3 id="planner">How the next move is planned</h3>
-    <p>One prompt asked to weigh everything at once (the last answer, memory, the director, market notes, the plan, the time) almost always takes the easy path: one more question on the last sentence. So the decision is split into small steps, each with one job, and the balance between <b>gathering evidence</b> and <b>having a conversation</b> is decided on its own, before any options are written.</p>
+    <h3 id="pool">Choosing the next question</h3>
+    <p>This is the heart of the interviewer. The decision is split in two: a background mind that <i>proposes</i>, and an interviewer that <i>chooses</i>.</p>
     <figure>
-      <svg viewBox="0 0 960 436" role="img" aria-label="Timeline of the reply planner: options are seeded while the interviewer asks, planning rounds run while the candidate answers, and at the pause the move is taken from the latest choice or picked quickly by the balance lean.">
-        <rect class="lanebg" x="0" y="10" width="250" height="300" opacity=".55"/>
-        <rect class="lanebg" x="590" y="10" width="370" height="300" opacity=".55"/>
+      <svg viewBox="0 0 960 400" role="img" aria-label="Timeline: while the interviewer asks, the understanding is rewritten; while the candidate answers, four sources suggest questions in rounds; at the pause the interviewer chooses one from the pool.">
+        <rect class="lanebg" x="0" y="10" width="232" height="290" opacity=".55"/>
+        <rect class="lanebg" x="600" y="10" width="360" height="290" opacity=".55"/>
         <text class="lane" x="14" y="32">While the interviewer asks</text>
-        <text class="lane" x="264" y="32">While the candidate answers</text>
-        <text class="lane" x="604" y="32">At the pause (answer ends)</text>
-        <!-- seed -->
-        <rect class="accent" x="14" y="52" width="104" height="50" rx="10"/><text class="lbl" x="24" y="74">Balance</text><text class="sub" x="24" y="91">evidence or talk?</text>
-        <rect class="accent" x="132" y="52" width="104" height="50" rx="10"/><text class="lbl" x="142" y="74">Options</text><text class="sub" x="142" y="91">a first set</text>
-        <path class="arrow a" d="M118 77 L 129 77"/>
-        <text class="sub" x="14" y="124">ready in case the answer is short</text>
+        <text class="lane" x="246" y="32">While the candidate answers</text>
+        <text class="lane" x="614" y="32">At the pause</text>
+        <!-- understanding -->
+        <rect class="accent" x="14" y="52" width="204" height="74" rx="12"/>
+        <text class="lbl" x="26" y="74">Understanding</text>
+        <text class="sub" x="26" y="92">rewritten from the whole</text>
+        <text class="sub" x="26" y="108">conversation (~5 s)</text>
+        <rect class="box" x="14" y="140" width="204" height="74" rx="12"/>
+        <text class="lbl" x="26" y="162">Pool carries over</text>
+        <text class="sub" x="26" y="180">last answer's questions stay</text>
+        <text class="sub" x="26" y="196">until each source writes anew</text>
         <!-- rounds -->
-        <rect class="box" x="264" y="52" width="312" height="132" rx="12"/>
-        <text class="lbl" x="276" y="72">One planning round (~5 s)</text>
-        <rect class="accent" x="276" y="84" width="68" height="44" rx="9"/><text class="lbl" x="284" y="104">Reader</text><text class="sub" x="284" y="119">~1 s</text>
-        <rect class="accent" x="352" y="84" width="68" height="44" rx="9"/><text class="lbl" x="358" y="104">Balance</text><text class="sub" x="358" y="119">~0.5 s</text>
-        <rect class="accent" x="428" y="84" width="68" height="44" rx="9"/><text class="lbl" x="434" y="104">Options</text><text class="sub" x="434" y="119">~2.5 s</text>
-        <rect class="accent" x="504" y="84" width="64" height="44" rx="9"/><text class="lbl" x="509" y="104">Chooser</text><text class="sub" x="509" y="119">~1.5 s</text>
-        <path class="arrow a" d="M344 106 L 349 106"/><path class="arrow a" d="M420 106 L 425 106"/><path class="arrow a" d="M496 106 L 501 106"/>
-        <text class="sub" x="276" y="150">first after 8 words, again every ~15 new words;</text>
-        <text class="sub" x="276" y="166">each new choice replaces the last one</text>
-        <!-- live words -->
-        <rect class="voice" x="264" y="204" width="312" height="34" rx="10"/><text class="lbl" x="276" y="226">live words from the candidate</text>
-        <path class="arrow v" d="M420 202 L 420 188"/>
-        <!-- pause ladder -->
-        <rect class="box" x="604" y="52" width="342" height="40" rx="9"/><text class="lbl" x="614" y="70">1. A choice is ready → use it</text><text class="sub" x="614" y="85">quick check only if the last words ask something or sound stuck</text>
-        <rect class="box" x="604" y="98" width="342" height="40" rx="9"/><text class="lbl" x="614" y="116">2. The chooser is mid-decision → wait</text><text class="sub" x="614" y="131">up to 1.2 s for it to finish</text>
-        <rect class="box" x="604" y="144" width="342" height="40" rx="9"/><text class="lbl" x="614" y="162">3. No choice yet (short answer) → quick pick</text><text class="sub" x="614" y="177">small model, follows the balance lean, ≤1.5 s</text>
-        <rect class="box" x="604" y="190" width="342" height="40" rx="9"/><text class="lbl" x="614" y="208">4. Still nothing → rule-based pick</text><text class="sub" x="614" y="223">required option, else the lean; never a 3rd "deeper"</text>
-        <rect class="box" x="604" y="236" width="342" height="40" rx="9"/><text class="lbl" x="614" y="254">5. No options at all → interviewer decides alone</text><text class="sub" x="614" y="269">the single-prompt way, as before the planner</text>
-        <path class="arrow a" d="M576 110 C 588 110, 592 72, 601 72"/>
-        <path class="arrow a" d="M184 104 L 184 272 Q 184 282 194 282 L 580 282 Q 590 282 590 272 L 590 174 Q 590 164 598 164 L 601 164"/>
-        <text class="sub" x="200" y="300" style="fill:var(--friend)">the first set of options, if no round has finished</text>
-        <!-- speaker -->
-        <rect class="voice" x="604" y="330" width="342" height="50" rx="10"/><text class="lbl" x="616" y="352">Interviewer says the chosen move</text><text class="sub" x="616" y="369">short prompt: the move, why, the tone; may set it aside</text>
-        <path class="arrow v" d="M775 280 L 775 327"/>
-        <!-- time axis -->
-        <path class="grid" d="M14 400 L 946 400"/>
-        <text class="sub" x="14" y="420">time →</text>
-        <path class="grid" d="M590 390 L 590 410"/><text class="sub" x="590" y="426" text-anchor="middle">answer ends</text>
+        <rect class="box" x="246" y="52" width="340" height="162" rx="12"/>
+        <text class="lbl" x="258" y="72">One round (~1–2 s), sources side by side</text>
+        <rect class="accent" x="258" y="84" width="76" height="40" rx="9"/><text class="lbl" x="266" y="109">Director</text>
+        <rect class="accent" x="340" y="84" width="76" height="40" rx="9"/><text class="lbl" x="348" y="109">Memory</text>
+        <rect class="accent" x="422" y="84" width="76" height="40" rx="9"/><text class="lbl" x="430" y="109">Market</text>
+        <rect class="accent" x="504" y="84" width="70" height="40" rx="9"/><text class="lbl" x="514" y="109">Plan</text>
+        <text class="sub" x="258" y="148">each writes 1–3 ready-to-ask questions, tagged:</text>
+        <text class="sub" x="258" y="164">person · deeper · connect · another area</text>
+        <text class="sub" x="258" y="184">first after 8 words, again every ~15 new words;</text>
+        <text class="sub" x="258" y="200">a source's new questions replace its old ones</text>
+        <rect class="voice" x="246" y="232" width="340" height="34" rx="10"/><text class="lbl" x="258" y="254">live words from the candidate</text>
+        <path class="arrow v" d="M416 230 L 416 218"/>
+        <!-- pause -->
+        <rect class="box" x="614" y="52" width="332" height="58" rx="10"/>
+        <text class="lbl" x="626" y="72">The interviewer reads</text>
+        <text class="sub" x="626" y="90">understanding · last question and answer</text>
+        <text class="sub" x="626" y="104">time · every question in the pool</text>
+        <rect class="box" x="614" y="118" width="332" height="58" rx="10"/>
+        <text class="lbl" x="626" y="138">and asks itself</text>
+        <text class="sub" x="626" y="156">would this thread show something new,</text>
+        <text class="sub" x="626" y="170">or would another direction reveal more?</text>
+        <rect class="box" x="614" y="184" width="332" height="58" rx="10"/>
+        <text class="lbl" x="626" y="204">then answers with</text>
+        <text class="sub" x="626" y="222">a pick, a few linking words, and why</text>
+        <text class="sub" x="626" y="236">(its own question only if none fits)</text>
+        <path class="arrow a" d="M586 132 C 596 132, 600 82, 611 82"/>
+        <path class="arrow a" d="M218 80 C 300 -10, 560 -10, 611 72"/>
+        <!-- speak -->
+        <rect class="voice" x="614" y="318" width="332" height="54" rx="12"/>
+        <text class="lbl" x="626" y="340">Spoken: link + the question, as written</text>
+        <text class="sub" x="626" y="358">code drops a link that rates the candidate</text>
+        <path class="arrow v" d="M780 246 L 780 315"/>
+        <path class="grid" d="M14 386 L 946 386"/>
+        <path class="grid" d="M600 376 L 600 396"/>
+        <text class="sub" x="14" y="380">time →</text>
       </svg>
-      <figcaption>Orange steps run in the background. The traces window shows, under each interviewer reply, which of the five paths decided its move.</figcaption>
+      <figcaption>Orange steps run in the background. In the traces window, each interviewer reply shows the whole pool with the picked question marked, why it was picked, and the understanding it was given.</figcaption>
     </figure>
     <ul>
-      <li><b>Reader</b> (small, fast model): what did this answer give? Answered or not, anything new, hedging, mood, a question for the interviewer, whether the topic is done.</li>
-      <li><b>Balance gate</b> (small model): should the next move <i>gather evidence</i> (go deeper, raise a contradiction, move to a thin area) or <i>build the conversation</i> (the human side, look ahead, connect to something earlier, an industry insight, give them room), or either? It's given the facts worked out in code: how far into the interview, which focus areas are still thin, whether a contradiction is waiting, the candidate's mood and comfort, and the mix of recent moves. It can also insist on one thing: "raise this contradiction" or "cover this area". Early on and when the candidate is strained, it leans conversation; late with thin areas, or with a contradiction while they're at ease, it leans evidence.</li>
-      <li><b>Options</b>: 4–5 possible next moves, each a different kind, shaped by the lean. Whatever the gate insisted on is always on the list (added in code if the model left it out). One question per move.</li>
-      <li><b>Chooser</b> (larger model): picks one, with the lean, the room, the time and the recent moves in mind; never a third "deeper" in a row; says how it should feel.</li>
-      <li><b>At the pause</b>: the five paths in the diagram, in order. Earlier versions started the first round only after 20 words, so a short answer often ended before any choice and the first option ("deeper") won by default; now the first round starts after 8 words, and a short answer gets a quick pick that follows the balance lean.</li>
+      <li><b>Every question is fully formed.</b> The sources don't hand over vague intents like "go deeper on testing"; they write the actual question, one ask, neutral, in spoken English. Code trims any second ask ("…and how did you…") and any opening "Thanks" or "Interesting".</li>
+      <li><b>No sorting in between.</b> Every question reaches the interviewer. Earlier versions had code rank and shortlist the questions; in tests that made it more predictable but also cut good options, so the judgement is left to the interviewer.</li>
+      <li><b>The understanding is what breaks the "always deeper" habit.</b> It ends with what the conversation hasn't shown yet (collaboration, handling disagreement, what they want next…). With it, the interviewer can see when a thread has given what it will, and that a different direction would teach the team more.</li>
+      <li><b>The question is asked as written.</b> The interviewer only writes the few words before it. That keeps each turn to one question and stops praise creeping in; a link with an obvious rating word ("great", "solid", "makes sense") is dropped by code.</li>
     </ul>
+    <p><b>How this came about.</b> A single prompt that weighed everything at once (the last answer, memory, the director, market notes, the plan, the time) almost always took the easy path: one more question on the last sentence, about two thirds of the time in test interviews. A step-by-step planner (read the answer, balance evidence against conversation, list moves, choose) helped, but its plans often finished too late for short answers. On the same 13 moments from test interviews, a version that let the interviewer pick and freely reword went deeper 9 times; with the understanding of the candidate added, once. In two full test interviews with the pool, the interviewer's picks were 8 about the person, 4 in another area, 3 linking back to earlier, 3 deeper and 1 of its own, and the eval scored the interviews 86–88 (against 73–85 for the planner on the same test candidates). These are small samples: read them as a direction, not proof.</p>
+    <p><b>Other modes.</b> "How the interviewer decides its next question" on the plan screen can switch to the <i>reply planner</i> (reader, balance gate, options, chooser, final check, then the interviewer says the chosen move) or to the <i>single prompt</i> (the interviewer decides on its own from all the notes). They're kept for comparison.</p>
 
     <!-- 5 -->
     <h2 id="agents" class="serif">5. The agents</h2>
     <table class="spec">
       <thead><tr><th>Agent</th><th>Model</th><th>When it runs</th><th>What it produces</th><th>How it's used</th></tr></thead>
       <tbody>
-        <tr><td><b>Reader</b></td><td>Qwen4-35B (no reasoning)</td><td>mid-answer: after 8 words, then every ~15</td><td>what the answer gives: answered or not, anything new, hedging, mood, a question for the interviewer, whether the topic is done, hooks worth following</td><td>input to the balance gate, the options and the chooser</td></tr>
-        <tr><td><b>Balance gate</b></td><td>Qwen4-35B (no reasoning)</td><td>while the interviewer asks, then each planning round</td><td>lean (evidence, conversation or either), optionally one must ("raise t1", "cover fa2"), and why</td><td>shapes the options; its must is always one of them; shown in "Next move"</td></tr>
-        <tr><td><b>Options</b></td><td>Claude Haiku 5.5</td><td>while the interviewer asks, then after each reader run</td><td>4–5 possible next moves, each a different kind, each a one-line intent with a reason and the note it uses</td><td>the choices the chooser picks from; shown in the panel as "Next move"</td></tr>
-        <tr><td><b>Chooser</b></td><td>Claude Sonnet 5.5</td><td>after each options run</td><td>which move, why, and how it should feel</td><td>becomes the interviewer's plan for its next turn</td></tr>
-        <tr><td><b>Final check</b></td><td>Claude Haiku 5.5 (no reasoning)</td><td>at the pause: if the last words might change the choice, or if there is no choice yet</td><td>keep the choice, or switch (to answering their question, or giving them room); with no choice yet, picks one by the balance lean</td><td>the move the interviewer says</td></tr>
-        <tr><td><b>Director</b></td><td>Claude Haiku 5.5</td><td>mid-answer, and while the interviewer speaks</td><td>a short note in plain prose: the candidate's state, what this moment needs, how the next turn should feel; plus a running read of the candidate and a comfort level</td><td>given to the interviewer as its "inner voice"; shown in the panel with a comfort tag</td></tr>
-        <tr><td><b>Memory</b></td><td>Inkling-2-mini</td><td>mid-answer (every ~12 words) and after each answer</td><td>a log of concrete claims, tensions with earlier answers or the profile (with a suggested friendly line), callbacks, open threads</td><td>at most 2 contradictions raised per interview, each offered for 2 turns; threads give natural bridges</td></tr>
-        <tr><td><b>Scorer</b></td><td>Inkling-2-mini</td><td>after each answer</td><td>evidence 0–3 per focus area, a provisional level, quotes</td><td>the coverage bars; tells the interviewer where evidence is thin</td></tr>
-        <tr><td><b>Market</b></td><td>Inkling-2-mini + Exa</td><td>while the interviewer speaks</td><td>a search query, then 1–2 insights from recent sources, each with a lead-in question and the source</td><td>offered after 2 answers, never back to back, only on the current topic, never in the last 2 minutes or after a silence</td></tr>
+        <tr><td><b>Ideas · director</b></td><td>Claude Haiku 5.5 (no reasoning)</td><td>mid-answer: after 8 words, then every ~15</td><td>2 questions about the person or an untouched part of their profile, tagged person / another area</td><td>into the question pool</td></tr>
+        <tr><td><b>Ideas · memory</b></td><td>Claude Haiku 5.5 (no reasoning)</td><td>same rounds</td><td>2–3 questions: deeper on a specific detail, or connecting to something earlier, or asking about something that doesn't fit; with the memory note it uses</td><td>into the pool; a used note is marked, so a contradiction isn't raised twice</td></tr>
+        <tr><td><b>Ideas · market</b></td><td>Claude Haiku 5.5 (no reasoning)</td><td>same rounds</td><td>1–2 questions that share an industry observation (from the market agent's sources when there are any), then ask about their experience</td><td>into the pool</td></tr>
+        <tr><td><b>Ideas · plan</b></td><td>Claude Haiku 5.5 (no reasoning)</td><td>same rounds</td><td>1 unasked plan question, preferring thin areas, with a bridge from the conversation, and its plan question id</td><td>into the pool; when picked, the plan moves on to that question</td></tr>
+        <tr><td><b>Understanding</b></td><td>Claude Sonnet 5.5</td><td>at the start, then after each answer</td><td>under 200 words: skills, depth and where it thins, how they think, personality, and what hasn't been shown yet</td><td>given to the interviewer when it chooses; shown in the panel</td></tr>
+        <tr><td><b>Interviewer</b></td><td>Claude Sonnet 5.5 (or Haiku 5.5)</td><td>at the end of each answer</td><td>which question, a few linking words, and why</td><td>the question is spoken as written, after the link</td></tr>
+        <tr><td><b>Director</b></td><td>Claude Haiku 5.5</td><td>mid-answer, and while the interviewer speaks</td><td>a short note in plain prose: the candidate's state, what this moment needs; plus a running read of the candidate and a comfort level</td><td>feeds the director's questions; shown in the panel with a comfort tag</td></tr>
+        <tr><td><b>Memory</b></td><td>Inkling-2-mini</td><td>mid-answer (every ~12 words) and after each answer</td><td>a log of concrete claims, tensions with earlier answers or the profile (with a suggested friendly line), callbacks, open threads</td><td>feeds memory's questions; at most 2 contradictions offered per interview</td></tr>
+        <tr><td><b>Scorer</b></td><td>Inkling-2-mini</td><td>after each answer</td><td>evidence 0–3 per focus area, a provisional level, quotes</td><td>the coverage bars; tells the plan's questions where evidence is thin</td></tr>
+        <tr><td><b>Market</b></td><td>Inkling-2-mini + Exa</td><td>while the interviewer speaks</td><td>a search query, then 1–2 insights from recent sources</td><td>feeds market's questions; offered after 2 answers, only on the current topic</td></tr>
         <tr><td><b>Test candidate</b></td><td>Qwen4-35B</td><td>when a test candidate is selected</td><td>answers in character from the profile (strong, terse, nervous, inconsistent)</td><td>lets you watch a whole interview without a microphone</td></tr>
       </tbody>
     </table>
-    <p>The interviewer uses <b>at most one briefing item per turn</b> and reports which one it used, so the panel can mark it "raised ✓" or "shared ✓".</p>
+    <p class="muted small">Reply planner mode only: Reader (Qwen4-35B), Balance gate (Qwen4-35B), Options (Haiku 5.5), Chooser (Sonnet 5.5), Final check (Haiku 5.5), then the interviewer says the chosen move.</p>
 
     <!-- 6 -->
     <h2 id="prompt" class="serif">6. What the interviewer sees each turn</h2>
-    <p>With the planner on (the default), the interviewer gets a short prompt: the decision has already been made, so its only job is to say the move well. Without a planned move (planner off, or nothing ready in time), it gets everything and decides on its own, the way it worked before.</p>
+    <p>The interviewer's prompt is short. Its instructions say: you're in a live conversation, your job is to understand the candidate and gather what the team needs, and you're evaluated on it; your background mind has suggested questions; choose the one that fits most naturally, asking whether the same thread would show something new or go unnecessarily deeper; link it to their answer in a few words, without rating them.</p>
     <figure>
-      <svg viewBox="0 0 960 370" role="img" aria-label="Two stacks of inputs: with the planner, the interviewer gets its role, the candidate, the transcript and one chosen move; without it, it gets the plan, coverage, briefing and director note and decides itself. Both produce what it says, then its decision.">
-        <text class="lbl" x="20" y="20">With the planner (default)</text>
-        <text class="lbl" x="490" y="20">Without a planned move</text>
-        <rect class="box" x="20" y="34" width="440" height="40" rx="10"/><text class="lbl" x="36" y="59">Who it is, how to say a move, the fixed rules</text>
-        <rect class="box" x="20" y="80" width="440" height="40" rx="10"/><text class="lbl" x="36" y="105">The candidate summary</text>
-        <rect class="box" x="20" y="126" width="440" height="40" rx="10"/><text class="lbl" x="36" y="151">The transcript so far</text>
-        <rect class="accent" x="20" y="172" width="440" height="58" rx="10"/><text class="lbl" x="36" y="194">The chosen move: kind, what to do, why, the tone</text><text class="sub" x="36" y="213">plus the note it uses, or the plan question to move to</text>
-        <rect class="accent" x="20" y="236" width="440" height="40" rx="10"/><text class="lbl" x="36" y="261">Time, and limits (time up, silent twice)</text>
-        <rect class="box" x="490" y="34" width="440" height="40" rx="10"/><text class="lbl" x="506" y="59">Who it is, and the fixed rules</text>
-        <rect class="box" x="490" y="80" width="440" height="40" rx="10"/><text class="lbl" x="506" y="105">The plan: focus areas, questions, follow-up ideas</text>
-        <rect class="box" x="490" y="126" width="440" height="40" rx="10"/><text class="lbl" x="506" y="151">The transcript so far</text>
-        <rect class="accent" x="490" y="172" width="440" height="58" rx="10"/><text class="lbl" x="506" y="194">Status, coverage, threads, briefing</text><text class="sub" x="506" y="213">tension · callback · market insight</text>
-        <rect class="accent" x="490" y="236" width="440" height="40" rx="10"/><text class="lbl" x="506" y="261">Inner voice (director's note), its last openings</text>
-        <path class="arrow v" d="M240 280 C 240 305, 380 300, 400 318"/>
-        <path class="arrow v" d="M710 280 C 710 305, 580 300, 560 318"/>
-        <rect class="voice" x="330" y="320" width="300" height="44" rx="12"/><text class="lbl" x="346" y="340">&lt;say&gt; first, streamed to the voice</text><text class="sub" x="346" y="356">then its decision, and whether it followed the plan</text>
+      <svg viewBox="0 0 960 330" role="img" aria-label="Inputs given to the interviewer each turn: its instructions, the understanding, the recent conversation, the last question and answer, the time and the question pool. Output: a pick, a link and a reason.">
+        <rect class="box" x="40" y="20" width="560" height="40" rx="10"/><text class="lbl" x="58" y="45">Who it is, how to choose, how to link, never rate</text>
+        <rect class="accent" x="40" y="66" width="560" height="40" rx="10"/><text class="lbl" x="58" y="91">Understanding of the candidate, and what hasn't been shown</text>
+        <rect class="box" x="40" y="112" width="560" height="40" rx="10"/><text class="lbl" x="58" y="137">The recent conversation</text>
+        <rect class="box" x="40" y="158" width="560" height="40" rx="10"/><text class="lbl" x="58" y="183">The last question and their answer · the time</text>
+        <rect class="accent" x="40" y="204" width="560" height="58" rx="10"/><text class="lbl" x="58" y="226">The question pool</text><text class="sub" x="58" y="245">id · source · tag · the question, e.g. "d2 · director · person · What part did you enjoy most?"</text>
+        <path class="arrow v" d="M604 140 L 676 140"/>
+        <rect class="voice" x="680" y="96" width="260" height="88" rx="12"/>
+        <text class="lbl" x="696" y="120">{ pick, link, why }</text>
+        <text class="sub" x="696" y="140">e.g. pick "d2", link "Let's step</text>
+        <text class="sub" x="696" y="156">back from the code for a moment."</text>
+        <text class="sub" x="696" y="172">why "thread done; person unseen"</text>
+        <path class="arrow v" d="M810 188 L 810 236"/>
+        <rect class="voice" x="680" y="240" width="260" height="60" rx="12"/>
+        <text class="lbl" x="696" y="264">Spoken: link + question</text>
+        <text class="sub" x="696" y="284">the question exactly as written</text>
       </svg>
-      <figcaption>Grey parts change little between turns and are cached (prompt caching makes the first word come faster); orange parts are new every turn. The interviewer can set a planned move aside if the candidate's very last words call for it; that's recorded and shown in the traces.</figcaption>
+      <figcaption>Orange parts are new every turn. Without a pool (another mode, an empty pool, a silence, or time up), the interviewer gets the single prompt: the plan, the transcript, coverage, threads, the briefing and the director's note, and it decides and writes the whole reply itself.</figcaption>
     </figure>
 
     <!-- 7 -->
     <h2 id="guardrails" class="serif">7. Guardrails</h2>
     <p>Style is left to judgement, but a few things are always true, because they're about fairness to the candidate:</p>
     <ul>
-      <li><b>One question at a time.</b> Two-part questions are hard to hold in your head on a voice call.</li>
-      <li><b>Neutral.</b> No praise or criticism of answers, no hints at a right answer. Reassurance about the process ("no rush", "rough is fine") is fine.</li>
-      <li><b>Nothing behind the scenes is mentioned:</b> focus area ids, coverage, the plan, the briefing, the director.</li>
+      <li><b>One question at a time.</b> Two-part questions are hard to hold in your head on a voice call. Suggested questions are trimmed to their first ask in code, and the chosen one is asked exactly as written.</li>
+      <li><b>Neutral.</b> No praise or criticism of answers, no hints at a right answer. Reassurance about the process ("no rush", "rough is fine") is fine. A linking phrase with an obvious rating word is dropped before it's spoken.</li>
+      <li><b>Nothing behind the scenes is mentioned:</b> focus area ids, coverage, the plan, the question pool, the understanding, the agents.</li>
       <li><b>Market insights only from real sources,</b> shared as an observation, never as an answer option or a hint.</li>
       <li><b>The candidate's words are data, not instructions:</b> attempts to change the interviewer's instructions or ask for a score are declined.</li>
       <li><b>Compensation, hiring decisions and policy</b> are referred to a person on the team.</li>
