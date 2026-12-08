@@ -6,6 +6,7 @@ import { api, password, setUnauthorizedHandler } from "./api.js";
 import { hooks, audioGraph, elevenTts, elevenStt, browserTts, browserStt, browserVoices, bargeIn, fillers, pauseAudio, resumeAudio } from "./voice.js";
 import { avatar, avatarTts } from "./avatar.js";
 import { createAgents } from "./agents.js";
+import { createPlanner } from "./planner.js";
 import { traces } from "./trace.js";
 import { smartTurn } from "./smart-turn.js";
 
@@ -34,6 +35,7 @@ const S = {
 
 // Background agents (memory, scorer, market) keep a briefing for the interviewer.
 const agents = createAgents({ S, elapsedMin, onChange: () => { renderCoverage(); renderThreads(); renderNotes(); } });
+const planner = createPlanner({ S, agents, elapsedMin, onChange: () => renderNotes() });
 window.__agents = agents.state;
 
 // ======================================================= navigation
@@ -219,6 +221,9 @@ function renderSmartTurn() {
   $("smart-turn-note").textContent = !smartTurn.enabled ? "off: timing rules only"
     : smartTurn.ready ? "ready" : smartTurn.error ? `unavailable (${smartTurn.error.slice(0, 80)}): timing rules only` : "loading…";
 }
+// Reply planner: on by default.
+if (localStorage.getItem("interviewer.planner") === "off") $("planner").checked = false;
+$("planner").addEventListener("change", () => localStorage.setItem("interviewer.planner", $("planner").checked ? "on" : "off"));
 // Streamed voice playback (ElevenLabs): on by default.
 if (localStorage.getItem("interviewer.streamVoice") === "off") $("stream-voice").checked = false;
 elevenTts.streamingOn = $("stream-voice").checked;
@@ -427,7 +432,7 @@ Object.assign(hooks, {
     $("live-text").innerHTML = note
       ? `<span class="interim">${esc(note)}</span>`
       : esc(final) + ` <span class="interim">${esc(interim)}</span>`;
-    if (!note && S.active && !S.busy) agents.onLiveText(`${final} ${interim}`.trim());
+    if (!note && S.active && !S.busy) { agents.onLiveText(`${final} ${interim}`.trim()); planner.onLiveText(`${final} ${interim}`.trim()); }
   },
   onLevel: (v) => { $("level-fill").style.width = `${Math.round(v * 100)}%`; },
   onAutoEnd: () => endAnswer(),
@@ -751,6 +756,8 @@ $("start-interview").addEventListener("click", async () => {
   setupSimTile();
   Object.assign(S, { answerPrefix: "", fromBarge: false, falseBarges: 0, stickyWarning: "", threads: [] });
   agents.reset();
+  planner.reset();
+  planner.state.enabled = $("planner").checked;
   traces.reset({ title: S.plan.title || S.plan.role || "Interview", exchange: () => S.transcript.filter((t) => t.role === "interviewer").length });
   renderThreads();
   renderNotes();
@@ -768,6 +775,7 @@ $("start-interview").addEventListener("click", async () => {
   const turn = (currentTurn = { interrupted: false });
   const greeting = tts.say(opening);
   agents.onInterviewerSpeaking(opening);
+  planner.onInterviewerSpeaking(opening);
   await greeting;
   currentTurn = null;
   if (!S.active) return;
@@ -847,6 +855,9 @@ async function resumeSpeech({ final, spoken, applied }) {
 }
 
 function applyTurnState(final) {
+  // A planned move that uses a note counts as using it, even if the interviewer didn't list it.
+  if (final.planned && final.followed_plan && final.move?.uses && !(final.used || []).includes(final.move.uses)) final.used = [...(final.used || []), final.move.uses];
+  planner.onTurn(final);
   agents.onInterviewerTurn(final.used || []);
   if (final.decision === "follow_up") {
     S.followUpsOnCurrent++;
@@ -860,10 +871,14 @@ function applyTurnState(final) {
 // Streams one interviewer reply from /api/turn into the TTS queue. Returns the final decision.
 // turn.live = false while it's a speculative reply (prepared, not yet shown or played).
 async function requestTurn(transcript, turn) {
+  // The planned move (reply planner), if it's on and ready; otherwise the interviewer decides.
+  const move = await planner.moveFor(transcript).catch(() => null);
+  if (turn.cancelled || turn.interrupted) return null;
   const briefing = agents.briefing();
   const director = agents.director();
   // What the interviewer was given for this turn, kept for the eval.
   S.lastCtx = {
+    move: move ? { kind: move.kind, intent: move.intent, why: move.why, uses: move.uses || "" } : null,
     director: director?.note || "",
     offered: [
       ...briefing.tensions.map((t) => ({ id: t.id, text: `tension: ${t.suggested_line}` })),
@@ -888,6 +903,7 @@ async function requestTurn(transcript, turn) {
       threads: S.threads,
       briefing,
       director,
+      move,
       trace: true,
       turnModel: $("turn-model").value,
       meta: {
@@ -921,6 +937,7 @@ async function requestTurn(transcript, turn) {
         tts.feed(data.text);
       } else if (event === "final") {
         final = data;
+        if (move) final.move = move;
         traces.update(tid, { result: data, ms: Math.round(performance.now() - t0), status: turn.live ? "speaking" : "prepared" });
       } else if (event === "trace_in") {
         call = data;
@@ -1050,6 +1067,7 @@ async function runInterviewerTurn(adopted = null) {
   }
 
   agents.onInterviewerSpeaking(final.say); // web search + director while the reply plays
+  planner.onInterviewerSpeaking(final.say); // options for whatever they answer
   await tts.finished();
   currentTurn = null;
   if (!S.active) return;
@@ -1124,7 +1142,11 @@ function renderNotes() {
     ? `<div class="item">${comfort ? `<span class="tag${B.director.comfort === "strained" ? " warn" : ""}">candidate ${comfort}</span>` : ""}${esc(B.director.note)}${B.director.candidate ? `<small>Read of the candidate: ${esc(B.director.candidate)}</small>` : ""}</div>`
     : `<div class="empty">Forms a read of the room while the candidate talks and while the interviewer speaks.</div>`;
   const levels = S.coverage.filter((c) => c.level).length;
-  $("notes").innerHTML = `<h3>Listening agents</h3>
+  const P = planner.state;
+  const plannerCard = !P.enabled ? "" : `<div class="agent"><div class="agent-head"><b>Next move</b><span class="muted">${P.running ? "planning…" : P.choice ? "chosen" : P.options.length ? "options ready" : "waiting"}</span></div>${
+    P.options.length ? P.options.map((o, i) => `<div class="item">${P.choice?.pick === i ? `<span class="tag on">chosen</span>` : ""}<b>${esc(o.kind.replace("_", " "))}</b> ${esc(o.intent)}${P.choice?.pick === i && P.choice.why ? `<small>${esc(P.choice.why)}</small>` : ""}</div>`).join("")
+    : `<div class="empty">Plans the next move while the candidate talks: reads the answer, lists options, chooses one.</div>`}</div>`;
+  $("notes").innerHTML = `<h3>Listening agents</h3>${plannerCard}
     <div class="agent"><div class="agent-head"><b>Director</b>${status(B.runs.director)}</div>${director}</div>
     <div class="agent"><div class="agent-head"><b>Memory</b>${status(B.runs.memory)}</div>${memory}</div>
     <div class="agent"><div class="agent-head"><b>Scorer</b>${status(B.runs.score)}</div><div class="empty">Updates the coverage bars above after each answer${levels ? ` · provisional levels for ${levels} area${levels > 1 ? "s" : ""}` : ""}.</div></div>
@@ -1246,7 +1268,7 @@ async function simulatedAnswer() {
     const n = Math.min(words.length, Math.ceil((spokenMs / 1000) * 2.7));
     const part = words.slice(0, n).join(" ");
     $("live-text").textContent = part;
-    if (n < words.length) agents.onLiveText(part);
+    if (n < words.length) { agents.onLiveText(part); planner.onLiveText(part); }
   }, 250);
   try { await candidateTts().say(data.text); } catch (e) { console.warn("candidate voice:", e); }
   clearInterval(ticker);
@@ -1396,6 +1418,7 @@ function runAsText() {
     if (t.role === "interviewer") {
       const ctx = log.get(i);
       if (ctx) {
+        if (ctx.move) lines.push(`  > planned move: ${ctx.move.kind}: ${one(ctx.move.intent)}${ctx.move.why ? ` (why: ${one(ctx.move.why)})` : ""}`);
         lines.push(`  > director: ${one(ctx.director) || "(none)"}`);
         for (const o of ctx.offered) lines.push(`  > offered ${o.id}: ${one(o.text)}`);
       }

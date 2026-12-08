@@ -3,7 +3,8 @@
 // so API keys never reach the browser.
 
 import crypto from "node:crypto";
-import { planMessages, turnMessages, reportMessages } from "./prompts.js";
+import { planMessages, turnMessages, speakMessages, reportMessages } from "./prompts.js";
+import * as planner from "./planner.js";
 import * as evals from "./evals.js";
 import * as agents from "./agents.js";
 
@@ -21,7 +22,10 @@ export const MODELS = {
   get agent() { return agents.AGENT_MODEL(); },
   get director() { return agents.DIRECTOR_MODEL(); },
   get candidate() { return agents.CANDIDATE_MODEL(); },
-  toJSON() { return { plan: this.plan, turn: this.turn, report: this.report, agent: this.agent, director: this.director, candidate: this.candidate }; },
+  toJSON() {
+    return { plan: this.plan, turn: this.turn, report: this.report, agent: this.agent, director: this.director, candidate: this.candidate,
+      planner: { reader: planner.READER_MODEL(), options: planner.OPTIONS_MODEL(), chooser: planner.CHOOSER_MODEL(), check: planner.CHECK_MODEL() } };
+  },
 };
 
 // Models the interviewer may be voiced by, chosen per interview (POST /api/turn turnModel).
@@ -124,7 +128,7 @@ export function authError(req) {
 
 // ---------------------------------------------------------------- LLM (OpenRouter)
 
-function llmRequest(model, messages, { stream = false, maxTokens = 4000, temperature = 0.4, reasoning } = {}) {
+function llmRequest(model, messages, { stream = false, maxTokens = 4000, temperature = 0.4, reasoning, provider } = {}) {
   return fetch(`${BASE_URL()}/chat/completions`, {
     method: "POST",
     headers: {
@@ -132,7 +136,7 @@ function llmRequest(model, messages, { stream = false, maxTokens = 4000, tempera
       "Content-Type": "application/json",
       "X-Title": "AI Video Interviewer",
     },
-    body: JSON.stringify({ model, messages, stream, max_tokens: maxTokens, temperature, ...(reasoning ? { reasoning } : {}) }),
+    body: JSON.stringify({ model, messages, stream, max_tokens: maxTokens, temperature, ...(reasoning ? { reasoning } : {}), ...(provider ? { provider } : {}) }),
   });
 }
 
@@ -225,7 +229,9 @@ async function turn(req, res) {
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
   try {
-    const messages = turnMessages(body);
+    // With a planned move (the reply planner), the interviewer only has to say it.
+    const move = plannedMove(body);
+    const messages = move ? speakMessages({ ...body, move }) : turnMessages(body);
     const params = {
       stream: true, maxTokens: 1500, temperature: 0.7,
       // Live turns need the first words fast: low effort skips the model's hidden thinking
@@ -286,6 +292,7 @@ async function turn(req, res) {
     if (body.trace) send("trace_out", { output: full, ms: Date.now() - t0, ttft });
     send("final", {
       decision, say,
+      ...(move ? { planned: move.kind, followed_plan: state.followed_plan !== false } : {}),
       question_id: state.question_id || null,
       // Briefing items the interviewer used this turn (a tension, a market insight).
       used: Array.isArray(state.used) ? state.used.filter((t) => typeof t === "string").slice(0, 4) : [],
@@ -295,6 +302,17 @@ async function turn(req, res) {
     send("error", { error: String(err.message || err) });
   }
   res.end();
+}
+
+// The move chosen by the reply planner, checked: {kind, intent, why, tone, uses, note, question_id}.
+function plannedMove(body) {
+  const m = body?.move;
+  if (!m || !planner.MOVES[m.kind] || typeof m.intent !== "string" || !m.intent.trim()) return null;
+  const s = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  return {
+    kind: m.kind, kindMeaning: planner.MOVES[m.kind], intent: s(m.intent, 300), why: s(m.why, 200), tone: s(m.tone, 120),
+    uses: /^[tcm]\d+$/.test(String(m.uses || "")) ? m.uses : "", note: s(m.note, 500), question_id: s(m.question_id, 20),
+  };
 }
 
 // ---------------------------------------------------------------- background agents
@@ -313,6 +331,23 @@ async function observe(req, res) {
   if (body.agent === "score") {
     const out = await llmJson(MODELS.agent, agents.scoreMessages(body), { ...agentOpts, maxTokens: 2500, trace });
     return sendJson(res, 200, withTrace(agents.cleanScore(out, body.plan), trace));
+  }
+  // The reply planner's steps (lib/planner.js).
+  if (body.agent === "reader") {
+    const out = await llmJson(planner.READER_MODEL(), planner.readerMessages(body), { ...planner.FAST, maxTokens: 400, trace });
+    return sendJson(res, 200, withTrace(planner.cleanReader(out), trace));
+  }
+  if (body.agent === "options") {
+    const out = await llmJson(planner.OPTIONS_MODEL(), planner.optionsMessages(body), { ...planner.FAST, temperature: 0.7, provider: undefined, maxTokens: 900, trace });
+    return sendJson(res, 200, withTrace(planner.cleanOptions(out, body.plan), trace));
+  }
+  if (body.agent === "choose") {
+    const out = await llmJson(planner.CHOOSER_MODEL(), planner.chooserMessages(body), { temperature: 0.3, reasoning: { effort: "low" }, maxTokens: 600, trace });
+    return sendJson(res, 200, withTrace(planner.cleanChoice(out, (body.options || []).length), trace));
+  }
+  if (body.agent === "check") {
+    const out = await llmJson(planner.CHECK_MODEL(), planner.checkMessages(body), { ...planner.FAST, maxTokens: 200, trace });
+    return sendJson(res, 200, withTrace(planner.cleanCheck(out, (body.options || []).length, body.chosen ?? null), trace));
   }
   if (body.agent === "director") {
     const out = await llmJson(MODELS.director, agents.directorMessages(body), { ...agentOpts, temperature: 0.5, maxTokens: 1200, trace });

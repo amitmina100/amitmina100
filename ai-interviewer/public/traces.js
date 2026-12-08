@@ -13,6 +13,10 @@ const AGENTS = {
   market: { name: "Market", color: "var(--mkt)" },
   candidate: { name: "Test candidate", color: "var(--cand)" },
   turn: { name: "End of answer", color: "var(--text-2)" },
+  reader: { name: "Reader", color: "var(--pl)" },
+  options: { name: "Options", color: "var(--pl)" },
+  choose: { name: "Chooser", color: "var(--pl)" },
+  check: { name: "Final check", color: "var(--pl)" },
 };
 
 const V = { list: [], transcript: [], title: "", startedAt: 0, open: new Set(), hidden: new Set(), lastSeen: 0, fromFile: false, dopen: new Map() };
@@ -90,6 +94,10 @@ function summary(e) {
     case "score": return esc((r.coverage || []).map((c) => `${c.focus_area_id} ${c.evidence}/3${c.level ? ` ${c.level}` : ""}`).join(" · "));
     case "market": return `${r.query ? `searched “${esc(r.query)}” · ` : ""}${(r.insights || []).length} insight${(r.insights || []).length === 1 ? "" : "s"}${r.insights?.[0] ? `: ${esc(r.insights[0].insight)}` : ""}`;
     case "candidate": return r.silent ? "(silent)" : esc(r.text || "");
+    case "reader": return `${esc(r.answered || "")} answer · ${esc(r.mood || "")}${r.hedging ? " · hedging" : ""}${r.topic_done ? " · topic done" : ""}${r.new ? ` · new: ${esc(r.new)}` : ""}${r.asked_interviewer ? ` · <b>asked: ${esc(r.asked_interviewer)}</b>` : ""}`;
+    case "options": return (r.options || []).map((o) => `<b>${esc(o.kind)}</b>`).join(" · ") + (r.options?.[0] ? ` · e.g. ${esc(r.options[0].intent)}` : "");
+    case "choose": return `${esc(e.why || "")}${r.tone ? ` · tone: ${esc(r.tone)}` : ""}`;
+    case "check": return `${r.changed ? "<b>changed</b>" : "kept"} the choice${r.why ? ` · ${esc(r.why)}` : ""}`;
     case "turn": return `<b>${Math.round((r.probability || 0) * 100)}% finished</b> (Smart Turn, from the audio) · ends after ${((r.wait || 0) / 1000).toFixed(1)} s of silence · “…${esc((r.text || "").slice(-70))}”`;
     default: return "";
   }
@@ -144,7 +152,9 @@ function interviewerBoxes(e) {
   const g = e.given || {};
   const r = e.result || {};
   const offered = (g.offered || []).map((o) => `<p><b>${esc(o.id)}</b> ${esc(o.text)}${(r.used || []).includes(o.id) ? ` <span class="st applied">used</span>` : ""}</p>`).join("");
-  return `<div class="gs">
+  const mv = g.move;
+  const planBox = mv ? `<div class="box" style="grid-column:1/-1"><h4>Planned move: ${esc(mv.kind.replace("_", " "))}${r.planned ? (r.followed_plan ? ` · <span class="st applied">followed</span>` : ` · <span class="st cut">set aside</span>`) : ""}</h4><p>${esc(mv.intent)}</p>${mv.why ? `<p class="muted small">Why: ${esc(mv.why)}</p>` : ""}</div>` : "";
+  return `<div class="gs">${planBox}
     <div class="box"><h4>Given: inner voice (director)</h4>${g.director ? `<p>${esc(g.director)}</p>` : `<p class="none">no director note yet</p>`}
       <h4 style="margin-top:10px">Given: briefing offered</h4>${offered || `<p class="none">nothing offered this turn</p>`}</div>
     <div class="box"><h4>Did: ${esc((r.decision || "…").replace(/_/g, " "))}${r.question_id ? ` · ${esc(r.question_id)}` : ""}</h4><p>${esc(r.say || "")}</p>
