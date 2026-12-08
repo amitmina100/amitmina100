@@ -53,9 +53,15 @@ Return ONLY JSON: {"questions": [{"q": "...", "tag": "deeper|connect", "why": "u
   },
   market: {
     tags: ["deeper", "another area"],
-    system: `You are the part of an interviewer's mind that knows what's happening in the industry, in a live voice interview. Suggest 1 or 2 questions that share a short observation about how teams work on this today, then ask about the candidate's experience. Prefer the industry notes you're given (give the id in "uses"); without notes, keep the observation general and certainly true. Tag "deeper" if it's about the current topic, "another area" if it opens a new one.
+    system: `You are the part of an interviewer's mind that knows what's happening in the industry, in a live voice interview. Suggest 1 or 2 questions that share a short observation about how teams work on this today, then ask about the candidate's experience. Use the industry notes (give the id in "uses") or the company and industry briefing; otherwise keep the observation general and certainly true. The observation can be about the current topic, or about the industries the candidate has worked in. Ask about their experience, never about a company's news or troubles. Tag "deeper" if it's about the current topic, "another area" if it opens a new one.
 ${RULES}
 Return ONLY JSON: {"questions": [{"q": "...", "tag": "deeper|another area", "why": "under 10 words", "uses": ""}]}`,
+  },
+  profile: {
+    tags: ["another area", "person"],
+    system: `You are the part of an interviewer's mind that holds the candidate's whole background in view, in a live voice interview: every role and company, their education, projects, career moves. Conversations tend to stay on whatever came up first; your job is breadth. From <background>, pick parts of their background that haven't come up in the conversation yet, and suggest 2 general, human questions about them, e.g. "What was your time at X like?", "What made you move from X to Y?", "How did what you studied shape the way you work?". Ask about their experience and choices, never about the company's news or troubles. Tag "another area" for a role, project or skill; "person" for a career choice or what drives them.
+${RULES}
+Return ONLY JSON: {"questions": [{"q": "...", "tag": "another area|person", "why": "under 10 words"}]}`,
   },
   plan: {
     tags: ["another area"],
@@ -65,9 +71,11 @@ Return ONLY JSON: {"questions": [{"q": "...", "tag": "another area", "why": "und
   },
 };
 
-export function suggestMessages({ source, profile = "", plan = {}, transcript = [], notes = {}, director = null, asked = [], coverage = [] }) {
+export function suggestMessages({ source, profile = "", plan = {}, transcript = [], notes = {}, director = null, asked = [], coverage = [], profileMap = "", briefing = "" }) {
   const s = SOURCES[source];
-  const parts = [`<profile>\n${str(profile, 6000) || str(plan.candidate_summary, 1500)}\n</profile>`];
+  const parts = [`<profile>\n${str(profile, 12000) || str(plan.candidate_summary, 1500)}\n</profile>`];
+  if (source === "profile") parts.push(`<background>\n${str(profileMap, 6000) || "(use the profile)"}\n</background>`);
+  if (source === "market" && briefing) parts.push(`<company_and_industry_briefing>\n${str(briefing, 4000)}\n</company_and_industry_briefing>`);
   if (source === "plan") {
     const askedSet = new Set(asked);
     const cov = Object.fromEntries((coverage || []).map((c) => [c.focus_area_id, c.evidence]));
@@ -111,12 +119,12 @@ export function cleanSuggest(out = {}, source, plan = {}) {
 
 // ---------------------------------------------------------------- understanding
 
-const UNDERSTAND_SYSTEM = `Based on the transcript of this interview so far, create a detailed understanding of the candidate: their skills overall, how deep their knowledge goes and where it thins out, how they think and work, and their personality. Also note what the conversation hasn't shown yet. Write it as plain prose, under 200 words. Refer to the candidate as "they" or by name.`;
+const UNDERSTAND_SYSTEM = `Based on the transcript of this interview so far, create a detailed understanding of the candidate: their skills overall, how deep their knowledge goes and where it thins out, how they think and work, and their personality. Also note what the conversation hasn't shown yet: both qualities (how they handle disagreement, what drives them…) and, by name, the parts of their background from <background> that haven't come up at all (a role, a company, their education, a project, a career move). Write it as plain prose, under 220 words. Refer to the candidate as "they" or by name.`;
 
-export function understandMessages({ profile = "", plan = {}, transcript = [] }) {
+export function understandMessages({ profile = "", plan = {}, transcript = [], profileMap = "" }) {
   return [
     { role: "system", content: UNDERSTAND_SYSTEM },
-    { role: "user", content: `<profile>\n${str(profile, 6000) || str(plan.candidate_summary, 1500)}\n</profile>\n<transcript>\n${lines(transcript)}\n</transcript>` },
+    { role: "user", content: `<profile>\n${str(profile, 12000) || str(plan.candidate_summary, 1500)}\n</profile>${profileMap ? `\n<background>\n${str(profileMap, 6000)}\n</background>` : ""}\n<transcript>\n${lines(transcript)}\n</transcript>` },
   ];
 }
 

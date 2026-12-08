@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import { planMessages, turnMessages, speakMessages, reportMessages } from "./prompts.js";
 import * as planner from "./planner.js";
 import * as pool from "./pool.js";
+import * as prof from "./profile.js";
 import * as evals from "./evals.js";
 import * as agents from "./agents.js";
 
@@ -26,7 +27,8 @@ export const MODELS = {
   toJSON() {
     return { plan: this.plan, turn: this.turn, report: this.report, agent: this.agent, director: this.director, candidate: this.candidate,
       planner: { reader: planner.READER_MODEL(), options: planner.OPTIONS_MODEL(), chooser: planner.CHOOSER_MODEL(), check: planner.CHECK_MODEL(), balance: planner.BALANCE_MODEL() },
-      pool: { suggest: pool.SUGGEST_MODEL(), understand: pool.UNDERSTAND_MODEL(), pick: this.turn } };
+      pool: { suggest: pool.SUGGEST_MODEL(), understand: pool.UNDERSTAND_MODEL(), pick: this.turn },
+      profile: { merge: prof.PROFILE_MODEL(), map: prof.MAP_MODEL() } };
   },
 };
 
@@ -216,6 +218,53 @@ async function plan(req, res) {
   sendJson(res, 200, result);
 }
 
+// Profile from links: LinkedIn (via Exa) and GitHub (API, with Exa as a fallback), merged into a
+// readable profile for review. POST {linkedin, github}
+async function profileFromLinks(req, res) {
+  const body = await readJson(req);
+  const li = prof.linkedinUrl(body.linkedin);
+  const gh = prof.githubUser(body.github);
+  if (!li && !gh) return sendJson(res, 400, { error: "Give a LinkedIn profile URL (linkedin.com/in/…) or a GitHub URL or username." });
+  const sources = [], notes = [];
+  const exaUrls = [li, gh && `https://github.com/${gh}`].filter(Boolean);
+  const [pages, ghApi] = await Promise.all([
+    keys.exa ? prof.exaContents(exaUrls, keys.exa).catch((e) => { notes.push(`Couldn't read the pages via Exa: ${e.message}`); return []; }) : (notes.push("Exa isn't configured, so the LinkedIn page can't be read."), []),
+    gh ? prof.githubData(gh, env.GITHUB_TOKEN || "").catch(() => null) : null,
+  ]);
+  for (const url of exaUrls) {
+    const page = pages.find((p) => p.url.replace(/\/$/, "").toLowerCase().includes(url.replace(/^https:\/\/(www\.)?/, "").toLowerCase()));
+    const name = url.includes("linkedin.com") ? "LinkedIn" : "GitHub page";
+    if (page && page.text.length > 200) sources.push({ name, url, text: page.text });
+    else notes.push(`${name}: little or nothing could be read from ${url}.`);
+  }
+  if (ghApi) sources.push({ name: "GitHub API", url: `https://github.com/${gh}`, text: ghApi });
+  else if (gh) notes.push("GitHub: the account or its repositories couldn't be read from the GitHub API.");
+  if (!sources.length) return sendJson(res, 422, { error: "Nothing could be read from those links. Check them, or paste the profile instead.", notes });
+  const trace = newTrace(body);
+  const text = await llmText(prof.PROFILE_MODEL(), prof.profileMessages({ sources }), { temperature: 0.2, reasoning: { effort: "low" }, maxTokens: 4000, trace });
+  sendJson(res, 200, withTrace({ profile: text.trim(), sources: sources.map((s) => ({ name: s.name, url: s.url, chars: s.text.length })), notes }, trace));
+}
+
+// Profile map and company & industry briefing, from the final profile text. POST {profile}
+async function research(req, res) {
+  const body = await readJson(req);
+  const profile = String(body.profile || "").trim();
+  if (profile.length < 20) return sendJson(res, 400, { error: "No profile" });
+  const map = prof.cleanMap(await llmJson(prof.MAP_MODEL(), prof.mapMessages({ profile }), { temperature: 0.1, reasoning: { enabled: false }, maxTokens: 2500 }));
+  let briefing = "", searched = [];
+  if (keys.exa && (map.companies.length || map.industries.length)) {
+    const queries = [
+      ...map.companies.slice(0, 4).map((c) => ({ about: c, q: `${c} company: what it does, products, industry` })),
+      ...map.industries.slice(0, 2).map((i) => ({ about: i, q: `${i} industry trends and what engineering teams are working on`, sinceDays: 540 })),
+    ];
+    const found = await Promise.all(queries.map((x) => prof.exaFind(x.q, keys.exa, { numResults: 3, sinceDays: x.sinceDays || 0 }).then((r) => r.map((y) => ({ ...y, about: x.about }))).catch(() => [])));
+    const results = found.flat();
+    searched = queries.map((x, i) => ({ about: x.about, results: found[i].length }));
+    if (results.length) briefing = (await llmText(prof.MAP_MODEL(), prof.briefingMessages({ companies: map.companies, industries: map.industries, results }), { temperature: 0.2, reasoning: { enabled: false }, maxTokens: 1500 })).trim();
+  }
+  sendJson(res, 200, { map, briefing, searched });
+}
+
 // Streams the interviewer's next utterance as Server-Sent Events:
 //   event: say    data: {"text": "..."}       (incremental spoken text)
 //   event: final  data: {decision, say, question_id, coverage}
@@ -392,11 +441,11 @@ async function observe(req, res) {
   // The question pool (lib/pool.js).
   if (body.agent === "suggest") {
     if (!pool.SOURCES[body.source]) return sendJson(res, 400, { error: "Unknown source" });
-    const out = await llmJson(pool.SUGGEST_MODEL(), pool.suggestMessages(body), { temperature: 0.6, reasoning: { enabled: false }, maxTokens: 700, trace });
+    const out = await llmJson(pool.SUGGEST_MODEL(), pool.suggestMessages({ ...body, profileMap: prof.mapText(body.profileMap), briefing: String(body.briefing || "") }), { temperature: 0.6, reasoning: { enabled: false }, maxTokens: 700, trace });
     return sendJson(res, 200, withTrace(pool.cleanSuggest(out, body.source, body.plan), trace));
   }
   if (body.agent === "understand") {
-    const text = await llmText(pool.UNDERSTAND_MODEL(), pool.understandMessages(body), { temperature: 0.3, reasoning: { effort: "low" }, maxTokens: 1500, trace });
+    const text = await llmText(pool.UNDERSTAND_MODEL(), pool.understandMessages({ ...body, profileMap: prof.mapText(body.profileMap) }), { temperature: 0.3, reasoning: { effort: "low" }, maxTokens: 1500, trace });
     return sendJson(res, 200, withTrace({ understanding: text.trim().slice(0, 3000) }, trace));
   }
   if (body.agent === "director") {
@@ -665,6 +714,8 @@ async function voiceCheck(req, res) {
 // name -> [method, handler, needsAuth]
 export const ROUTES = {
   plan: ["POST", plan, true],
+  profile: ["POST", profileFromLinks, true],
+  research: ["POST", research, true],
   turn: ["POST", turn, true],
   report: ["POST", report, true],
   eval: ["POST", evalRun, true],

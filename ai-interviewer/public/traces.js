@@ -20,6 +20,7 @@ const AGENTS = {
   check: { name: "Final check", color: "var(--pl)" },
   "ideas:director": { name: "Ideas · director", color: "var(--dir)" },
   "ideas:memory": { name: "Ideas · memory", color: "var(--mem)" },
+  "ideas:profile": { name: "Ideas · profile", color: "var(--cand)" },
   "ideas:market": { name: "Ideas · market", color: "var(--mkt)" },
   "ideas:plan": { name: "Ideas · plan", color: "var(--sco)" },
   understand: { name: "Understanding", color: "var(--pl)" },

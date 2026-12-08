@@ -15,6 +15,8 @@ const $ = (id) => document.getElementById(id);
 
 const S = {
   profile: "",
+  profileMap: null,        // roles, education, projects, skills, career moves (from /api/research)
+  briefing: "",            // company & industry briefing (from /api/research)
   durationMin: 20,
   maxFollowUps: 2,
   plan: null,
@@ -60,6 +62,57 @@ $("load-sample").addEventListener("click", async () => {
   $("profile").dispatchEvent(new Event("input"));
 });
 
+// Profile from links: LinkedIn and/or GitHub, read from their public pages, for review.
+$("build-profile").addEventListener("click", async () => {
+  const btn = $("build-profile");
+  const linkedin = $("linkedin-url").value.trim(), github = $("github-url").value.trim();
+  $("setup-error").textContent = "";
+  if (!linkedin && !github) return ($("build-status").textContent = "Add a LinkedIn or GitHub link first.");
+  btn.disabled = true;
+  $("build-status").textContent = "Reading their public pages (~20 s)…";
+  try {
+    const r = await api("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ linkedin, github }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error([data.error || `error ${r.status}`, ...(data.notes || [])].join(" "));
+    $("profile").value = data.profile;
+    $("profile").dispatchEvent(new Event("input"));
+    $("build-status").textContent = `Built from ${data.sources.map((x) => x.name).join(" + ")}. Review it below and edit anything that's wrong.${data.notes?.length ? ` Note: ${data.notes.join(" ")}` : ""}`;
+  } catch (e) {
+    $("build-status").textContent = `Couldn't build the profile: ${e.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Profile map and company & industry briefing, made alongside the plan.
+async function loadResearch(profile) {
+  try {
+    const r = await api("/api/research", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || `error ${r.status}`);
+    return data;
+  } catch (e) {
+    console.warn("research:", e.message);
+    return null;
+  }
+}
+
+function renderBackground() {
+  const m = S.profileMap;
+  $("plan-background").hidden = !m && !S.briefing;
+  if (!m && !S.briefing) return;
+  const li = (label, items) => (items?.length ? `<p><b>${label}</b><br>${items.map(esc).join("<br>")}</p>` : "");
+  $("plan-map").innerHTML = m ? [
+    li("Roles", (m.roles || []).map((r) => [r.title, r.company, r.dates].filter(Boolean).join(" · ") + (r.what ? ` — ${r.what}` : ""))),
+    li("Education", (m.education || []).map((e) => `${e.school}${e.what ? `, ${e.what}` : ""}`)),
+    li("Projects", (m.projects || []).map((p) => `${p.name}${p.what ? ` — ${p.what}` : ""}`)),
+    li("Career moves", m.moves),
+    li("Skills", m.skills?.length ? [m.skills.join(", ")] : []),
+  ].join("") : "(not available)";
+  $("plan-briefing").textContent = S.briefing || "(no companies or industries found)";
+  $("plan-background-status").textContent = `· ${(m?.roles || []).length} roles, ${(m?.projects || []).length} projects${S.briefing ? ", briefing ready" : ""}`;
+}
+
 $("gen-plan").addEventListener("click", async () => {
   const btn = $("gen-plan");
   $("setup-error").textContent = "";
@@ -70,6 +123,7 @@ $("gen-plan").addEventListener("click", async () => {
 
   btn.disabled = true;
   btn.textContent = "Designing interview (~30s)…";
+  const research = loadResearch(S.profile);
   try {
     const r = await api("/api/plan", {
       method: "POST",
@@ -80,6 +134,9 @@ $("gen-plan").addEventListener("click", async () => {
     if (!r.ok) throw new Error(data.error || "Plan generation failed");
     S.plan = data;
     S.savedId = null;
+    const bg = await research;
+    S.profileMap = bg?.map || null;
+    S.briefing = bg?.briefing || "";
     saveCurrent();
     renderPlan();
     show("plan");
@@ -117,7 +174,7 @@ function saveCurrent() {
     name: S.plan.candidate_name || S.profile.split("\n").find((l) => l.trim())?.trim().slice(0, 60) || "Interview",
     role, roleHypothesis: S.plan.role_hypothesis || "",
     profile: S.profile, durationMin: S.durationMin, maxFollowUps: S.maxFollowUps,
-    plan: S.plan, savedAt: Date.now(),
+    plan: S.plan, profileMap: S.profileMap, briefing: S.briefing, savedAt: Date.now(),
   };
   S.savedId = entry.id;
   storeSaved([entry, ...list.filter((x) => x.id !== entry.id)]);
@@ -142,8 +199,10 @@ function openSaved(id) {
   $("role").value = x.role || "";
   if ([...$("duration").options].some((o) => o.value === String(x.durationMin))) $("duration").value = String(x.durationMin);
   if ([...$("max-followups").options].some((o) => o.value === String(x.maxFollowUps))) $("max-followups").value = String(x.maxFollowUps);
-  Object.assign(S, { profile: x.profile, durationMin: x.durationMin, maxFollowUps: x.maxFollowUps, plan: structuredClone(x.plan), savedId: x.id });
+  Object.assign(S, { profile: x.profile, durationMin: x.durationMin, maxFollowUps: x.maxFollowUps, plan: structuredClone(x.plan), savedId: x.id, profileMap: x.profileMap || null, briefing: x.briefing || "" });
   renderPlan();
+  // Interviews saved before the profile map existed: make it now, in the background.
+  if (!S.profileMap) loadResearch(S.profile).then((bg) => { if (bg && S.savedId === x.id) { S.profileMap = bg.map; S.briefing = bg.briefing || ""; renderBackground(); saveCurrent(); } });
   show("plan");
   loadAvatars();
   loadSmartTurn();
@@ -189,6 +248,7 @@ function renderPlan() {
       <div class="intent">${esc(q.intent || "")}</div>
     </li>`).join("");
   $("plan-opening").value = p.opening || "";
+  renderBackground();
 }
 
 function collectPlanEdits() {
@@ -1164,10 +1224,10 @@ function renderNotes() {
     P.options.length ? P.options.map((o, i) => `<div class="item">${P.choice?.pick === i ? `<span class="tag on">chosen</span>` : ""}<b>${esc(o.kind.replace("_", " "))}</b> ${esc(o.intent)}${P.choice?.pick === i && P.choice.why ? `<small>${esc(P.choice.why)}</small>` : ""}</div>`).join("")
     : `<div class="empty">Plans the next move while the candidate talks: reads the answer, lists options, chooses one.</div>`}</div>`;
   const Q = pool.state;
-  const SRC = { director: "Director", memory: "Memory", market: "Market", plan: "Plan" };
+  const SRC = { director: "Director", memory: "Memory", profile: "Profile", market: "Market", plan: "Plan" };
   const poolCard = !Q.enabled ? "" : `<div class="agent"><div class="agent-head"><b>Question pool</b><span class="muted">${Q.running.size ? "suggesting…" : `${pool.sources.reduce((n, s) => n + Q.questions[s].length, 0)} questions`}</span></div>${
     Q.lastPick ? `<div class="item"><span class="tag on">last pick</span><b>${esc(Q.lastPick.from)} · ${esc(Q.lastPick.tag)}</b> ${esc(Q.lastPick.question)}${Q.lastPick.why ? `<small>${esc(Q.lastPick.why)}</small>` : ""}</div>` : ""}${
-    pool.sources.map((s) => Q.questions[s].map((q) => `<div class="item"><span class="tag${Q.fresh.has(s) ? " on" : ""}">${SRC[s]} · ${esc(q.tag)}</span>${esc(q.q)}</div>`).join("")).join("") || `<div class="empty">While the candidate talks, the director, memory, market and plan each suggest questions; the interviewer chooses one.</div>`}${
+    pool.sources.map((s) => Q.questions[s].map((q) => `<div class="item"><span class="tag${Q.fresh.has(s) ? " on" : ""}">${SRC[s]} · ${esc(q.tag)}</span>${esc(q.q)}</div>`).join("")).join("") || `<div class="empty">While the candidate talks, the director, memory, profile, market and plan each suggest questions; the interviewer chooses one.</div>`}${
     Q.understanding ? `<details class="item"><summary><b>Understanding of the candidate</b></summary><small>${esc(Q.understanding)}</small></details>` : ""}</div>`;
   $("notes").innerHTML = `<h3>Listening agents</h3>${poolCard}${plannerCard}
     <div class="agent"><div class="agent-head"><b>Director</b>${status(B.runs.director)}</div>${director}</div>
@@ -1589,7 +1649,7 @@ function renderReport() {
       <div><h2 style="margin-top:0">Concerns</h2>${list(R.concerns)}</div>
     </div>
     <div class="card">
-      <h2 style="margin-top:0">Consistency with the Veblen profile</h2>
+      <h2 style="margin-top:0">Consistency with the profile</h2>
       <p>${esc(R.profile_consistency || "")}</p>
       <h2>Follow up in the human interview</h2>
       ${list(R.recommended_followups)}

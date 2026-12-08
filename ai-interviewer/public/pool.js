@@ -1,7 +1,7 @@
 // Question pool (browser side): the interviewer's background mind suggests questions while the
 // candidate talks, and the interviewer chooses one (see lib/pool.js for the prompts).
 //
-//   while the candidate answers:  director, memory, market and plan each suggest questions,
+//   while the candidate answers:  director, memory, profile, market and plan each suggest questions,
 //                                 side by side, re-run as the answer grows
 //   after each answer:            the understanding of the candidate is rewritten
 //   at the pause:                 snapshot() hands the whole pool and the understanding to the
@@ -13,8 +13,8 @@
 import { api } from "./api.js";
 import { traces } from "./trace.js";
 
-const SOURCES = ["director", "memory", "market", "plan"];
-const PREFIX = { director: "d", memory: "m", market: "k", plan: "p" };
+const SOURCES = ["director", "memory", "profile", "market", "plan"];
+const PREFIX = { director: "d", memory: "m", profile: "r", market: "k", plan: "p" };
 const FIRST_WORDS = 8;      // first round after this many words of the answer
 const MIN_NEW_WORDS = 15;   // then again after this much new speech
 const MIN_GAP_MS = 3000;
@@ -61,6 +61,7 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
     const mine = P.seq;
     const p = call(`ideas:${source}`, {
       source, profile: S.profile, plan: S.plan, transcript, notes: notes(), director: director(),
+      profileMap: S.profileMap || null, briefing: source === "market" ? S.briefing || "" : "",
       asked: [...(S.asked || [])], coverage: S.coverage,
     }, phase)
       .then((out) => {
@@ -87,7 +88,7 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
     if (!P.enabled || !S.active || P.understandingRunning) return;
     P.understandingRunning = true;
     try {
-      const out = await call("understand", { profile: S.profile, plan: S.plan, transcript }, "after the answer");
+      const out = await call("understand", { profile: S.profile, plan: S.plan, transcript, profileMap: S.profileMap || null }, "after the answer");
       if (out.understanding) {
         P.understanding = out.understanding;
         traces.update(out._trace, { status: "applied", why: out.understanding.split(/(?<=\.)\s/)[0].slice(0, 140) });

@@ -48,7 +48,7 @@ export function memoryMessages({ transcript, claims = [], threads = [], profile 
     { role: "system", content: MEMORY_SYSTEM },
     {
       role: "user",
-      content: `<profile>\n${String(profile).slice(0, 6000)}\n</profile>
+      content: `<profile>\n${String(profile).slice(0, 12000)}\n</profile>
 <claim_log>
 ${claims.length ? claims.map((c) => `- [${c.line}] ${c.text}`).join("\n") : "(empty)"}
 </claim_log>

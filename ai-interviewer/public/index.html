@@ -59,7 +59,7 @@
 
       <div class="hero">
         <h1 class="serif">Interview the person behind the profile.</h1>
-        <p class="hero-sub">Paste a Veblen profile. An AI interviewer plans the conversation, asks adaptive follow-ups by voice, and scores every claim against what the candidate actually says.</p>
+        <p class="hero-sub">Give a LinkedIn or GitHub link, or paste a profile. An AI interviewer plans the conversation, asks adaptive follow-ups by voice, and scores every claim against what the candidate actually says.</p>
       </div>
 
       <div class="card" id="saved-card">
@@ -70,8 +70,20 @@
 
       <div class="card">
         <h2 class="card-title serif">Candidate profile</h2>
-        <p class="muted">Paste the Veblen-generated profile. The interviewer builds its questions from it and checks the profile's claims during the conversation.</p>
-        <textarea id="profile" rows="14" placeholder="Paste the candidate's Veblen profile here…"></textarea>
+        <p class="muted">Give the candidate's LinkedIn and/or GitHub link and build the profile from their public pages, or paste a profile (Veblen, CV). Either way, the profile below is what the interviewer works from: review and edit it before you continue.</p>
+        <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:12px 0">
+          <label>LinkedIn profile <span class="muted">(link)</span>
+            <input id="linkedin-url" placeholder="https://www.linkedin.com/in/…" />
+          </label>
+          <label>GitHub <span class="muted">(link or username)</span>
+            <input id="github-url" placeholder="https://github.com/…" />
+          </label>
+        </div>
+        <div class="row" style="margin-bottom:12px">
+          <button id="build-profile">Build profile from links</button>
+          <span class="muted small" id="build-status"></span>
+        </div>
+        <textarea id="profile" rows="14" placeholder="The profile built from the links appears here, or paste a profile (Veblen, CV)…"></textarea>
         <div class="row">
           <button class="link" id="load-sample">Load sample profile</button>
           <span class="muted small" id="profile-count"></span>
@@ -117,6 +129,13 @@
         <ol id="plan-questions" class="questions"></ol>
         <h2>Opening</h2>
         <textarea id="plan-opening" rows="3"></textarea>
+        <details id="plan-background" class="background" hidden>
+          <summary><b>Background the interviewer works from</b> <span class="muted small" id="plan-background-status"></span></summary>
+          <h3>Profile map</h3>
+          <div id="plan-map" class="muted small"></div>
+          <h3>Company & industry briefing</h3>
+          <div id="plan-briefing" class="muted small" style="white-space:pre-wrap"></div>
+        </details>
       </div>
 
       <div class="card">
@@ -170,7 +189,7 @@
         </label>
         <label>How the interviewer decides its next question
           <select id="reply-mode">
-            <option value="pool">Question pool (default) · the director, memory, market and plan suggest questions while the candidate talks; the interviewer chooses one</option>
+            <option value="pool">Question pool (default) · the director, memory, profile, market and plan suggest questions while the candidate talks; the interviewer chooses one</option>
             <option value="planner">Reply planner · read the answer, balance evidence and conversation, list moves, choose one; the interviewer says it</option>
             <option value="single">Single prompt · the interviewer decides on its own, from all the notes</option>
           </select>
