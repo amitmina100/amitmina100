@@ -51,9 +51,12 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
   }
 
   const director = () => (agents.state.director?.note ? { note: agents.state.director.note, comfort: agents.state.director.comfort } : null);
+  // The interviewer chooses, so the sources see every unused market insight (no timing rules);
+  // contradictions still follow memory's limits.
   function notes() {
     const b = agents.briefing();
-    return { tensions: b.tensions, callbacks: b.callbacks, market: b.market, threads: (S.threads || []).slice(0, 4) };
+    const strip = ({ id, insight }) => ({ id, insight });
+    return { tensions: b.tensions, callbacks: b.callbacks, market: agents.state.market.filter((m) => !m.used).map(strip), threads: (S.threads || []).slice(0, 4) };
   }
 
   function suggest(source, transcript, phase) {

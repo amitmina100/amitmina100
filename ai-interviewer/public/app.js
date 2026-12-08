@@ -285,7 +285,7 @@ function renderSmartTurn() {
 }
 // How the interviewer decides its reply: question pool (default), reply planner, or single prompt.
 {
-  const saved = localStorage.getItem("interviewer.replyMode") || (localStorage.getItem("interviewer.planner") === "on" ? "planner" : localStorage.getItem("interviewer.planner") === "off" ? "single" : "");
+  const saved = localStorage.getItem("interviewer.replyMode") || "";
   if (["pool", "planner", "single"].includes(saved)) $("reply-mode").value = saved;
   $("reply-mode").addEventListener("change", () => localStorage.setItem("interviewer.replyMode", $("reply-mode").value));
 }
@@ -825,6 +825,7 @@ $("start-interview").addEventListener("click", async () => {
   pool.reset();
   planner.state.enabled = $("reply-mode").value === "planner";
   pool.state.enabled = $("reply-mode").value === "pool";
+  S.replyMode = $("reply-mode").value;
   traces.reset({ title: S.plan.title || S.plan.role || "Interview", exchange: () => S.transcript.filter((t) => t.role === "interviewer").length });
   renderThreads();
   renderNotes();
@@ -1209,7 +1210,8 @@ function renderNotes() {
   const market = B.exa === false
     ? `<div class="empty">Off: this deployment (${esc(location.host)}) has no EXA_API_KEY. Set it in Vercel for this environment and redeploy.</div>`
     : [
-      B.lastQuery ? `<div class="item"><small>Last search: “${esc(B.lastQuery)}”</small></div>` : "",
+      B.lastQuery ? `<div class="item"><small>Last search: “${esc(B.lastQuery)}”${B.marketFound === 0 ? " · nothing usable found" : ""}</small></div>` : "",
+      S.briefing ? `<details class="item"><summary><small>Company &amp; industry briefing (given to the market questions)</small></summary><small style="white-space:pre-wrap">${esc(S.briefing)}</small></details>` : "",
       ...B.market.filter((m) => !m.used).map((m) => `<div class="item">${tag(m)}${esc(m.insight)}<small>Lead-in: ${esc(m.lead_in)} · <a href="${esc(m.source.url)}" target="_blank" rel="noopener">${esc(m.source.title || "source")}</a></small></div>`),
       ...B.shared.map((m) => `<div class="item"><span class="tag done">shared ✓</span>${esc(m.insight)}<small><a href="${esc(m.source.url)}" target="_blank" rel="noopener">${esc(m.source.title || "source")}</a></small></div>`),
     ].join("") || `<div class="empty">Searches while the interviewer talks. Insights can be shared after 2 answers, when the director thinks the moment fits.</div>`;
@@ -1227,7 +1229,7 @@ function renderNotes() {
   const SRC = { director: "Director", memory: "Memory", profile: "Profile", market: "Market", plan: "Plan" };
   const poolCard = !Q.enabled ? "" : `<div class="agent"><div class="agent-head"><b>Question pool</b><span class="muted">${Q.running.size ? "suggesting…" : `${pool.sources.reduce((n, s) => n + Q.questions[s].length, 0)} questions`}</span></div>${
     Q.lastPick ? `<div class="item"><span class="tag on">last pick</span><b>${esc(Q.lastPick.from)} · ${esc(Q.lastPick.tag)}</b> ${esc(Q.lastPick.question)}${Q.lastPick.why ? `<small>${esc(Q.lastPick.why)}</small>` : ""}</div>` : ""}${
-    pool.sources.map((s) => Q.questions[s].map((q) => `<div class="item"><span class="tag${Q.fresh.has(s) ? " on" : ""}">${SRC[s]} · ${esc(q.tag)}</span>${esc(q.q)}</div>`).join("")).join("") || `<div class="empty">While the candidate talks, the director, memory, profile, market and plan each suggest questions; the interviewer chooses one.</div>`}${
+    pool.sources.map((s) => `<div class="item"><b>${SRC[s]}</b> <span class="muted small">${Q.running.has(s) ? "suggesting…" : Q.fresh.has(s) ? "for this answer" : Q.questions[s].length ? "from the last answer" : "no questions yet"}</span>${Q.questions[s].map((q) => `<small>· <i>${esc(q.tag)}</i> ${esc(q.q)}</small>`).join("")}</div>`).join("")}${
     Q.understanding ? `<details class="item"><summary><b>Understanding of the candidate</b></summary><small>${esc(Q.understanding)}</small></details>` : ""}</div>`;
   $("notes").innerHTML = `<h3>Listening agents</h3>${poolCard}${plannerCard}
     <div class="agent"><div class="agent-head"><b>Director</b>${status(B.runs.director)}</div>${director}</div>

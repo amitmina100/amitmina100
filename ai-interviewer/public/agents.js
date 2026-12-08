@@ -143,14 +143,22 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
   let marketInFlight = false, lastMarketKey = "";
   function runMarket() {
     if (!S.active || B.exa === false || marketInFlight) return;
-    if (B.market.filter((m) => !m.used && m.focusAreaId === currentFocusArea()).length >= 2) return;
+    const pool = S.replyMode === "pool";
+    if (!pool && B.market.filter((m) => !m.used && m.focusAreaId === currentFocusArea()).length >= 2) return;
     const q = S.plan.questions.find((x) => x.id === S.currentQuestionId);
     const fa = S.plan.focus_areas.find((f) => f.id === q?.focus_area_id);
-    const key = `${q?.id}|${answers() >> 1}`; // new topic, or every couple of answers
+    // With the question pool, search on what's being talked about now, after every answer; otherwise
+    // on the plan's current question, on a new topic or every couple of answers.
+    const lastAnswer = [...S.transcript].reverse().find((t) => t.role === "candidate" && !t.silence)?.text || "";
+    const lastAsked = [...S.transcript].reverse().find((t) => t.role === "interviewer")?.text || "";
+    const key = pool ? `a${answers()}` : `${q?.id}|${answers() >> 1}`;
     if (key === lastMarketKey) return;
     lastMarketKey = key;
     marketInFlight = true;
-    post("/api/market", { topic: fa ? `${fa.name}: ${fa.why || ""}` : "", question: q?.text || "", threads: S.threads.slice(0, 4), used: B.marketAngles }, "while the interviewer speaks")
+    const body = pool && lastAnswer
+      ? { topic: `What the candidate is talking about now: ${lastAnswer.slice(0, 600)}`, question: lastAsked, threads: S.threads.slice(0, 4), used: B.marketAngles }
+      : { topic: fa ? `${fa.name}: ${fa.why || ""}` : "", question: q?.text || "", threads: S.threads.slice(0, 4), used: B.marketAngles };
+    post("/api/market", body, "while the interviewer speaks")
       .then((out) => {
         if (out.configured === false) { B.exa = false; return; }
         const fresh = (out.insights || []).filter((m) => !B.marketAngles.includes(m.angle)).length;
@@ -163,6 +171,7 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
           B.market.push({ ...m, id: id("m"), used: false, focusAreaId: q?.focus_area_id });
         }
         B.market = B.market.filter((m) => !m.used).slice(-3);
+        B.marketFound = (out.insights || []).length;
         onChange();
       })
       .catch((e) => console.warn("market agent:", e.message))
