@@ -36,7 +36,7 @@ export function oneAsk(text) {
 
 // ---------------------------------------------------------------- sources
 
-const RULES = `Each question must be fully formed, ready to say out loud: one question only (no "and how…", no second question), under 30 words, plain spoken English, specific to this candidate, neutral (never praise or rate them). Refer to the candidate as "they" or by name, never "he" or "she".`;
+const RULES = `Each question must be fully formed, ready to say out loud. Start with the question itself (or a short bridge if it changes topic): no "Thanks", no reaction to their answer. One question only (no "and how…", no second question), under 30 words, plain spoken English, specific to this candidate, neutral (never praise or rate them). Refer to the candidate as "they" or by name, never "he" or "she".`;
 
 export const SOURCES = {
   director: {
@@ -87,6 +87,10 @@ export function suggestMessages({ source, profile = "", plan = {}, transcript = 
   return [{ role: "system", content: s.system }, { role: "user", content: parts.join("\n") }];
 }
 
+// A suggested question starts with the question (or a short bridge), never with thanks or a rating.
+const OPENER = /^(?:(?:thanks|thank you|great|good|nice|interesting|okay|ok|right|got it|that makes sense|makes sense)[^.!,:;—-]*[.!,:;—-]\s*)+/i;
+const stripOpener = (q) => { const t = q.replace(OPENER, "").trim(); return t ? t[0].toUpperCase() + t.slice(1) : q; };
+
 export function cleanSuggest(out = {}, source, plan = {}) {
   const s = SOURCES[source];
   const qids = new Set((plan.questions || []).map((q) => q.id));
@@ -94,7 +98,7 @@ export function cleanSuggest(out = {}, source, plan = {}) {
     source,
     questions: (Array.isArray(out.questions) ? out.questions : [])
       .map((q) => ({
-        q: oneAsk(str(q.q, 300)),
+        q: oneAsk(stripOpener(str(q.q, 300))),
         tag: s.tags.includes(q.tag) ? q.tag : s.tags[0],
         why: str(q.why, 100),
         uses: /^[tcm]\d+$/.test(String(q.uses || "")) ? String(q.uses) : "",
@@ -124,7 +128,7 @@ While the candidate was talking, your mind was working in the background and cam
 
 Based on the understanding of the person and their last answer, choose the best possible next question from the options. Ask yourself whether another question on the same thread would show you something new about them, or whether it would go unnecessarily deeper. Often a different direction (another part of their work, or them as a person) reveals more about the candidate than one more detail on the same story.
 
-The question you choose is asked exactly as written. Before it, write a short link (at most 15 words) so it sounds like a conversation: pick up something specific from their last answer, or, if you're changing direction, a short bridge ("Let's step back from the code for a moment."). The link describes, it doesn't rate: "Three days to get a repro, that's a long hunt." not "That's a smart approach." Never use words that judge what they said or did: great, good, nice, neat, smart, solid, rigorous, interesting, impressive, makes sense, fair, clear. Never thank them. The link must not contain a question. Never mention anything behind the scenes: the options, notes, plan or understanding.
+The question you choose is asked exactly as written. Before it, you may write a short link (at most 15 words) so it sounds like a conversation: a few words picking up one specific thing from their last answer, or, if you're changing direction, a short bridge ("Let's step back from the code for a moment."). The link is optional: when the question already follows naturally, or already starts with a bridge, leave it empty. Don't summarise their answer back to them, and don't start every turn the same way. The link describes, it doesn't rate: "Three days to get a repro, that's a long hunt." not "That's a smart approach." Never use words that judge what they said or did: great, good, nice, neat, smart, solid, rigorous, interesting, impressive, makes sense, fair, clear. Never thank them. The link must not contain a question. Never mention anything behind the scenes: the options, notes, plan or understanding.
 
 If they asked you something, answer it briefly in the link (for compensation, hiring decisions, timelines or policy: a person on the team will follow up). If none of the options fit, pick "own" and write one question in "own".
 
