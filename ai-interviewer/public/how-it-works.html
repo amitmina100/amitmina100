@@ -62,6 +62,7 @@
       <a href="#room">2. The room</a>
       <a href="#system">3. The system</a>
       <a href="#turn">4. One turn, step by step</a>
+      <a href="#planner">Planning the next move</a>
       <a href="#agents">5. The agents</a>
       <a href="#prompt">6. What the interviewer sees</a>
       <a href="#guardrails">7. Guardrails</a>
@@ -250,7 +251,7 @@
       <li><b>The candidate answers.</b> Their audio streams to ElevenLabs Scribe and comes back as live text.</li>
       <li><b>Live transcript.</b> The interviewer panel shows the words as they're spoken.</li>
       <li><b>Agents listen mid-answer.</b> Memory re-reads the answer every ~12 new words (so a contradiction is usually spotted before they finish); the director re-reads every ~25 words.</li>
-      <li><b>The next move is planned mid-answer</b> (reply planner, on by default). Every ~20 new words: a <i>reader</i> notes what the answer gives (new information, hedging, mood, a question for the interviewer, whether the topic is done); an <i>options</i> step lists 4–5 possible next moves, each a different kind (deeper, the human side, step back, look ahead, connect to something earlier, an industry insight, a new area, give them room…); a <i>chooser</i> picks one, with the director's read of the room, the recent moves and the time in mind, and says how it should feel. At the pause, a quick <i>final check</i> runs only if the last words could change the choice (a question for the interviewer, a sign they're stuck). A first set of options is prepared while the interviewer is still asking, in case the answer is short.</li>
+      <li><b>The next move is planned mid-answer</b> (reply planner, on by default; see <a href="#planner">how the next move is planned</a> below). After the first 8 words, then every ~15 new words: a <i>reader</i> notes what the answer gives; a <i>balance gate</i> decides whether the next move should gather evidence or build the conversation; an <i>options</i> step lists 4–5 possible moves of different kinds; a <i>chooser</i> picks one. At the pause, whatever was chosen is used, checked quickly if the last words could change it.</li>
       <li><b>End of answer.</b> At the first pause, an end-of-turn model (Smart Turn v3, running in the browser) listens to the last 8 seconds of audio, the intonation and rhythm, not just the words, and estimates whether they've finished. Combined with the words: about 0.3 seconds of quiet when the model is confident and the sentence sounds complete, 0.7 seconds when it's fairly sure, 1.2 seconds when the model and the words disagree, about 2 seconds when both say they're mid-thought ("and…", "um…"; adjustable in the plan screen), and 7 seconds after "let me think". Without the model, the word-based timings alone. From a 0.25-second pause the reply is already prepared speculatively, and thrown away if they keep talking.</li>
       <li><b>The interviewer replies.</b> With a planned move, it only has to say it: a short prompt with the conversation, the move, why, and the tone, plus the rules that are always true. It may set the plan aside if the candidate's very last words call for it, and that's recorded. Without a plan (planner off, or nothing ready in time), it gets the plan, the transcript, coverage, threads, the briefing and the director's note, and decides on its own; either way it streams back its words first, then its decision (follow up, next question, answer them, or wrap up), so speech can start sooner. Claude Sonnet 5.5 by default; Haiku 5.5 can be chosen in the plan screen for a faster reply. A short "mm-hm" can play while it thinks.</li>
       <li><b>Scorer updates</b> the evidence per focus area.</li>
@@ -258,15 +259,70 @@
       <li><b>Voice.</b> Each sentence is sent to ElevenLabs as soon as it's complete, and its audio starts playing as soon as the first part arrives, rather than after the whole sentence. If the candidate starts talking, the voice stops (barge-in) and only the words actually spoken go into the transcript.</li>
     </ol>
 
+    <h3 id="planner">How the next move is planned</h3>
+    <p>One prompt asked to weigh everything at once (the last answer, memory, the director, market notes, the plan, the time) almost always takes the easy path: one more question on the last sentence. So the decision is split into small steps, each with one job, and the balance between <b>gathering evidence</b> and <b>having a conversation</b> is decided on its own, before any options are written.</p>
+    <figure>
+      <svg viewBox="0 0 960 436" role="img" aria-label="Timeline of the reply planner: options are seeded while the interviewer asks, planning rounds run while the candidate answers, and at the pause the move is taken from the latest choice or picked quickly by the balance lean.">
+        <rect class="lanebg" x="0" y="10" width="250" height="300" opacity=".55"/>
+        <rect class="lanebg" x="590" y="10" width="370" height="300" opacity=".55"/>
+        <text class="lane" x="14" y="32">While the interviewer asks</text>
+        <text class="lane" x="264" y="32">While the candidate answers</text>
+        <text class="lane" x="604" y="32">At the pause (answer ends)</text>
+        <!-- seed -->
+        <rect class="accent" x="14" y="52" width="104" height="50" rx="10"/><text class="lbl" x="24" y="74">Balance</text><text class="sub" x="24" y="91">evidence or talk?</text>
+        <rect class="accent" x="132" y="52" width="104" height="50" rx="10"/><text class="lbl" x="142" y="74">Options</text><text class="sub" x="142" y="91">a first set</text>
+        <path class="arrow a" d="M118 77 L 129 77"/>
+        <text class="sub" x="14" y="124">ready in case the answer is short</text>
+        <!-- rounds -->
+        <rect class="box" x="264" y="52" width="312" height="132" rx="12"/>
+        <text class="lbl" x="276" y="72">One planning round (~5 s)</text>
+        <rect class="accent" x="276" y="84" width="68" height="44" rx="9"/><text class="lbl" x="284" y="104">Reader</text><text class="sub" x="284" y="119">~1 s</text>
+        <rect class="accent" x="352" y="84" width="68" height="44" rx="9"/><text class="lbl" x="358" y="104">Balance</text><text class="sub" x="358" y="119">~0.5 s</text>
+        <rect class="accent" x="428" y="84" width="68" height="44" rx="9"/><text class="lbl" x="434" y="104">Options</text><text class="sub" x="434" y="119">~2.5 s</text>
+        <rect class="accent" x="504" y="84" width="64" height="44" rx="9"/><text class="lbl" x="509" y="104">Chooser</text><text class="sub" x="509" y="119">~1.5 s</text>
+        <path class="arrow a" d="M344 106 L 349 106"/><path class="arrow a" d="M420 106 L 425 106"/><path class="arrow a" d="M496 106 L 501 106"/>
+        <text class="sub" x="276" y="150">first after 8 words, again every ~15 new words;</text>
+        <text class="sub" x="276" y="166">each new choice replaces the last one</text>
+        <!-- live words -->
+        <rect class="voice" x="264" y="204" width="312" height="34" rx="10"/><text class="lbl" x="276" y="226">live words from the candidate</text>
+        <path class="arrow v" d="M420 202 L 420 188"/>
+        <!-- pause ladder -->
+        <rect class="box" x="604" y="52" width="342" height="40" rx="9"/><text class="lbl" x="614" y="70">1. A choice is ready → use it</text><text class="sub" x="614" y="85">quick check only if the last words ask something or sound stuck</text>
+        <rect class="box" x="604" y="98" width="342" height="40" rx="9"/><text class="lbl" x="614" y="116">2. The chooser is mid-decision → wait</text><text class="sub" x="614" y="131">up to 1.2 s for it to finish</text>
+        <rect class="box" x="604" y="144" width="342" height="40" rx="9"/><text class="lbl" x="614" y="162">3. No choice yet (short answer) → quick pick</text><text class="sub" x="614" y="177">small model, follows the balance lean, ≤1.5 s</text>
+        <rect class="box" x="604" y="190" width="342" height="40" rx="9"/><text class="lbl" x="614" y="208">4. Still nothing → rule-based pick</text><text class="sub" x="614" y="223">required option, else the lean; never a 3rd "deeper"</text>
+        <rect class="box" x="604" y="236" width="342" height="40" rx="9"/><text class="lbl" x="614" y="254">5. No options at all → interviewer decides alone</text><text class="sub" x="614" y="269">the single-prompt way, as before the planner</text>
+        <path class="arrow a" d="M576 110 C 588 110, 592 72, 601 72"/>
+        <path class="arrow a" d="M184 104 L 184 272 Q 184 282 194 282 L 580 282 Q 590 282 590 272 L 590 174 Q 590 164 598 164 L 601 164"/>
+        <text class="sub" x="200" y="300" style="fill:var(--friend)">the first set of options, if no round has finished</text>
+        <!-- speaker -->
+        <rect class="voice" x="604" y="330" width="342" height="50" rx="10"/><text class="lbl" x="616" y="352">Interviewer says the chosen move</text><text class="sub" x="616" y="369">short prompt: the move, why, the tone; may set it aside</text>
+        <path class="arrow v" d="M775 280 L 775 327"/>
+        <!-- time axis -->
+        <path class="grid" d="M14 400 L 946 400"/>
+        <text class="sub" x="14" y="420">time →</text>
+        <path class="grid" d="M590 390 L 590 410"/><text class="sub" x="590" y="426" text-anchor="middle">answer ends</text>
+      </svg>
+      <figcaption>Orange steps run in the background. The traces window shows, under each interviewer reply, which of the five paths decided its move.</figcaption>
+    </figure>
+    <ul>
+      <li><b>Reader</b> (small, fast model): what did this answer give? Answered or not, anything new, hedging, mood, a question for the interviewer, whether the topic is done.</li>
+      <li><b>Balance gate</b> (small model): should the next move <i>gather evidence</i> (go deeper, raise a contradiction, move to a thin area) or <i>build the conversation</i> (the human side, look ahead, connect to something earlier, an industry insight, give them room), or either? It's given the facts worked out in code: how far into the interview, which focus areas are still thin, whether a contradiction is waiting, the candidate's mood and comfort, and the mix of recent moves. It can also insist on one thing: "raise this contradiction" or "cover this area". Early on and when the candidate is strained, it leans conversation; late with thin areas, or with a contradiction while they're at ease, it leans evidence.</li>
+      <li><b>Options</b>: 4–5 possible next moves, each a different kind, shaped by the lean. Whatever the gate insisted on is always on the list (added in code if the model left it out). One question per move.</li>
+      <li><b>Chooser</b> (larger model): picks one, with the lean, the room, the time and the recent moves in mind; never a third "deeper" in a row; says how it should feel.</li>
+      <li><b>At the pause</b>: the five paths in the diagram, in order. Earlier versions started the first round only after 20 words, so a short answer often ended before any choice and the first option ("deeper") won by default; now the first round starts after 8 words, and a short answer gets a quick pick that follows the balance lean.</li>
+    </ul>
+
     <!-- 5 -->
     <h2 id="agents" class="serif">5. The agents</h2>
     <table class="spec">
       <thead><tr><th>Agent</th><th>Model</th><th>When it runs</th><th>What it produces</th><th>How it's used</th></tr></thead>
       <tbody>
-        <tr><td><b>Reader</b></td><td>Qwen4-35B (no reasoning)</td><td>mid-answer, every ~20 words</td><td>what the answer gives: answered or not, anything new, hedging, mood, a question for the interviewer, whether the topic is done, hooks worth following</td><td>input to the options and the chooser</td></tr>
+        <tr><td><b>Reader</b></td><td>Qwen4-35B (no reasoning)</td><td>mid-answer: after 8 words, then every ~15</td><td>what the answer gives: answered or not, anything new, hedging, mood, a question for the interviewer, whether the topic is done, hooks worth following</td><td>input to the balance gate, the options and the chooser</td></tr>
+        <tr><td><b>Balance gate</b></td><td>Qwen4-35B (no reasoning)</td><td>while the interviewer asks, then each planning round</td><td>lean (evidence, conversation or either), optionally one must ("raise t1", "cover fa2"), and why</td><td>shapes the options; its must is always one of them; shown in "Next move"</td></tr>
         <tr><td><b>Options</b></td><td>Claude Haiku 5.5</td><td>while the interviewer asks, then after each reader run</td><td>4–5 possible next moves, each a different kind, each a one-line intent with a reason and the note it uses</td><td>the choices the chooser picks from; shown in the panel as "Next move"</td></tr>
         <tr><td><b>Chooser</b></td><td>Claude Sonnet 5.5</td><td>after each options run</td><td>which move, why, and how it should feel</td><td>becomes the interviewer's plan for its next turn</td></tr>
-        <tr><td><b>Final check</b></td><td>Claude Haiku 5.5 (no reasoning)</td><td>at the pause, only if the last words might change things</td><td>keep the choice, or switch (to answering their question, or giving them room)</td><td>the move the interviewer says</td></tr>
+        <tr><td><b>Final check</b></td><td>Claude Haiku 5.5 (no reasoning)</td><td>at the pause: if the last words might change the choice, or if there is no choice yet</td><td>keep the choice, or switch (to answering their question, or giving them room); with no choice yet, picks one by the balance lean</td><td>the move the interviewer says</td></tr>
         <tr><td><b>Director</b></td><td>Claude Haiku 5.5</td><td>mid-answer, and while the interviewer speaks</td><td>a short note in plain prose: the candidate's state, what this moment needs, how the next turn should feel; plus a running read of the candidate and a comfort level</td><td>given to the interviewer as its "inner voice"; shown in the panel with a comfort tag</td></tr>
         <tr><td><b>Memory</b></td><td>Inkling-2-mini</td><td>mid-answer (every ~12 words) and after each answer</td><td>a log of concrete claims, tensions with earlier answers or the profile (with a suggested friendly line), callbacks, open threads</td><td>at most 2 contradictions raised per interview, each offered for 2 turns; threads give natural bridges</td></tr>
         <tr><td><b>Scorer</b></td><td>Inkling-2-mini</td><td>after each answer</td><td>evidence 0–3 per focus area, a provisional level, quotes</td><td>the coverage bars; tells the interviewer where evidence is thin</td></tr>
