@@ -71,6 +71,7 @@ function runText(run) {
     const ctx = log.get(i);
     const head = t.decision === "opening" ? "OPENING" : `[#${++n}] INTERVIEWER (${t.decision || "?"}${t.interrupted ? ", cut off" : ""}${t.used?.length ? `, used ${t.used.join(",")}` : ""})`;
     const given = ctx ? [
+      ...(ctx.picked ? [`   chose from a pool of ${(ctx.pool || []).length} suggested questions: ${ctx.picked.from} · ${ctx.picked.tag}${ctx.picked.why ? ` (why: ${short(ctx.picked.why, 200)})` : ""}`] : []),
       ...(ctx.move ? [`   planned move: ${ctx.move.kind}: ${short(ctx.move.intent, 300)}${ctx.move.why ? ` (why: ${short(ctx.move.why, 200)})` : ""}`] : []),
       ctx.director ? `   given director note: ${short(ctx.director, 600)}` : "   given director note: (none)",
       ...(ctx.offered || []).map((o) => `   offered ${o.id}: ${short(o.text, 300)}`),

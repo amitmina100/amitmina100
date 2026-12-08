@@ -5,6 +5,7 @@
 import crypto from "node:crypto";
 import { planMessages, turnMessages, speakMessages, reportMessages } from "./prompts.js";
 import * as planner from "./planner.js";
+import * as pool from "./pool.js";
 import * as evals from "./evals.js";
 import * as agents from "./agents.js";
 
@@ -24,7 +25,8 @@ export const MODELS = {
   get candidate() { return agents.CANDIDATE_MODEL(); },
   toJSON() {
     return { plan: this.plan, turn: this.turn, report: this.report, agent: this.agent, director: this.director, candidate: this.candidate,
-      planner: { reader: planner.READER_MODEL(), options: planner.OPTIONS_MODEL(), chooser: planner.CHOOSER_MODEL(), check: planner.CHECK_MODEL(), balance: planner.BALANCE_MODEL() } };
+      planner: { reader: planner.READER_MODEL(), options: planner.OPTIONS_MODEL(), chooser: planner.CHOOSER_MODEL(), check: planner.CHECK_MODEL(), balance: planner.BALANCE_MODEL() },
+      pool: { suggest: pool.SUGGEST_MODEL(), understand: pool.UNDERSTAND_MODEL(), pick: this.turn } };
   },
 };
 
@@ -229,6 +231,11 @@ async function turn(req, res) {
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
   try {
+    // Question pool: the interviewer chooses one of the questions its background mind suggested.
+    if (Array.isArray(body.pool) && body.pool.length && !(body.meta?.elapsedMin >= body.meta?.durationMin)) {
+      await pickTurn(body, send);
+      return res.end();
+    }
     // With a planned move (the reply planner), the interviewer only has to say it.
     const move = plannedMove(body);
     const messages = move ? speakMessages({ ...body, move }) : turnMessages(body);
@@ -304,6 +311,35 @@ async function turn(req, res) {
   res.end();
 }
 
+// The question pool's turn: one short call that picks a question and writes a link to it. The
+// question itself is spoken exactly as the background mind wrote it.
+async function pickTurn(body, send) {
+  const s = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  const options = body.pool.slice(0, 16).map((o) => ({
+    id: s(o.id, 8), from: s(o.from, 12), tag: s(o.tag, 16), q: s(o.q, 300), uses: /^[tcm]\d+$/.test(String(o.uses || "")) ? o.uses : "", question_id: s(o.question_id, 20),
+  })).filter((o) => o.id && o.q);
+  const meta = body.meta || {};
+  const messages = pool.pickMessages({ pool: options, understanding: s(body.understanding, 4000), transcript: body.transcript || [], elapsedMin: meta.elapsedMin || 0, durationMin: meta.durationMin || 20 });
+  const model = turnModel(body);
+  const params = { maxTokens: 1200, temperature: 0.3, reasoning: { effort: env.TURN_REASONING_EFFORT || "low" } };
+  if (body.trace) send("trace_in", { kind: "llm", model, params, messages });
+  const t0 = Date.now();
+  const text = await llmText(model, messages, params);
+  let out = {};
+  try { out = extractJson(text); } catch { /* handled below */ }
+  const p = pool.cleanPick(out, options);
+  if (!p.question) throw new Error("The interviewer didn't choose a question");
+  if (body.trace) send("trace_out", { output: text, ms: Date.now() - t0, ttft: Date.now() - t0 });
+  send("say", { text: p.say });
+  send("final", {
+    decision: p.question_id ? "next_question" : "follow_up",
+    say: p.say,
+    question_id: p.question_id || null,
+    used: p.uses ? [p.uses] : [],
+    picked: { id: p.pick, from: p.from, tag: p.tag, question: p.question, link: p.link, link_dropped: p.linkDropped, why: p.why },
+  });
+}
+
 // The move chosen by the reply planner, checked: {kind, intent, why, tone, uses, note, question_id}.
 function plannedMove(body) {
   const m = body?.move;
@@ -352,6 +388,16 @@ async function observe(req, res) {
   if (body.agent === "check") {
     const out = await llmJson(planner.CHECK_MODEL(), planner.checkMessages(body), { ...planner.FAST, maxTokens: 200, trace });
     return sendJson(res, 200, withTrace(planner.cleanCheck(out, (body.options || []).length, body.chosen ?? null), trace));
+  }
+  // The question pool (lib/pool.js).
+  if (body.agent === "suggest") {
+    if (!pool.SOURCES[body.source]) return sendJson(res, 400, { error: "Unknown source" });
+    const out = await llmJson(pool.SUGGEST_MODEL(), pool.suggestMessages(body), { temperature: 0.6, reasoning: { enabled: false }, maxTokens: 700, trace });
+    return sendJson(res, 200, withTrace(pool.cleanSuggest(out, body.source, body.plan), trace));
+  }
+  if (body.agent === "understand") {
+    const text = await llmText(pool.UNDERSTAND_MODEL(), pool.understandMessages(body), { temperature: 0.3, reasoning: { effort: "low" }, maxTokens: 1500, trace });
+    return sendJson(res, 200, withTrace({ understanding: text.trim().slice(0, 3000) }, trace));
   }
   if (body.agent === "director") {
     const out = await llmJson(MODELS.director, agents.directorMessages(body), { ...agentOpts, temperature: 0.5, maxTokens: 1200, trace });

@@ -168,9 +168,12 @@
           <input type="checkbox" id="stream-voice" checked />
           <span>Stream the interviewer's voice <span class="muted">· each sentence starts playing as it's generated, instead of after it has fully downloaded</span></span>
         </label>
-        <label class="check">
-          <input type="checkbox" id="planner" checked />
-          <span>Plan each reply in steps <span class="muted">· while the candidate talks: read the answer, list possible next moves, choose one; the interviewer then says it. Off: the interviewer decides on its own, as before</span></span>
+        <label>How the interviewer decides its next question
+          <select id="reply-mode">
+            <option value="pool">Question pool (default) · the director, memory, market and plan suggest questions while the candidate talks; the interviewer chooses one</option>
+            <option value="planner">Reply planner · read the answer, balance evidence and conversation, list moves, choose one; the interviewer says it</option>
+            <option value="single">Single prompt · the interviewer decides on its own, from all the notes</option>
+          </select>
         </label>
         <label class="check">
           <input type="checkbox" id="smart-turn" checked />

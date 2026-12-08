@@ -1,0 +1,167 @@
+// Question pool: the interviewer's background mind suggests fully formed questions, and the
+// interviewer chooses one.
+//
+//   sources (while the candidate talks, side by side):
+//     director  the person: what they enjoyed, what was hard, motivation, what next
+//     memory    what they said: deeper on a detail, a link to earlier, something that doesn't fit
+//     market    what's happening in the industry, then their experience
+//     plan      what the team still needs to hear about (the next plan question, with a bridge)
+//   understanding (after each answer): a running picture of the candidate, from the whole transcript
+//   pick (at the pause): the interviewer chooses one question, and writes a short link to it
+//
+// No sorting in code: every question goes to the interviewer. Code only keeps each question to
+// one ask, and drops a link that rates the candidate.
+
+const env = process.env;
+export const SUGGEST_MODEL = () => env.POOL_SUGGEST_MODEL || "anthropic/claude-haiku-5.5";
+export const UNDERSTAND_MODEL = () => env.POOL_UNDERSTAND_MODEL || "anthropic/claude-sonnet-5.5";
+
+const str = (v, n = 300) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+const lines = (transcript = [], n = 0) =>
+  (n ? transcript.slice(-n) : transcript).map((t) => {
+    const who = t.role === "interviewer" ? `INTERVIEWER${t.interrupted ? " (cut off)" : ""}` : "CANDIDATE";
+    return `${who}${t.inProgress ? " (still speaking)" : ""}: ${t.silence ? `[silent for ${t.silentSec || 8} seconds]` : t.text}`;
+  }).join("\n");
+
+// One question per entry: keep up to the first question mark, and drop a second ask joined by
+// ", and how/what/did…".
+export function oneAsk(text) {
+  let t = String(text || "").trim();
+  const q = t.indexOf("?");
+  if (q !== -1) t = t.slice(0, q + 1);
+  const m = t.match(/^(.{20,}?),?\s+(and|or)\s+(how|what|why|where|when|which|who|did|does|do|is|was|were|are|has|have|had|can|could|would)\b/i);
+  if (m) t = `${m[1].replace(/[,;:\s]+$/, "")}?`;
+  return t;
+}
+
+// ---------------------------------------------------------------- sources
+
+const RULES = `Each question must be fully formed, ready to say out loud: one question only (no "and how…", no second question), under 30 words, plain spoken English, specific to this candidate, neutral (never praise or rate them). Refer to the candidate as "they" or by name, never "he" or "she".`;
+
+export const SOURCES = {
+  director: {
+    tags: ["person", "another area"],
+    system: `You are the part of an interviewer's mind that pays attention to the candidate as a person, in a live voice interview. Suggest 2 questions the interviewer could ask next: about them as a person (what they enjoyed, what was hard for them, why they made a choice, how they work with others, what they'd like to do next), or about another part of their profile that hasn't come up yet. Tag each "person" or "another area".
+${RULES}
+Return ONLY JSON: {"questions": [{"q": "...", "tag": "person|another area", "why": "under 10 words"}]}`,
+  },
+  memory: {
+    tags: ["deeper", "connect"],
+    system: `You are the part of an interviewer's mind that remembers everything the candidate said, in a live voice interview. Suggest 2 or 3 questions the interviewer could ask next: going deeper into a specific concept, decision or detail they just mentioned (tag "deeper"), or linking to something they said earlier, or gently, curiously asking about something that doesn't fit what they said before (tag "connect"). If you use one of the notes, give its id in "uses".
+${RULES}
+Return ONLY JSON: {"questions": [{"q": "...", "tag": "deeper|connect", "why": "under 10 words", "uses": ""}]}`,
+  },
+  market: {
+    tags: ["deeper", "another area"],
+    system: `You are the part of an interviewer's mind that knows what's happening in the industry, in a live voice interview. Suggest 1 or 2 questions that share a short observation about how teams work on this today, then ask about the candidate's experience. Prefer the industry notes you're given (give the id in "uses"); without notes, keep the observation general and certainly true. Tag "deeper" if it's about the current topic, "another area" if it opens a new one.
+${RULES}
+Return ONLY JSON: {"questions": [{"q": "...", "tag": "deeper|another area", "why": "under 10 words", "uses": ""}]}`,
+  },
+  plan: {
+    tags: ["another area"],
+    system: `You are the part of an interviewer's mind that keeps track of what the hiring team still needs to hear about, in a live voice interview. From the plan, pick the most useful question that hasn't been asked or covered yet (prefer areas with little evidence), and write it with a short, natural bridge from the conversation. Suggest 1 question, tag "another area", and give its plan question id.
+${RULES}
+Return ONLY JSON: {"questions": [{"q": "...", "tag": "another area", "why": "under 10 words", "question_id": "q3"}]}`,
+  },
+};
+
+export function suggestMessages({ source, profile = "", plan = {}, transcript = [], notes = {}, director = null, asked = [], coverage = [] }) {
+  const s = SOURCES[source];
+  const parts = [`<profile>\n${str(profile, 6000) || str(plan.candidate_summary, 1500)}\n</profile>`];
+  if (source === "plan") {
+    const askedSet = new Set(asked);
+    const cov = Object.fromEntries((coverage || []).map((c) => [c.focus_area_id, c.evidence]));
+    parts.push(`<plan>\nFocus areas:\n${(plan.focus_areas || []).map((f) => `- ${f.id} ${f.name}: evidence ${cov[f.id] ?? 0}/3`).join("\n")}\nQuestions:\n${(plan.questions || []).map((q) => `- ${q.id} (${q.focus_area_id}${askedSet.has(q.id) ? ", already asked" : ""}): ${q.text}`).join("\n")}\n</plan>`);
+  }
+  if (source === "memory") {
+    const n = [
+      ...(notes.tensions || []).map((t) => `Doesn't fit (id ${t.id}): earlier "${t.earlier}", now "${t.now}". A friendly way to ask: "${t.suggested_line}"`),
+      ...(notes.callbacks || []).map((c) => `Earlier detail (id ${c.id}): ${c.detail}. ${c.link}`),
+      ...(notes.threads || []).map((t) => `Unexplored thread: ${t}`),
+    ];
+    parts.push(`<notes>\n${n.join("\n") || "(none)"}\n</notes>`);
+  }
+  if (source === "market") parts.push(`<industry_notes>\n${(notes.market || []).map((m) => `(id ${m.id}) ${m.insight}`).join("\n") || "(none)"}\n</industry_notes>`);
+  if (source === "director" && director?.note) parts.push(`<read_of_the_room>${director.note}${director.comfort ? ` (comfort: ${director.comfort})` : ""}</read_of_the_room>`);
+  parts.push(`<transcript>\n${lines(transcript, 16)}\n</transcript>\nSuggest the questions.`);
+  return [{ role: "system", content: s.system }, { role: "user", content: parts.join("\n") }];
+}
+
+export function cleanSuggest(out = {}, source, plan = {}) {
+  const s = SOURCES[source];
+  const qids = new Set((plan.questions || []).map((q) => q.id));
+  return {
+    source,
+    questions: (Array.isArray(out.questions) ? out.questions : [])
+      .map((q) => ({
+        q: oneAsk(str(q.q, 300)),
+        tag: s.tags.includes(q.tag) ? q.tag : s.tags[0],
+        why: str(q.why, 100),
+        uses: /^[tcm]\d+$/.test(String(q.uses || "")) ? String(q.uses) : "",
+        question_id: qids.has(q.question_id) ? q.question_id : "",
+      }))
+      .filter((q) => q.q.length > 8)
+      .slice(0, 3),
+  };
+}
+
+// ---------------------------------------------------------------- understanding
+
+const UNDERSTAND_SYSTEM = `Based on the transcript of this interview so far, create a detailed understanding of the candidate: their skills overall, how deep their knowledge goes and where it thins out, how they think and work, and their personality. Also note what the conversation hasn't shown yet. Write it as plain prose, under 200 words. Refer to the candidate as "they" or by name.`;
+
+export function understandMessages({ profile = "", plan = {}, transcript = [] }) {
+  return [
+    { role: "system", content: UNDERSTAND_SYSTEM },
+    { role: "user", content: `<profile>\n${str(profile, 6000) || str(plan.candidate_summary, 1500)}\n</profile>\n<transcript>\n${lines(transcript)}\n</transcript>` },
+  ];
+}
+
+// ---------------------------------------------------------------- pick (the interviewer)
+
+const PICK_SYSTEM = `You are an interviewer in a live voice conversation. Your job is to have a real, deep conversation with the candidate, understand their profile (their work, projects, skills and who they are), and gather what the team needs to evaluate them. Your interviewing is evaluated afterwards against a rubric.
+
+While the candidate was talking, your mind was working in the background and came up with possible next questions, in <options>. You're also given your current understanding of the candidate (<understanding>), and the last question you asked and their answer.
+
+Based on the understanding of the person and their last answer, choose the best possible next question from the options. Ask yourself whether another question on the same thread would show you something new about them, or whether it would go unnecessarily deeper. Often a different direction (another part of their work, or them as a person) reveals more about the candidate than one more detail on the same story.
+
+The question you choose is asked exactly as written. Before it, write a short link (at most 15 words) so it sounds like a conversation: pick up something specific from their last answer, or, if you're changing direction, a short bridge ("Let's step back from the code for a moment."). The link describes, it doesn't rate: "Three days to get a repro, that's a long hunt." not "That's a smart approach." Never use words that judge what they said or did: great, good, nice, neat, smart, solid, rigorous, interesting, impressive, makes sense, fair, clear. Never thank them. The link must not contain a question. Never mention anything behind the scenes: the options, notes, plan or understanding.
+
+If they asked you something, answer it briefly in the link (for compensation, hiring decisions, timelines or policy: a person on the team will follow up). If none of the options fit, pick "own" and write one question in "own".
+
+Reply with ONLY JSON: {"pick": "option id, or own", "link": "", "own": "", "why": "a few words"}`;
+
+export function pickMessages({ pool = [], understanding = "", transcript = [], elapsedMin = 0, durationMin = 20 }) {
+  const lastA = transcript.at(-1);
+  const lastQ = [...transcript].reverse().find((t) => t.role === "interviewer");
+  return [
+    { role: "system", content: PICK_SYSTEM },
+    {
+      role: "user",
+      content: `<understanding>\n${str(understanding, 3000) || "(not formed yet)"}\n</understanding>
+<recent_conversation>\n${lines(transcript, 6)}\n</recent_conversation>
+<last_question>${lastQ?.text || ""}</last_question>
+<last_answer>${lastA?.role === "candidate" ? lastA.text : ""}</last_answer>
+<time>${Number(elapsedMin).toFixed(1)} of ${durationMin} minutes</time>
+<options>\n${pool.map((o) => `${o.id} · ${o.from} · ${o.tag} · ${o.q}`).join("\n")}\n</options>`,
+    },
+  ];
+}
+
+const RATING = /\b(great|good|nice|neat|smart|clever|solid|rigorous|useful|interesting|impressive|healthy|excellent|perfect|strong|insightful|clear|makes sense|fair|thanks|thank you|love|well done|pretty)\b/i;
+
+// The interviewer's choice, checked: the question exactly as written; a link only if it doesn't rate.
+export function cleanPick(out = {}, pool = []) {
+  const o = pool.find((x) => x.id === out.pick);
+  const own = !o ? oneAsk(str(out.own, 300)) : "";
+  const question = o ? o.q : own;
+  let link = str(out.link, 200);
+  const linkDropped = link && (RATING.test(link) || link.includes("?")) ? link : "";
+  if (linkDropped) link = "";
+  return {
+    pick: o ? o.id : own ? "own" : "",
+    from: o?.from || "own", tag: o?.tag || "own",
+    question, link, linkDropped, why: str(out.why, 160),
+    uses: o?.uses || "", question_id: o?.question_id || "",
+    say: [link, question].filter(Boolean).join(" "),
+  };
+}
