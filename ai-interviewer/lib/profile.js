@@ -146,17 +146,26 @@ export function mapText(map) {
 
 const BRIEFING_SYSTEM = `You write a short company and industry briefing for an interviewer, from web search results about the companies a candidate worked at and their industries. It's background, so the interviewer understands the world the candidate worked in and can ask about their experience of it. Use only what's in the search results; skip anything you can't support.
 
-Write plain text:
-COMPANIES: for each company, 2-3 lines: what it does, its industry, size or stage if known, anything notable in the last couple of years.
-INDUSTRY: for each industry, 3-4 short points on what's changing now and what teams in it are working on.
-Keep it under 350 words. No opinions about the candidate.`;
+Return ONLY JSON:
+{"briefing": "plain text, under 350 words: COMPANIES (for each company, 2-3 lines: what it does, its industry, size or stage if known, anything notable in the last couple of years), then INDUSTRY (for each industry, 3-4 short points on what's changing now and what teams in it are working on)",
+ "insights": [{"about": "the company or industry it's about", "insight": "one specific, concrete observation an interviewer could share in conversation, under 30 words, e.g. 'LNG buyers in India are moving from oil-indexed to hybrid pricing'", "source_index": 1}]}
+Each insight is an observation about the company or industry, not advice to the interviewer and not about the candidate. Give 4-8 insights, spread across the companies and industries, each backed by the numbered search result in source_index. No opinions about the candidate, and nothing about a company's legal or financial troubles.`;
 
 export function briefingMessages({ companies = [], industries = [], results = [] }) {
   return [
     { role: "system", content: BRIEFING_SYSTEM },
     {
       role: "user",
-      content: `Companies: ${companies.join(", ") || "(none)"}\nIndustries: ${industries.join(", ") || "(none)"}\n\n<search_results>\n${results.map((r) => `[${r.about}] ${r.title} (${r.published || "date unknown"}) ${r.url}\n${r.text}`).join("\n\n").slice(0, 24000)}\n</search_results>`,
+      content: `Companies: ${companies.join(", ") || "(none)"}\nIndustries: ${industries.join(", ") || "(none)"}\n\n<search_results>\n${results.map((r, i) => `[${i + 1}] (about ${r.about}) ${r.title} (${r.published || "date unknown"}) ${r.url}\n${r.text}`).join("\n\n").slice(0, 24000)}\n</search_results>`,
     },
   ];
+}
+
+export function cleanBriefing(out = {}, results = []) {
+  const insights = (Array.isArray(out.insights) ? out.insights : []).map((x) => {
+    const src = results[(Number(x.source_index) || 0) - 1];
+    const insight = str(x.insight, 240);
+    return src && insight ? { about: str(x.about, 80), insight, source: { title: str(src.title, 160), url: src.url } } : null;
+  }).filter(Boolean).slice(0, 8);
+  return { briefing: str(out.briefing, 4000), insights };
 }

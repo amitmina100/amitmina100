@@ -155,8 +155,10 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
     if (key === lastMarketKey) return;
     lastMarketKey = key;
     marketInFlight = true;
+    const m = S.profileMap || {};
+    const background = [...(m.companies || []), ...(m.industries || [])].join(", ");
     const body = pool && lastAnswer
-      ? { topic: `What the candidate is talking about now: ${lastAnswer.slice(0, 600)}`, question: lastAsked, threads: S.threads.slice(0, 4), used: B.marketAngles }
+      ? { topic: `What the candidate is talking about now: ${lastAnswer.slice(0, 600)}`, question: lastAsked, threads: S.threads.slice(0, 4), used: B.marketAngles, background }
       : { topic: fa ? `${fa.name}: ${fa.why || ""}` : "", question: q?.text || "", threads: S.threads.slice(0, 4), used: B.marketAngles };
     post("/api/market", body, "while the interviewer speaks")
       .then((out) => {
@@ -170,7 +172,8 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
           B.marketAngles.push(m.angle);
           B.market.push({ ...m, id: id("m"), used: false, focusAreaId: q?.focus_area_id });
         }
-        B.market = B.market.filter((m) => !m.used).slice(-3);
+        // Keep the findings from the profile research, plus the latest few from live searches.
+        B.market = [...B.market.filter((m) => !m.used && m.seed), ...B.market.filter((m) => !m.used && !m.seed).slice(-3)];
         B.marketFound = (out.insights || []).length;
         onChange();
       })
@@ -213,6 +216,17 @@ export function createAgents({ S, elapsedMin, onChange = () => {} }) {
   // ---------- public API
   return {
     state: B,
+
+    // Findings from the profile research (the candidate's companies and industries), there from the start.
+    seedMarket(list = []) {
+      for (const x of list) {
+        const angle = `profile: ${x.about}: ${x.insight.slice(0, 40)}`;
+        if (B.marketAngles.includes(angle)) continue;
+        B.marketAngles.push(angle);
+        B.market.push({ id: id("m"), insight: x.insight, lead_in: "", angle, source: x.source, used: false, focusAreaId: null, seed: true, about: x.about });
+      }
+      onChange();
+    },
 
     reset() {
       Object.assign(B, { claims: [], tensions: [], raised: [], callbacks: [], market: [], marketAngles: [], lastMarketShareAt: -99, log: [], lastQuery: "", raisedItems: [], shared: [], usedCallbacks: [], offered: { tensions: [], callbacks: [], market: [] } });

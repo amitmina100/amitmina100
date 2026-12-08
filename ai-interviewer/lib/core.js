@@ -251,7 +251,7 @@ async function research(req, res) {
   const profile = String(body.profile || "").trim();
   if (profile.length < 20) return sendJson(res, 400, { error: "No profile" });
   const map = prof.cleanMap(await llmJson(prof.MAP_MODEL(), prof.mapMessages({ profile }), { temperature: 0.1, reasoning: { enabled: false }, maxTokens: 2500 }));
-  let briefing = "", searched = [];
+  let briefing = "", insights = [], searched = [];
   if (keys.exa && (map.companies.length || map.industries.length)) {
     const queries = [
       ...map.companies.slice(0, 4).map((c) => ({ about: c, q: `${c} company: what it does, products, industry` })),
@@ -260,9 +260,9 @@ async function research(req, res) {
     const found = await Promise.all(queries.map((x) => prof.exaFind(x.q, keys.exa, { numResults: 3, sinceDays: x.sinceDays || 0 }).then((r) => r.map((y) => ({ ...y, about: x.about }))).catch(() => [])));
     const results = found.flat();
     searched = queries.map((x, i) => ({ about: x.about, results: found[i].length }));
-    if (results.length) briefing = (await llmText(prof.MAP_MODEL(), prof.briefingMessages({ companies: map.companies, industries: map.industries, results }), { temperature: 0.2, reasoning: { enabled: false }, maxTokens: 1500 })).trim();
+    if (results.length) ({ briefing, insights } = prof.cleanBriefing(await llmJson(prof.MAP_MODEL(), prof.briefingMessages({ companies: map.companies, industries: map.industries, results }), { temperature: 0.2, reasoning: { enabled: false }, maxTokens: 2500 }), results));
   }
-  sendJson(res, 200, { map, briefing, searched });
+  sendJson(res, 200, { map, briefing, insights, searched });
 }
 
 // Streams the interviewer's next utterance as Server-Sent Events:

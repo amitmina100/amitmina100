@@ -17,6 +17,7 @@ const S = {
   profile: "",
   profileMap: null,        // roles, education, projects, skills, career moves (from /api/research)
   briefing: "",            // company & industry briefing (from /api/research)
+  marketSeed: [],          // company & industry findings, there for the market from the start
   durationMin: 20,
   maxFollowUps: 2,
   plan: null,
@@ -109,8 +110,8 @@ function renderBackground() {
     li("Career moves", m.moves),
     li("Skills", m.skills?.length ? [m.skills.join(", ")] : []),
   ].join("") : "(not available)";
-  $("plan-briefing").textContent = S.briefing || "(no companies or industries found)";
-  $("plan-background-status").textContent = `· ${(m?.roles || []).length} roles, ${(m?.projects || []).length} projects${S.briefing ? ", briefing ready" : ""}`;
+  $("plan-briefing").innerHTML = `${esc(S.briefing || "(no companies or industries found)")}${S.marketSeed?.length ? `<br><br><b>Market findings, there from the first answer:</b><br>${S.marketSeed.map((x) => `· ${esc(x.about)}: ${esc(x.insight)} <a href="${esc(x.source.url)}" target="_blank" rel="noopener">source</a>`).join("<br>")}` : ""}`;
+  $("plan-background-status").textContent = `· ${(m?.roles || []).length} roles, ${(m?.projects || []).length} projects${S.briefing ? ", briefing ready" : ""}${S.marketSeed?.length ? `, ${S.marketSeed.length} market findings` : ""}`;
 }
 
 $("gen-plan").addEventListener("click", async () => {
@@ -137,6 +138,7 @@ $("gen-plan").addEventListener("click", async () => {
     const bg = await research;
     S.profileMap = bg?.map || null;
     S.briefing = bg?.briefing || "";
+    S.marketSeed = bg?.insights || [];
     saveCurrent();
     renderPlan();
     show("plan");
@@ -174,7 +176,7 @@ function saveCurrent() {
     name: S.plan.candidate_name || S.profile.split("\n").find((l) => l.trim())?.trim().slice(0, 60) || "Interview",
     role, roleHypothesis: S.plan.role_hypothesis || "",
     profile: S.profile, durationMin: S.durationMin, maxFollowUps: S.maxFollowUps,
-    plan: S.plan, profileMap: S.profileMap, briefing: S.briefing, savedAt: Date.now(),
+    plan: S.plan, profileMap: S.profileMap, briefing: S.briefing, marketSeed: S.marketSeed, savedAt: Date.now(),
   };
   S.savedId = entry.id;
   storeSaved([entry, ...list.filter((x) => x.id !== entry.id)]);
@@ -199,10 +201,10 @@ function openSaved(id) {
   $("role").value = x.role || "";
   if ([...$("duration").options].some((o) => o.value === String(x.durationMin))) $("duration").value = String(x.durationMin);
   if ([...$("max-followups").options].some((o) => o.value === String(x.maxFollowUps))) $("max-followups").value = String(x.maxFollowUps);
-  Object.assign(S, { profile: x.profile, durationMin: x.durationMin, maxFollowUps: x.maxFollowUps, plan: structuredClone(x.plan), savedId: x.id, profileMap: x.profileMap || null, briefing: x.briefing || "" });
+  Object.assign(S, { profile: x.profile, durationMin: x.durationMin, maxFollowUps: x.maxFollowUps, plan: structuredClone(x.plan), savedId: x.id, profileMap: x.profileMap || null, briefing: x.briefing || "", marketSeed: x.marketSeed || [] });
   renderPlan();
   // Interviews saved before the profile map existed: make it now, in the background.
-  if (!S.profileMap) loadResearch(S.profile).then((bg) => { if (bg && S.savedId === x.id) { S.profileMap = bg.map; S.briefing = bg.briefing || ""; renderBackground(); saveCurrent(); } });
+  if (!S.profileMap || !x.marketSeed) loadResearch(S.profile).then((bg) => { if (bg && S.savedId === x.id) { S.profileMap = bg.map; S.briefing = bg.briefing || ""; S.marketSeed = bg.insights || []; renderBackground(); saveCurrent(); } });
   show("plan");
   loadAvatars();
   loadSmartTurn();
@@ -821,6 +823,7 @@ $("start-interview").addEventListener("click", async () => {
   setupSimTile();
   Object.assign(S, { answerPrefix: "", fromBarge: false, falseBarges: 0, stickyWarning: "", threads: [] });
   agents.reset();
+  agents.seedMarket(S.marketSeed || []);
   planner.reset();
   pool.reset();
   planner.state.enabled = $("reply-mode").value === "planner";
@@ -1212,7 +1215,7 @@ function renderNotes() {
     : [
       B.lastQuery ? `<div class="item"><small>Last search: “${esc(B.lastQuery)}”${B.marketFound === 0 ? " · nothing usable found" : ""}</small></div>` : "",
       S.briefing ? `<details class="item"><summary><small>Company &amp; industry briefing (given to the market questions)</small></summary><small style="white-space:pre-wrap">${esc(S.briefing)}</small></details>` : "",
-      ...B.market.filter((m) => !m.used).map((m) => `<div class="item">${tag(m)}${esc(m.insight)}<small>Lead-in: ${esc(m.lead_in)} · <a href="${esc(m.source.url)}" target="_blank" rel="noopener">${esc(m.source.title || "source")}</a></small></div>`),
+      ...B.market.filter((m) => !m.used).map((m) => `<div class="item">${m.seed ? `<span class="tag">from the profile · ${esc(m.about || "")}</span>` : tag(m)}${esc(m.insight)}<small>${m.lead_in ? `Lead-in: ${esc(m.lead_in)} · ` : ""}<a href="${esc(m.source.url)}" target="_blank" rel="noopener">${esc(m.source.title || "source")}</a></small></div>`),
       ...B.shared.map((m) => `<div class="item"><span class="tag done">shared ✓</span>${esc(m.insight)}<small><a href="${esc(m.source.url)}" target="_blank" rel="noopener">${esc(m.source.title || "source")}</a></small></div>`),
     ].join("") || `<div class="empty">Searches while the interviewer talks. Insights can be shared after 2 answers, when the director thinks the moment fits.</div>`;
   const comfort = { at_ease: "at ease", steady: "steady", strained: "under strain" }[B.director.comfort];

@@ -218,7 +218,7 @@ Rules:
 
 Return ONLY JSON: {"query":"..."}`;
 
-export function queryMessages({ topic, question, threads = [], used = [] }) {
+export function queryMessages({ topic, question, threads = [], used = [], background = "" }) {
   return [
     { role: "system", content: QUERY_SYSTEM },
     {
@@ -226,7 +226,7 @@ export function queryMessages({ topic, question, threads = [], used = [] }) {
       content: `Today: ${new Date().toISOString().slice(0, 10)}
 Focus area: ${topic || "(general)"}
 Current question: ${question || "(none)"}
-Things the candidate brought up: ${threads.join("; ") || "(none)"}
+Things the candidate brought up: ${threads.join("; ") || "(none)"}${background ? `\nThe candidate's companies and industries (search within this world when it fits): ${String(background).slice(0, 300)}` : ""}
 Topics already covered by earlier insights (pick a different angle): ${used.join("; ") || "(none)"}`,
     },
   ];
