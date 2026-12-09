@@ -1136,9 +1136,18 @@ export class Sim {
   }
 
   // ---------- networking ----------
+  workKind(o) {
+    if (o.farm) return 'farm';
+    if (o.hunt) return 'meat';
+    if (o.res === 'food') return 'berry';
+    return o.res;
+  }
+
   encode(e) {
     if (e.kind === 'unit') {
-      return { i: e.id, t: e.type, o: e.owner, x: r2(e.x), z: r2(e.z), h: Math.ceil(e.hp), a: r2(e.angle), s: e.anim, c: e.carryAmt >= 1 ? e.carry : '', n: Math.floor(e.carryAmt) };
+      const o = { i: e.id, t: e.type, o: e.owner, x: r2(e.x), z: r2(e.z), h: Math.ceil(e.hp), a: r2(e.angle), s: e.anim, c: e.carryAmt >= 1 ? e.carry : '', n: Math.floor(e.carryAmt) };
+      if (e.anim === 'g' && e.order.type === 'gather') o.w = this.workKind(e.order); // for gathering sounds
+      return o;
     }
     if (e.kind === 'building') {
       const total = e.queue.length ? (e.queue[0].kind === 'unit' ? UNITS[e.queue[0].type].time : TECHS[e.queue[0].type].time) : 1;

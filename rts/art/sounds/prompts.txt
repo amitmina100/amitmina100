@@ -1,0 +1,25 @@
+chop1|0.7|single sharp axe chop into a tree trunk, wood impact, close, dry, no music
+chop2|0.7|one axe blow biting into hardwood log, solid thunk with wood crack, no music
+mine1|0.7|single iron pickaxe strike on rock, metallic clink and stone chip, no music
+mine2|0.7|pickaxe hitting a stone boulder once, sharp clank, small gravel falling, no music
+farm|0.8|a farming hoe digging into soft soil once, earthy scrape, no music
+forage|0.9|hands rustling a leafy bush picking berries, soft leaves rustle, no music
+build1|0.6|single wooden mallet hammer hitting a wooden beam, carpentry knock, no music
+build2|0.6|hammer striking a nail into timber once, carpentry, no music
+sword1|0.6|two medieval steel swords clash once, sharp metallic clang, no music
+sword2|0.6|sword striking a metal shield once, heavy clang, no music
+sword3|0.6|steel blade hits armor, short metallic scrape and clang, no music
+spear|0.6|wooden spear shaft thrust hitting a shield, dull thump with wood clack, no music
+bow|0.6|medieval longbow string release, twang and arrow whoosh, no music
+arrowhit|0.5|arrow thudding into a wooden shield, short thunk, no music
+die1|0.9|medieval soldier short pained death groan, male voice, no music
+die2|0.9|man cries out in pain once and falls, short, no music
+horse|1.2|a horse neighs once, short whinny, no music
+sheep|1.0|a single sheep bleats baa, no music
+boar|1.0|wild boar angry grunt and squeal, short, no music
+collapse|2.5|wooden and stone building collapsing, timber cracking and rubble crash, no music
+bell|3.0|bronze town bell rung urgently three times, medieval alarm bell, no music
+horn|2.0|medieval war horn blown once as an alarm, low brass call, no music
+fanfare|3.0|short medieval trumpet fanfare, royal celebration, brass
+complete|1.0|wooden structure finished, final hammer knock and creak, satisfying, no music
+ambient|22|peaceful medieval countryside ambience, gentle wind over meadow, distant birds chirping, seamless loop, no music, no voices

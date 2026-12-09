@@ -7,6 +7,7 @@ import { Input } from './input.js';
 import { LocalConnection, NetConnection } from './net.js';
 import { renderHotkeys } from './hotkeys.js';
 import { loadAssets } from './render/assets.js';
+import { audio } from './audio.js';
 import { UNITS, BUILDINGS, TECHS, defOf } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,6 +19,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
 };
 let soundOn = store.get('roe-sound') !== 'off';
+audio.setEnabled(soundOn);
 function sound(kind) {
   if (!soundOn) return;
   try {
@@ -58,6 +60,9 @@ class Game {
     this.s3d = new Scene3D($('gl'), this.world);
     this.fx = new FX(this.s3d);
     this.views = new Views(this.s3d, this.world, this.fx);
+    audio.attach(this.s3d, this.world);
+    this.audio = audio;
+    audio.startAmbient();
     this.selection = [];
     this.sound = sound;
     this.hud = new HUD(this);
@@ -110,6 +115,27 @@ class Game {
   }
   flashTarget(e, kind) { this.flashes.push({ id: e.id, kind, t: 0 }); }
 
+  // Clashes, bowstrings and arrows landing, placed where they happen.
+  combatSound(ev, a, t) {
+    const w = this.world;
+    if (!t || !(w.isVisible(t) || (a && w.isVisible(a)))) return;
+    const tx = t.rx ?? t.x, tz = t.rz ?? t.z;
+    if (ev.e === 'shot') {
+      if (a) audio.play('bow', { x: a.rx ?? a.x, z: a.rz ?? a.z });
+      const d = a ? Math.hypot(tx - (a.rx ?? a.x), tz - (a.rz ?? a.z)) : 4;
+      audio.play('arrowhit', { x: tx, z: tz, delay: d / 16 + 0.05 });
+    } else if (t.kind === 'building') {
+      audio.play('build', { x: tx, z: tz, vol: 0.8, rate: 0.8 });
+    } else if (a && a.t === 'spearman') {
+      audio.play('spear', { x: tx, z: tz });
+    } else if (a && (a.t === 'villager' || a.t === 'boar')) {
+      audio.play(a.t === 'boar' ? 'boar' : 'spear', { x: tx, z: tz, vol: 0.7 });
+    } else {
+      audio.play('sword', { x: tx, z: tz });
+    }
+    if (t.t === 'boar' && Math.random() < 0.35) audio.play('boar', { x: tx, z: tz });
+  }
+
   // Returns true on the second request within 3 seconds (a dialog-free confirm).
   confirmTwice(key, message) {
     const now = performance.now();
@@ -122,30 +148,36 @@ class Game {
   onEvent(ev) {
     const w = this.world, me = w.you;
     if (ev.e === 'tech' && ev.p === me) {
-      if (ev.t === 'iron_age') { this.hud.notify('You have advanced to the Iron Age!', 'good'); sound('fanfare'); }
+      if (ev.t === 'iron_age') { this.hud.notify('You have advanced to the Iron Age!', 'good'); audio.play('fanfare'); }
       else { this.hud.notify(`${TECHS[ev.t].name} researched`, 'good'); sound('done'); }
     } else if (ev.e === 'tech' && ev.t === 'iron_age') {
       this.hud.notify(`${w.players[ev.p].name} has reached the Iron Age`);
     } else if (ev.e === 'built') {
       const b = w.ents.get(ev.i);
-      if (b && b.o === me && w.tick > 5) { this.hud.notify(`${BUILDINGS[b.t].name} completed`); sound('done'); }
+      if (b && b.o === me && w.tick > 5) { this.hud.notify(`${BUILDINGS[b.t].name} completed`); audio.play('complete'); }
     } else if (ev.e === 'trained') {
       const b = w.ents.get(ev.i);
       if (b && b.o === me && ev.t !== 'villager' && this.selection.includes(b.id)) sound('click');
+      if (b && b.o === me && UNITS[ev.t].cls.includes('cavalry')) audio.play('horse', { vol: 0.7 });
     } else if (ev.e === 'hit' || ev.e === 'shot') {
       const t = w.ents.get(ev.b), a = w.ents.get(ev.a);
+      this.combatSound(ev, a, t);
       if (t && t.o === me && a && a.o !== me && a.o >= 0 && performance.now() - this.lastAlarm > 20000) {
         this.lastAlarm = performance.now();
         this.hud.notify('You are under attack!', 'warn');
-        sound('alarm');
+        audio.play('horn');
         this.alarmAt = { x: t.rx ?? t.x, z: t.rz ?? t.z, t: performance.now() };
       }
+    } else if (ev.e === 'die') {
+      if (w.revealAll || ev.o === me || w.fogAt(ev.x, ev.z) === 2) audio.play('die', { x: ev.x, z: ev.z, rate: ev.t === 'villager' ? 1.1 : 0.95 });
+    } else if (ev.e === 'collapse') {
+      if (w.revealAll || w.fogAt(ev.x, ev.z) > 0) audio.play('collapse', { x: ev.x, z: ev.z, vol: ev.farm ? 0 : 1 });
     } else if (ev.e === 'bell' && ev.p === me) {
-      this.hud.notify('Town Bell! Villagers are taking shelter.', 'warn'); sound('bell');
+      this.hud.notify('Town Bell! Villagers are taking shelter.', 'warn'); audio.play('bell');
     } else if (ev.e === 'allclear' && ev.p === me) {
-      this.hud.notify('All clear: villagers are going back to work.', 'good'); sound('allclear');
+      this.hud.notify('All clear: villagers are going back to work.', 'good'); sound('allclear'); audio.play('bell', { vol: 0.35, rate: 1.15 });
     } else if (ev.e === 'convert' && ev.o === me) {
-      if (performance.now() - (this.lastSheep || 0) > 4000) { this.hud.notify('Sheep found!', 'good'); sound('done'); }
+      if (performance.now() - (this.lastSheep || 0) > 4000) { this.hud.notify('Sheep found!', 'good'); audio.play('sheep'); }
       this.lastSheep = performance.now();
     } else if (ev.e === 'defeat') {
       if (ev.p !== me) this.hud.notify(`${w.players[ev.p].name} has been defeated`, 'good');
@@ -180,7 +212,7 @@ class Game {
       this.ended = true;
       setTimeout(() => {
         const won = this.world.winner === this.world.you;
-        sound(won ? 'fanfare' : 'alarm');
+        if (won) audio.play('fanfare'); else audio.play('horn');
         this.hud.showGameOver(won, this.world.players);
         this.world.revealAll = true;
       }, 1200);
@@ -319,6 +351,10 @@ async function online(action) {
 
 function initMenu() {
   $('name').value = store.get('roe-name') || '';
+  // browsers only allow sound after the player has clicked or pressed a key
+  const wake = () => { audio.init(); audio.resume(); };
+  addEventListener('pointerdown', wake, true);
+  addEventListener('keydown', wake, true);
   $('play-ai').onclick = () => {
     conn = new LocalConnection(handlers, { name: playerName() });
     conn.start();
@@ -342,6 +378,7 @@ function initMenu() {
   };
   $('im-sound').onclick = () => {
     soundOn = !soundOn;
+    audio.setEnabled(soundOn);
     store.set('roe-sound', soundOn ? 'on' : 'off');
     $('im-sound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`;
   };

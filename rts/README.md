@@ -86,3 +86,15 @@ python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a
 ```
 
 You can also open any model in the Blender app to edit it by hand. `rig.py` holds the shared rigging helpers (rigid skinning, vertex-colour baking, pose-based actions). The mill's sails are a separate object named `blades` that the game spins. Materials named `team_*` are tinted in the player's colour by the game. Exports are written as self-contained glTF JSON (`public/models/*.json`), which loads like a `.glb` and opens in Blender via File > Import > glTF. Any unit or building without a model file uses the built-in procedural model.
+
+## Sound
+
+The sound effects in `public/sounds` are original clips generated with the [ElevenLabs](https://elevenlabs.io) sound-effects API from the text descriptions in `art/sounds/prompts.txt`. Running `art/sounds/generate.sh` rebuilds them. It needs `ELEVENLABS_API_KEY` and `ffmpeg`, and trims, levels and compresses each clip. `client/audio.js` plays the clips through Web Audio:
+
+- Gathering sounds play as each tool lands: axe, pick, hoe, berry bush, hammer.
+- Combat sounds: sword, spear and boar hits; bowstrings, and arrows landing.
+- Deaths, building collapses, sheep, boar and horses.
+- Alerts: the Town Bell, an alarm horn when you're attacked, and a fanfare when you reach the Iron Age.
+- A wind-and-birds ambient loop runs under everything.
+
+Sounds in the world are louder near the centre of the view and panned left and right. Off-screen sounds are silent, and each sound is rate-limited so big fights stay readable. Menu → Sound turns everything off.

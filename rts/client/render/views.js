@@ -1,5 +1,6 @@
 // Keeps a 3D object for every entity in the world and animates it.
 
+import { audio } from '../audio.js';
 import * as THREE from 'three';
 import { createUnit, createBuilding, createResource, createCarcass } from './models.js';
 import { UNITS, BUILDINGS, RESOURCES, HUNT } from '../../shared/defs.js';
@@ -77,6 +78,9 @@ export class Views {
     this.views.delete(e.id);
     this.setRing(v, null);
     if (v.tree) { this.s3d.trees.remove(e); this.treeTiles.delete(e.tz * this.world.size + e.tx); return; }
+    if (e.kind === 'unit' && UNITS[e.t].animal && !e.inside && this.world.isVisible(e)) {
+      if (e.t === 'sheep' || e.t === 'boar') audio.play(e.t, { x: e.rx, z: e.rz, rate: e.t === 'sheep' ? 0.9 : 0.8 });
+    }
     if (e.kind === 'unit' && (UNITS[e.t].animal || e.inside)) { this.s3d.scene.remove(v.group); return; } // a carcass replaces an animal; a sheltering unit just vanishes
     if (e.kind === 'unit' && v.group.visible) {
       this.dying.push({ v, t: 0, kind: 'unit' });
@@ -231,7 +235,8 @@ export class Views {
         const fx = x + Math.sin(e.ra) * 0.45, fz = z + Math.cos(e.ra) * 0.45;
         const col = s === 'b' ? 0xc8b896 : e.c === 'wood' ? 0xb08050 : e.c === 'gold' ? 0xf2c440 : e.c === 'stone' ? 0xbbbbbb : 0x7dbb4a;
         this.fx.burst(fx, this.s3d.heightAt(fx, fz) + 0.35, fz, { count: 3, color: col, size: 0.07, speed: 1, up: 1.2, gravity: 4, life: 0.5, alpha: 1, grow: 0 });
-        if (e.c === 'wood' && s === 'g') this.wobbleTreeNear(fx, fz, t);
+        if ((e.w || e.c) === 'wood' && s === 'g') this.wobbleTreeNear(fx, fz, t);
+        this.workSound(e, s, fx, fz);
       }
       if (k < 0.5) v.chip = false;
     } else {
@@ -280,10 +285,18 @@ export class Views {
         const fx = x + Math.sin(e.ra) * 0.45, fz = z + Math.cos(e.ra) * 0.45;
         const col = s === 'b' ? 0xc8b896 : e.c === 'wood' ? 0xb08050 : e.c === 'gold' ? 0xf2c440 : e.c === 'stone' ? 0xbbbbbb : 0x7dbb4a;
         this.fx.burst(fx, this.s3d.heightAt(fx, fz) + 0.35, fz, { count: 3, color: col, size: 0.07, speed: 1, up: 1.2, gravity: 4, life: 0.5, alpha: 1, grow: 0 });
-        if (e.c === 'wood' && s === 'g') this.wobbleTreeNear(fx, fz, t);
+        if ((e.w || e.c) === 'wood' && s === 'g') this.wobbleTreeNear(fx, fz, t);
+        this.workSound(e, s, fx, fz);
       }
       if (k < 0.5) v.chip = false;
     }
+  }
+
+  // The sound of a tool landing: axe, pick, hoe, hands in a bush or a hammer.
+  workSound(e, s, x, z) {
+    if (!this.world.isVisible(e)) return;
+    const kind = s === 'b' ? 'build' : ({ wood: 'chop', gold: 'mine', stone: 'mine', farm: 'farm', berry: 'forage', meat: 'farm' })[e.w || e.c];
+    if (kind) audio.play(kind, { x, z, vol: kind === 'forage' ? 0.8 : 1 });
   }
 
   wobbleTreeNear(x, z, t) {
