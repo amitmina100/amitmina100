@@ -210,14 +210,15 @@ export class Input {
       this.g.sound(enemy ? 'attack' : 'ack');
       return;
     }
-    if (ground) this.orderGround(ground.x, ground.z);
+    if (ground) this.orderGround(ground.x, ground.z, e.shiftKey);
   }
 
-  orderGround(x, z) {
+  // Shift queues the spot as another flag on the units' route.
+  orderGround(x, z, queue = false) {
     const w = this.g.world;
     const units = this.g.selectedEnts().filter((u) => u.o === w.you && u.kind === 'unit');
     if (units.length) {
-      this.g.send({ c: 'move', ids: units.map((u) => u.id), x, z });
+      this.g.send({ c: 'move', ids: units.map((u) => u.id), x, z, queue });
       this.g.fx.marker(x, z);
       this.g.sound('ack');
       return;
@@ -275,7 +276,7 @@ export class Input {
       this.g.flashTarget(t, 'enemy');
     } else {
       const g = this.g.s3d.screenToGround(e.clientX, e.clientY);
-      if (g) { this.g.send({ c: 'move', ids: units.map((u) => u.id), x: g.x, z: g.z, amove: true }); this.g.fx.marker(g.x, g.z, 0xff6a5a); }
+      if (g) { this.g.send({ c: 'move', ids: units.map((u) => u.id), x: g.x, z: g.z, amove: true, queue: e.shiftKey }); this.g.fx.marker(g.x, g.z, 0xff6a5a); }
     }
     this.g.sound('attack');
     if (!e.shiftKey) this.cancelMode();

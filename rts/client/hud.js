@@ -79,6 +79,8 @@ export class HUD {
         const atk = def.atk + (this.hasTech(e.o, 'forging') && !def.ranged && e.t !== 'villager' ? 1 : 0) + (this.hasTech(e.o, 'fletching') && def.ranged ? 1 : 0);
         stats = `<span title="Attack">⚔ ${atk}</span><span title="Melee / pierce armor">🛡 ${def.armor[0]}/${def.armor[1]}</span>${def.ranged ? `<span title="Range">🎯 ${def.range + (this.hasTech(e.o, 'fletching') ? 1 : 0)}</span>` : ''}<span title="Speed">👣 ${def.speed}</span>`;
         if (e.t === 'villager' && e.n > 0) extra = `<div class="carry">Carrying ${e.n} ${e.c}</div>`;
+        if (e.ex) extra += `<div class="carry">🧭 Exploring</div>`;
+        else if (e.q && e.o === this.world.you) extra += `<div class="carry">🚩 ${e.q.length} flags to go</div>`;
         if (def.animal) {
           stats = def.atk ? `<span title="Attack">⚔ ${def.atk}</span>` : '';
           extra = `<div class="carry">🍖 ${def.food} food</div><div class="dim small">${def.desc}</div>`;
@@ -158,6 +160,7 @@ export class HUD {
         btns.push({ icon: '🔨', key: 'B', label: 'Build', tip: 'Build', desc: 'H house · M mill · Z lumber camp · G mining camp · F farm · B barracks · A archery range · L stable · T watch tower.', run: () => { this.page = 'build'; } });
         btns.push({ icon: '✋', key: 'S', label: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }), tip: 'Stop', slot: 13 });
       } else {
+        btns.push({ icon: '🧭', key: 'X', label: 'Explore', tip: 'Auto-explore', desc: 'Keep riding to unexplored land until the whole map is known, then come home. Best with a Scout.', run: () => { this.g.send({ c: 'explore', ids: units.map((u) => u.id) }); this.g.sound('ack'); } });
         btns.push({ icon: '⚔️', key: 'A', label: 'Attack-move', tip: 'Attack-move', desc: 'Move and fight anything on the way. Then click the ground.', run: () => this.g.input.startAttackMove() });
         btns.push({ icon: '✋', key: 'S', label: 'Stop', tip: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }) });
       }

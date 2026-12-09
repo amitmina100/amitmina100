@@ -38,6 +38,8 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
   - **Boar** (300 food) fight back. Villagers shoot them with bows; send two or three, or lure the boar to your Town Center, which shoots back.
   - **Deer** (140 food) run when shot, so villagers chase them with bows.
   - A kill leaves a carcass. Hunters gather from it and carry the food to a Town Center or mill. An abandoned carcass slowly rots.
+- **Waypoints**: hold **Shift** and right-click to drop flags on the map (on the minimap too). The selected units follow the flags in order, and a dashed trail shows the route. Shift with attack-move queues fighting legs.
+- **Auto-explore**: select a Scout (or any soldier) and press **X**. It keeps riding to land you haven't seen, working outwards from home and keeping clear of enemy towers and Town Centers, then rides back when the map is fully explored.
 - **Town Bell**: select the Town Center and press **B**. Every villager runs into the nearest Town Center (room for 15) or Watch Tower (room for 5), dropping off what they carry. Each unit inside adds an arrow to the building's volley and slowly heals. Press **B** again for the all clear: they come out and go back to the job they left. **U** empties a building; **Alt + right-click** a Town Center or tower garrisons the selected units.
 - Advance to the **Iron Age** at the Town Center to unlock archers, knights, towers and new upgrades.
 - Camera: move the mouse to a screen edge (it keeps scrolling if the cursor slips past the edge of the page), arrow keys or middle-drag; mouse wheel to zoom.

@@ -53,6 +53,7 @@ export class World {
           e.fx = e.rx; e.fz = e.rz; e.fa = e.ra; e.t0 = now;
         }
         Object.assign(e, o);
+        if (e.kind === 'unit') { e.q = o.q || null; e.ex = o.ex || 0; } // absent = cleared
         this.emit('change', e);
       }
     }

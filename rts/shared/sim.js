@@ -14,6 +14,8 @@ export const T_FREE = 0, T_WATER = 1, T_RES = 2, T_BUILD = 3, T_FARM = 4;
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const isAnimal = (e) => e.kind === 'unit' && !!UNITS[e.type].animal;
+const EX = 4; // tiles per explore cell
+const MAX_WP = 40; // queued waypoints per unit
 
 export class Sim {
   constructor({ seed, players }) {
@@ -43,6 +45,8 @@ export class Sim {
       id: i, name: p.name || `Player ${i + 1}`, color: p.color || PLAYER_COLORS[i], ai: !!p.ai,
       res: { ...START_RES }, age: 0, pop: 0, cap: 0, techs: new Set(), researching: new Set(),
       alive: true, resigned: false, bell: false,
+      // coarse explored map (EX-tile cells) used by auto-explore
+      seen: new Uint8Array(Math.ceil(S / EX) ** 2), home: this.map.starts[i],
       stats: { gathered: 0, trained: 0, killed: 0, lost: 0 },
     }));
 
@@ -216,14 +220,31 @@ export class Sim {
   command(pid, c) {
     if (this.over || !c || !this.players[pid] || !this.players[pid].alive) return;
     const p = this.players[pid];
-    const own = (ids) => (Array.isArray(ids) ? ids : [])
-      .map((id) => this.ents.get(id)).filter((e) => e && e.owner === pid && e.kind === 'unit');
+    // any fresh order drops a unit's queued waypoints, except a queued (Shift) move
+    const own = (ids, keepWp) => (Array.isArray(ids) ? ids : [])
+      .map((id) => this.ents.get(id)).filter((e) => e && e.owner === pid && e.kind === 'unit')
+      .map((e) => { if (!keepWp) e.wp = null; return e; });
     switch (c.c) {
       case 'move': {
-        const us = own(c.ids);
-        if (us.length && Number.isFinite(c.x) && Number.isFinite(c.z)) this.moveGroup(us, c.x, c.z, !!c.amove);
+        const us = own(c.ids, !!c.queue);
+        if (!us.length || !Number.isFinite(c.x) || !Number.isFinite(c.z)) break;
+        if (!c.queue) { this.moveGroup(us, c.x, c.z, !!c.amove); break; }
+        // Shift: units already walking a route get another flag; the rest set off now
+        const routed = us.filter((u) => u.order.type === 'move' || (u.order.amove && u.order.type === 'attack'));
+        const fresh = us.filter((u) => !routed.includes(u));
+        if (fresh.length) this.moveGroup(fresh, c.x, c.z, !!c.amove);
+        for (const [u, dx, dz] of this.slots(routed, c.x, c.z, true)) {
+          if (!u.wp) u.wp = [];
+          if (u.wp.length < MAX_WP) u.wp.push([dx, dz, c.amove ? 1 : 0]);
+        }
         break;
       }
+      case 'explore':
+        for (const u of own(c.ids)) {
+          if (isAnimal(u) || u.type === 'villager') continue;
+          u.order = { type: 'explore' }; u.path = null; u.stuck = 0;
+        }
+        break;
       case 'target': {
         const t = this.ents.get(c.target);
         if (!t) break;
@@ -425,28 +446,103 @@ export class Sim {
   refund(p, cost, f) { for (const k in cost) p.res[k] += Math.floor(cost[k] * f); }
 
   moveGroup(us, x, z, amove) {
+    for (const [u, dx, dz] of this.slots(us, x, z, false)) {
+      u.order = { type: 'move', x: dx, z: dz, amove };
+      u.stuck = 0;
+      this.pathToPoint(u, dx, dz);
+    }
+  }
+
+  // Formation spots around (x, z), one per unit. With fromQueue the group
+  // faces along the leg from each unit's last queued flag.
+  slots(us, x, z, fromQueue) {
     const n = us.length;
+    if (!n) return [];
+    const from = (u) => {
+      if (!fromQueue) return [u.x, u.z];
+      if (u.wp && u.wp.length) return u.wp[u.wp.length - 1];
+      return u.order.type === 'move' ? [u.order.x, u.order.z] : [u.x, u.z];
+    };
     const cols = Math.ceil(Math.sqrt(n));
     const rows = Math.ceil(n / cols);
     const sp = 0.9;
     // assign slots by sorting units along the travel direction
     let cx = 0, cz = 0;
-    for (const u of us) { cx += u.x / n; cz += u.z / n; }
+    for (const u of us) { const [fx0, fz0] = from(u); cx += fx0 / n; cz += fz0 / n; }
     const ang = Math.atan2(x - cx, z - cz);
     const fx = Math.sin(ang), fz = Math.cos(ang); // forward
     const rx = fz, rz = -fx; // right
-    const sorted = us.slice().sort((a, b) => (a.x - cx) * rx + (a.z - cz) * rz - ((b.x - cx) * rx + (b.z - cz) * rz));
-    sorted.forEach((u, i) => {
+    const side = (u) => { const [a, b] = from(u); return (a - cx) * rx + (b - cz) * rz; };
+    const sorted = us.slice().sort((a, b) => side(a) - side(b));
+    return sorted.map((u, i) => {
       const col = i % cols, row = Math.floor(i / cols);
       const ox = (col - (cols - 1) / 2) * sp, oz = -(row - (rows - 1) / 2) * sp;
       let dx = x + rx * ox + fx * oz, dz = z + rz * ox + fz * oz;
       dx = Math.max(0.5, Math.min(this.size - 0.5, dx));
       dz = Math.max(0.5, Math.min(this.size - 0.5, dz));
       [dx, dz] = this.nearestFree(dx, dz);
-      u.order = { type: 'move', x: dx, z: dz, amove };
-      u.stuck = 0;
-      this.pathToPoint(u, dx, dz);
+      return [u, dx, dz];
     });
+  }
+
+  // Walk on to the next queued flag, or stand still when the route is done.
+  nextWp(u) {
+    u.path = null; u.stuck = 0;
+    const w = u.wp && u.wp.shift();
+    if (w) { u.order = { type: 'move', x: w[0], z: w[1], amove: !!w[2] }; return; }
+    u.wp = null; u.order = { type: 'idle' }; u.anim = 'i';
+  }
+
+  // ---------- exploring ----------
+  markSeen() {
+    const C = Math.ceil(this.size / EX);
+    for (const e of [...this.units, ...this.buildings]) {
+      if (e.owner < 0) continue;
+      const seen = this.players[e.owner].seen;
+      const r = ((e.kind === 'unit' ? UNITS[e.type].los : BUILDINGS[e.type].los) || 6) + EX * 0.5;
+      const x0 = Math.max(0, Math.floor((e.x - r) / EX)), x1 = Math.min(C - 1, Math.floor((e.x + r) / EX));
+      const z0 = Math.max(0, Math.floor((e.z - r) / EX)), z1 = Math.min(C - 1, Math.floor((e.z + r) / EX));
+      for (let cz = z0; cz <= z1; cz++)
+        for (let cx = x0; cx <= x1; cx++)
+          if (Math.hypot((cx + 0.5) * EX - e.x, (cz + 0.5) * EX - e.z) <= r) seen[cz * C + cx] = 1;
+    }
+  }
+
+  // Pick the unexplored spot to head for: close to the scout, and working
+  // outwards from home, steering clear of enemy towers and town centres.
+  exploreTarget(u) {
+    const p = this.players[u.owner], C = Math.ceil(this.size / EX);
+    const danger = this.buildings.filter((b) => b.owner !== u.owner && b.owner >= 0 && BUILDINGS[b.type].atk && p.seen[Math.floor(b.z / EX) * C + Math.floor(b.x / EX)]);
+    let best = null, bestS = Infinity;
+    for (let i = 0; i < p.seen.length; i++) {
+      if (p.seen[i]) continue;
+      const x = (i % C + 0.5) * EX, z = (Math.floor(i / C) + 0.5) * EX;
+      if (danger.some((b) => Math.hypot(b.x - x, b.z - z) < (BUILDINGS[b.type].range || 7) + 4)) continue;
+      const s = Math.hypot(x - u.x, z - u.z) + 0.6 * Math.hypot(x - p.home.x, z - p.home.z);
+      if (s < bestS) { bestS = s; best = i; }
+    }
+    return best;
+  }
+
+  doExplore(u) {
+    const o = u.order, p = this.players[u.owner];
+    if (o.cell === undefined || p.seen[o.cell]) {
+      const cell = this.exploreTarget(u);
+      if (cell === null) {
+        // map fully explored: ride back home
+        const [hx, hz] = this.nearestFree(p.home.x + (p.home.x < this.size / 2 ? 4 : -4), p.home.z + (p.home.z < this.size / 2 ? 4 : -4));
+        u.order = { type: 'move', x: hx, z: hz }; u.path = null; return;
+      }
+      const C = Math.ceil(this.size / EX);
+      [o.x, o.z] = this.nearestFree((cell % C + 0.5) * EX, (Math.floor(cell / C) + 0.5) * EX, EX * 2);
+      o.cell = cell; u.path = null; u.stuck = 0;
+    }
+    if (!u.path) this.pathToPoint(u, o.x, o.z);
+    u.anim = 'w';
+    const arrived = this.moveAlong(u, this.speed(u));
+    this.trackStuck(u);
+    // reached it but still not seen it (walled in by trees or water), or cannot get there: give up on it
+    if (arrived || u.stuck >= 3) { p.seen[o.cell] = 1; o.cell = undefined; u.path = null; }
   }
 
   orderTarget(u, t) {
@@ -697,11 +793,11 @@ export class Sim {
         }
         if (!u.path) this.pathToPoint(u, o.x, o.z);
         u.anim = 'w';
-        if (this.moveAlong(u, this.speed(u))) { u.order = { type: 'idle' }; u.path = null; u.anim = 'i'; break; }
+        if (this.moveAlong(u, this.speed(u))) { this.nextWp(u); break; }
         this.trackStuck(u);
         if (u.stuck >= 2) {
-          // close enough, or blocked by other units: stop
-          if (Math.hypot(o.x - u.x, o.z - u.z) < 2.5 || u.stuck >= 4) { u.order = { type: 'idle' }; u.path = null; }
+          // close enough, or blocked by other units: on to the next flag, or stop
+          if (Math.hypot(o.x - u.x, o.z - u.z) < 2.5 || u.stuck >= 4) this.nextWp(u);
         }
         break;
       }
@@ -710,6 +806,7 @@ export class Sim {
       case 'hunt': this.doHunt(u); break;
       case 'build': this.doBuild(u); break;
       case 'garrison': this.doGarrison(u); break;
+      case 'explore': this.doExplore(u); break;
     }
   }
 
@@ -1049,6 +1146,7 @@ export class Sim {
     this.recount();
     this.buildHash();
     for (const ai of this.ais) if ((this.tickN + ai.pid * 5) % 10 === 0) ai.update();
+    if (this.tickN % 10 === 0) this.markSeen();
 
     for (const b of this.buildings) this.updateBuilding(b);
     for (const u of this.units) this.updateUnit(u);
@@ -1147,6 +1245,8 @@ export class Sim {
     if (e.kind === 'unit') {
       const o = { i: e.id, t: e.type, o: e.owner, x: r2(e.x), z: r2(e.z), h: Math.ceil(e.hp), a: r2(e.angle), s: e.anim, c: e.carryAmt >= 1 ? e.carry : '', n: Math.floor(e.carryAmt) };
       if (e.anim === 'g' && e.order.type === 'gather') o.w = this.workKind(e.order); // for gathering sounds
+      if (e.wp && e.wp.length && e.order.type === 'move') o.q = [[r2(e.order.x), r2(e.order.z)], ...e.wp.map((w) => [r2(w[0]), r2(w[1])])]; // flags
+      if (e.order.type === 'explore') o.ex = 1;
       return o;
     }
     if (e.kind === 'building') {

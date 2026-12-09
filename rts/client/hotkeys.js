@@ -35,6 +35,8 @@ function sections() {
     ] },
     { title: 'Army', rows: [
       [k('A'), 'Attack-move, then click the ground'],
+      [k('Shift') + ' + right-click', 'Add a waypoint flag: the unit follows the flags in order'],
+      [k('X'), 'Auto-explore (Scout): keeps scouting unexplored land'],
       [k('S'), 'Stop'],
       [k('Del'), 'Delete selected'],
     ] },

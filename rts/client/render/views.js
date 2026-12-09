@@ -30,6 +30,72 @@ export class Views {
     this.rally.add(pole, flag);
     this.rally.visible = false;
     s3d.scene.add(this.rally);
+    // waypoint flags and the dashed trail joining them (Shift + right-click routes)
+    this.wpPole = pole.geometry; this.wpFlagGeo = flag.geometry;
+    this.wpPoleMat = pole.material;
+    this.wpFlags = [];
+    this.trailPos = new Float32Array(3 * 2048);
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.BufferAttribute(this.trailPos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.trail = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0.8, depthWrite: false }));
+    this.trail.frustumCulled = false; this.trail.renderOrder = 4;
+    s3d.scene.add(this.trail);
+  }
+
+  wpFlag(i, color) {
+    let f = this.wpFlags[i];
+    if (!f) {
+      f = new THREE.Group();
+      const cloth = new THREE.Mesh(this.wpFlagGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      f.add(new THREE.Mesh(this.wpPole, this.wpPoleMat), cloth);
+      f.userData.cloth = cloth;
+      f.scale.setScalar(1.6);
+      this.s3d.scene.add(f);
+      this.wpFlags[i] = f;
+    }
+    f.userData.cloth.material.color.set(color);
+    f.visible = true;
+    return f;
+  }
+
+  // Flags at each queued waypoint of the selected units, joined by a dashed
+  // trail that starts at the unit and hugs the ground.
+  updateRoutes(t) {
+    const w = this.world, h = this.s3d.heightAt, pos = this.trailPos;
+    let nf = 0, nv = 0;
+    const seg = (x0, z0, x1, z1) => {
+      const len = Math.hypot(x1 - x0, z1 - z0), steps = Math.max(1, Math.round(len / 0.6));
+      for (let k = 0; k < steps; k += 2) { // every other piece: dashed
+        if (nv + 2 > pos.length / 3) return;
+        const a = k / steps, b = Math.min(1, (k + 1) / steps);
+        for (const f of [a, b]) {
+          const x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f;
+          pos[nv * 3] = x; pos[nv * 3 + 1] = h(x, z) + 0.12; pos[nv * 3 + 2] = z; nv++;
+        }
+      }
+    };
+    for (const id of this.selected) {
+      const e = w.ents.get(id);
+      if (!e || e.kind !== 'unit' || e.o !== w.you || !e.q) continue;
+      let px = e.rx, pz = e.rz;
+      const col = this.color(e.o);
+      for (const [x, z] of e.q) {
+        seg(px, pz, x, z);
+        // flags shared by a group sit at slightly different spots: draw one per ~1.2 tiles
+        let dup = false;
+        for (let j = 0; j < nf; j++) { const p = this.wpFlags[j].position; if (Math.hypot(p.x - x, p.z - z) < 1.2) { dup = true; break; } }
+        if (!dup && nf < 120) {
+          const f = this.wpFlag(nf++, col);
+          f.position.set(x, h(x, z), z);
+          f.userData.cloth.rotation.y = Math.sin(t * 3 + x) * 0.25;
+        }
+        px = x; pz = z;
+      }
+    }
+    for (let j = nf; j < this.wpFlags.length; j++) this.wpFlags[j].visible = false;
+    this.trail.geometry.setDrawRange(0, nv);
+    this.trail.geometry.attributes.position.needsUpdate = true;
+    this.trail.visible = nv > 0;
   }
 
   color(owner) { return this.world.players[owner]?.color || '#888888'; }
@@ -211,6 +277,7 @@ export class Views {
       }
     }
     this.rally.visible = rallyShown;
+    this.updateRoutes(t);
 
     for (let i = this.dying.length - 1; i >= 0; i--) {
       const d = this.dying[i];
