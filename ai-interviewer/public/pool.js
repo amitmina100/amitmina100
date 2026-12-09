@@ -91,7 +91,7 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
     if (!P.enabled || !S.active || P.understandingRunning) return;
     P.understandingRunning = true;
     try {
-      const out = await call("understand", { profile: S.profile, plan: S.plan, transcript, profileMap: S.profileMap || null }, "after the answer");
+      const out = await call("understand", { transcript }, "after the answer");
       if (out.understanding) {
         P.understanding = out.understanding;
         traces.update(out._trace, { status: "applied", why: out.understanding.split(/(?<=\.)\s/)[0].slice(0, 140) });
@@ -120,7 +120,7 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
     },
 
     // The interview has started: a first understanding, from the profile alone.
-    begin() { understand(S.transcript.slice()); },
+    begin() {},  // the live understanding starts with the first answer: there's nothing to understand before it
 
     // The interviewer has started its next question: a new answer is coming. Earlier questions
     // stay in the pool until each source suggests again (so a very short answer still has some).

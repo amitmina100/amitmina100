@@ -23,7 +23,7 @@ const AGENTS = {
   "ideas:profile": { name: "Ideas · profile", color: "var(--cand)" },
   "ideas:market": { name: "Ideas · market", color: "var(--mkt)" },
   "ideas:plan": { name: "Ideas · plan", color: "var(--sco)" },
-  understand: { name: "Understanding", color: "var(--pl)" },
+  understand: { name: "Live understanding", color: "var(--pl)" },
 };
 
 const V = { list: [], transcript: [], title: "", startedAt: 0, open: new Set(), hidden: new Set(), lastSeen: 0, fromFile: false, dopen: new Map() };
@@ -166,7 +166,7 @@ function interviewerBoxes(e) {
     pk?.why ? `<p class="muted small">Why: ${esc(pk.why)}</p>` : ""}${pk?.link_dropped ? `<p class="muted small">Link dropped (it rated the candidate): "${esc(pk.link_dropped)}"</p>` : ""}${
     g.pool.map((o) => `<p>${pk?.id === o.id ? `<span class="st applied">picked</span> ` : ""}<b>${esc(o.id)}</b> <span class="muted">${esc(o.from)} · ${esc(o.tag)}${(g.fresh || []).includes(o.from) ? "" : " · from before this answer"}</span> ${esc(o.q)}</p>`).join("")}${
     pk?.id === "own" ? `<p><span class="st applied">own question</span> ${esc(pk.question)}</p>` : ""}${
-    g.understanding ? `<details class="msg" data-key="${e.id}:understanding" ${dOpen(`${e.id}:understanding`, false)}><summary><b>Understanding of the candidate it was given</b></summary><p class="small">${esc(g.understanding)}</p></details>` : ""}</div>` : "";
+    g.understanding ? `<details class="msg" data-key="${e.id}:understanding" ${dOpen(`${e.id}:understanding`, false)}><summary><b>Live understanding it was given</b></summary><p class="small">${esc(g.understanding)}</p></details>` : ""}</div>` : "";
   const planBox = mv ? `<div class="box" style="grid-column:1/-1"><h4>Planned move: ${esc(mv.kind.replace("_", " "))}${r.planned ? (r.followed_plan ? ` · <span class="st applied">followed</span>` : ` · <span class="st cut">set aside</span>`) : ""}</h4><p>${esc(mv.intent)}</p>${mv.why ? `<p class="muted small">Why: ${esc(mv.why)}</p>` : ""}${mv.source || mv.lean ? `<p class="muted small">How it was decided: ${esc(mv.source || "?")}${mv.lean ? ` · balance leaned ${esc(mv.lean)}` : ""}</p>` : ""}</div>`
     : g.noPlan ? `<div class="box" style="grid-column:1/-1"><h4>No planned move</h4><p class="none">${esc(g.noPlan)}</p></div>` : "";
   return `<div class="gs">${poolBox}${planBox}

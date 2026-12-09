@@ -6,7 +6,7 @@
 //     memory    what they said: deeper on a detail, a link to earlier, something that doesn't fit
 //     market    what's happening in the industry, then their experience
 //     plan      what the team still needs to hear about (the next plan question, with a bridge)
-//   understanding (after each answer): a running picture of the candidate, from the whole transcript
+//   live understanding (after each answer): what the conversation so far has shown about the candidate
 //   pick (at the pause): the interviewer chooses one question, and writes a short link to it
 //
 // No sorting in code: every question goes to the interviewer. Code only keeps each question to
@@ -119,12 +119,14 @@ export function cleanSuggest(out = {}, source, plan = {}) {
 
 // ---------------------------------------------------------------- understanding
 
-const UNDERSTAND_SYSTEM = `Based on the transcript of this interview so far, create a detailed understanding of the candidate: their skills overall, how deep their knowledge goes and where it thins out, how they think and work, and their personality. Also note what the conversation hasn't shown yet: both qualities (how they handle disagreement, what drives them…) and, by name, the parts of their background from <background> that haven't come up at all (a role, a company, their education, a project, a career move). Write it as plain prose, under 220 words. Refer to the candidate as "they" or by name.`;
+const UNDERSTAND_SYSTEM = `This is the interviewer's live understanding of the candidate: what the conversation so far has shown, and nothing else. You get only the transcript of the interview so far; don't add anything that wasn't said in it.
 
-export function understandMessages({ profile = "", plan = {}, transcript = [], profileMap = "" }) {
+From the transcript, describe the candidate as they've come across: their skills, how deep their knowledge goes and where it thins out, how they think and work, and their personality. Then note what the conversation hasn't shown yet (for example how they handle disagreement, what drives them, how they work with others). Write plain prose, under 200 words. Refer to the candidate as "they" or by name.`;
+
+export function understandMessages({ transcript = [] }) {
   return [
     { role: "system", content: UNDERSTAND_SYSTEM },
-    { role: "user", content: `<profile>\n${str(profile, 12000) || str(plan.candidate_summary, 1500)}\n</profile>${profileMap ? `\n<background>\n${str(profileMap, 6000)}\n</background>` : ""}\n<transcript>\n${lines(transcript)}\n</transcript>` },
+    { role: "user", content: `<transcript>\n${lines(transcript)}\n</transcript>` },
   ];
 }
 
@@ -132,9 +134,9 @@ export function understandMessages({ profile = "", plan = {}, transcript = [], p
 
 const PICK_SYSTEM = `You are an interviewer in a live voice conversation. Your job is to have a real, deep conversation with the candidate, understand their profile (their work, projects, skills and who they are), and gather what the team needs to evaluate them. Your interviewing is evaluated afterwards against a rubric.
 
-While the candidate was talking, your mind was working in the background and came up with possible next questions, in <options>. You're also given your current understanding of the candidate (<understanding>), and the last question you asked and their answer.
+While the candidate was talking, your mind was working in the background and came up with possible next questions, in <options>. You're also given your live understanding of the candidate, from the conversation so far (<live_understanding>), and the last question you asked and their answer.
 
-Based on the understanding of the person and their last answer, choose the best possible next question from the options. Ask yourself whether another question on the same thread would show you something new about them, or whether it would go unnecessarily deeper. Often a different direction (another part of their work, or them as a person) reveals more about the candidate than one more detail on the same story.
+Based on your live understanding of the person and their last answer, choose the best possible next question from the options. Ask yourself whether another question on the same thread would show you something new about them, or whether it would go unnecessarily deeper. Often a different direction (another part of their work, or them as a person) reveals more about the candidate than one more detail on the same story.
 
 The question you choose is asked exactly as written. Before it, you may write a short link (at most 15 words) so it sounds like a conversation: a few words picking up one specific thing from their last answer, or, if you're changing direction, a short bridge ("Let's step back from the code for a moment."). The link is optional: when the question already follows naturally, or already starts with a bridge, leave it empty. Don't summarise their answer back to them, and don't start every turn the same way. The link describes, it doesn't rate: "Three days to get a repro, that's a long hunt." not "That's a smart approach." Never use words that judge what they said or did: great, good, nice, neat, smart, solid, rigorous, interesting, impressive, makes sense, fair, clear. Never thank them. The link must not contain a question. Never mention anything behind the scenes: the options, notes, plan or understanding.
 
@@ -149,7 +151,7 @@ export function pickMessages({ pool = [], understanding = "", transcript = [], e
     { role: "system", content: PICK_SYSTEM },
     {
       role: "user",
-      content: `<understanding>\n${str(understanding, 3000) || "(not formed yet)"}\n</understanding>
+      content: `<live_understanding>\n${str(understanding, 3000) || "(not formed yet: the conversation has just started)"}\n</live_understanding>
 <recent_conversation>\n${lines(transcript, 6)}\n</recent_conversation>
 <last_question>${lastQ?.text || ""}</last_question>
 <last_answer>${lastA?.role === "candidate" ? lastA.text : ""}</last_answer>

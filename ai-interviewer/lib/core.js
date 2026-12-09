@@ -445,7 +445,7 @@ async function observe(req, res) {
     return sendJson(res, 200, withTrace(pool.cleanSuggest(out, body.source, body.plan), trace));
   }
   if (body.agent === "understand") {
-    const text = await llmText(pool.UNDERSTAND_MODEL(), pool.understandMessages({ ...body, profileMap: prof.mapText(body.profileMap) }), { temperature: 0.3, reasoning: { effort: "low" }, maxTokens: 1500, trace });
+    const text = await llmText(pool.UNDERSTAND_MODEL(), pool.understandMessages({ transcript: body.transcript || [] }), { temperature: 0.3, reasoning: { effort: "low" }, maxTokens: 1500, trace });
     return sendJson(res, 200, withTrace({ understanding: text.trim().slice(0, 3000) }, trace));
   }
   if (body.agent === "director") {
