@@ -40,6 +40,10 @@
   .price { font-size:14px; font-weight:650; margin-top:4px; }
   .price s { color:var(--muted); font-weight:400; font-size:12px; margin-left:4px; }
   .sim { position:absolute; top:8px; left:8px; background:rgba(0,0,0,.66); color:#fff; font-size:11px; padding:2px 7px; border-radius:5px; }
+  .card.weak { opacity:.55; }
+  .card.weak .sim { background:rgba(120,120,120,.75); }
+  .weak-tag { position:absolute; top:8px; right:8px; background:#fff; color:#555; font-size:10px; padding:2px 6px; border-radius:5px; border:1px solid var(--line); }
+  .legend { font-size:12px; color:var(--muted); margin:-4px 0 12px; }
   .empty { color:var(--muted); font-size:14px; padding:30px 0; }
 </style>
 </head>
@@ -104,7 +108,7 @@ $("f").addEventListener("submit", async e => {
   const file = $("image").files[0];
   if (file) fd.append("image", file); else fd.append("url", $("url").value.trim());
   for (const k of ["max_price", "category", "gender"]) if ($(k).value) fd.append(k, $(k).value);
-  fd.append("k", "16");
+  fd.append("k", "10");
   $("go").disabled = true; $("status").className = ""; $("status").textContent = "Searching…"; $("out").innerHTML = "";
   const t = performance.now();
   try {
@@ -115,19 +119,23 @@ $("f").addEventListener("submit", async e => {
     const qimg = file ? URL.createObjectURL(file) : thumb(q.image_url);
     const guessed = q.category_guessed_confidence != null ? ` (guessed, ${Math.round(q.category_guessed_confidence * 100)}%)` : "";
     $("status").textContent = `${d.results.length} matches from ${d.candidates.toLocaleString("en-IN")} candidates · ${((performance.now() - t) / 1000).toFixed(1)}s`;
-    const cards = d.results.map(it => `
-      <a class="card" href="${esc(it.url)}" target="_blank" rel="noopener">
+    // Scores aren't comparable across searches, so "weaker" is relative to this search's best match.
+    const best = d.results.length ? d.results[0].similarity : 0;
+    const cards = d.results.map(it => {
+      const weak = best - it.similarity > 0.08;
+      return `
+      <a class="card${weak ? " weak" : ""}" href="${esc(it.url)}" target="_blank" rel="noopener">
         <img loading="lazy" src="${esc(thumb(it.image_url))}" alt="">
-        <span class="sim">${it.similarity.toFixed(2)}</span>
+        <span class="sim">${it.similarity.toFixed(2)}</span>${weak ? `<span class="weak-tag">less similar</span>` : ""}
         <div class="info"><div class="brand">${esc(it.brand_name)}</div>
         <div class="title">${esc(it.title)}</div>
         <div class="price">${money(it.price, it.currency)}${it.mrp && it.mrp > it.price ? `<s>${money(it.mrp, it.currency)}</s>` : ""}</div></div>
-      </a>`).join("");
+      </a>`; }).join("");
     $("out").innerHTML = `<div class="result">
       <div class="query"><img src="${esc(qimg)}" alt="">
         <div class="meta">${q.brand ? `<div class="brand">${esc(q.brand_name)}</div>` : ""}${q.title ? `<div>${esc(q.title)}</div>` : ""}
         <span class="chip">${esc((q.category || "").replace(/-/g, " "))}${esc(guessed)}</span>${q.gender ? `<span class="chip">${esc(q.gender)}</span>` : ""}</div></div>
-      <div>${cards ? `<div class="grid">${cards}</div>` : `<div class="empty">No matches — try a higher price limit or another category.</div>`}</div></div>`;
+      <div>${cards ? `<div class="legend">Score = visual similarity to your item (1.00 = identical look). Around 0.80+ is a strong match; faded cards are clearly weaker than the best match.</div><div class="grid">${cards}</div>` : `<div class="empty">No matches — try a higher price limit or another category.</div>`}</div></div>`;
   } catch (err) {
     $("status").className = "err"; $("status").textContent = err.message;
   } finally { $("go").disabled = false; }
