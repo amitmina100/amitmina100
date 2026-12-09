@@ -104,9 +104,12 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
     }
   }
 
+  // Near-duplicates (most of their words shared) are dropped: the first one stays.
+  const words = (t) => new Set(String(t).toLowerCase().match(/[a-z0-9']{4,}/g) || []);
+  const similar = (a, b) => { const A = words(a), B = words(b); let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.max(1, Math.min(A.size, B.size)) > 0.6; };
   function snapshotNow() {
     const pool = [];
-    for (const s of SOURCES) P.questions[s].forEach((q, i) => pool.push({ id: `${PREFIX[s]}${i + 1}`, from: s, ...q }));
+    for (const s of SOURCES) P.questions[s].forEach((q, i) => { if (!pool.some((o) => similar(o.q, q.q))) pool.push({ id: `${PREFIX[s]}${i + 1}`, from: s, ...q }); });
     return pool;
   }
 

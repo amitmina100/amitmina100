@@ -27,7 +27,7 @@ export const MODELS = {
   toJSON() {
     return { plan: this.plan, turn: this.turn, report: this.report, agent: this.agent, director: this.director, candidate: this.candidate,
       planner: { reader: planner.READER_MODEL(), options: planner.OPTIONS_MODEL(), chooser: planner.CHOOSER_MODEL(), check: planner.CHECK_MODEL(), balance: planner.BALANCE_MODEL() },
-      pool: { suggest: pool.SUGGEST_MODEL(), understand: pool.UNDERSTAND_MODEL(), pick: this.turn },
+      pool: { suggest: pool.SUGGEST_MODEL(), understand: pool.UNDERSTAND_MODEL(), reader: pool.READER_MODEL(), pick: pool.PICK_MODEL() },
       profile: { merge: prof.PROFILE_MODEL(), map: prof.MAP_MODEL() } };
   },
 };
@@ -283,8 +283,9 @@ async function turn(req, res) {
     // Question pool: the interviewer chooses one of the questions its background mind suggested.
     // In the last 2 minutes (and when time is up) the single prompt closes the interview instead.
     if (Array.isArray(body.pool) && body.pool.length && !(body.meta?.elapsedMin >= (body.meta?.durationMin ?? 20) - 2)) {
-      await pickTurn(body, send);
-      return res.end();
+      const r = await pickTurn(body, send);
+      if (r.handled) return res.end();
+      body.poolFallback = r.reader?.answer_did === "asked you something" ? "they asked the interviewer something: the single prompt answered" : "no valid pick: the single prompt decided";
     }
     // With a planned move (the reply planner), the interviewer only has to say it.
     const move = plannedMove(body);
@@ -350,7 +351,7 @@ async function turn(req, res) {
     send("final", {
       decision, say,
       ...(move ? { planned: move.kind, followed_plan: state.followed_plan !== false } : {}),
-      ...(Array.isArray(body.pool) && body.pool.length ? { pool_skipped: "the last 2 minutes: the closing prompt decided, not the pool" } : {}),
+      ...(Array.isArray(body.pool) && body.pool.length ? { pool_skipped: body.poolFallback || "the last 2 minutes: the closing prompt decided, not the pool" } : {}),
       question_id: state.question_id || null,
       // Briefing items the interviewer used this turn (a tension, a market insight).
       used: Array.isArray(state.used) ? state.used.filter((t) => typeof t === "string").slice(0, 4) : [],
@@ -366,29 +367,39 @@ async function turn(req, res) {
 // question itself is spoken exactly as the background mind wrote it.
 async function pickTurn(body, send) {
   const s = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
-  const options = body.pool.slice(0, 16).map((o) => ({
-    id: s(o.id, 8), from: s(o.from, 12), tag: s(o.tag, 16), q: s(o.q, 300), uses: /^[tcm]\d+$/.test(String(o.uses || "")) ? o.uses : "", question_id: s(o.question_id, 20),
+  const options = body.pool.slice(0, 18).map((o) => ({
+    id: s(o.id, 8), from: s(o.from, 12), tag: s(o.tag, 60), q: s(o.q, 300), uses: /^[tcm]\d+$/.test(String(o.uses || "")) ? o.uses : "", question_id: s(o.question_id, 20),
   })).filter((o) => o.id && o.q);
-  const meta = body.meta || {};
-  const messages = pool.pickMessages({ pool: options, understanding: s(body.understanding, 4000), transcript: body.transcript || [], elapsedMin: meta.elapsedMin || 0, durationMin: meta.durationMin || 20 });
-  const model = turnModel(body);
-  const params = { maxTokens: 1200, temperature: 0.3, reasoning: { effort: env.TURN_REASONING_EFFORT || "low" } };
-  if (body.trace) send("trace_in", { kind: "llm", model, params, messages });
+  const transcript = body.transcript || [];
+  const fast = { temperature: 0.3, reasoning: { enabled: false } };
   const t0 = Date.now();
+  // Forward brain, at the pause: the reader tags the last question and answer.
+  const readerMessages = pool.readerMessages({ transcript });
+  const readerOut = await llmText(pool.READER_MODEL(), readerMessages, { ...fast, maxTokens: 200 });
+  let reader = {};
+  try { reader = pool.cleanReader(extractJson(readerOut)); } catch { reader = pool.cleanReader({}); }
+  // They asked the interviewer something: the single prompt answers it (the pool only holds questions).
+  if (reader.answer_did === "asked you something") return { handled: false, reader };
+  const messages = pool.pickMessages({ pool: options, understanding: s(body.understanding, 4000), transcript, reader });
+  const model = pool.PICK_MODEL();
+  const params = { ...fast, maxTokens: 200 };
+  if (body.trace) send("trace_in", { kind: "llm", model, params, messages, reader: { model: pool.READER_MODEL(), messages: readerMessages, output: readerOut, ms: Date.now() - t0 } });
+  const t1 = Date.now();
   const text = await llmText(model, messages, params);
   let out = {};
   try { out = extractJson(text); } catch { /* handled below */ }
   const p = pool.cleanPick(out, options);
-  if (!p.question) throw new Error("The interviewer didn't choose a question");
-  if (body.trace) send("trace_out", { output: text, ms: Date.now() - t0, ttft: Date.now() - t0 });
+  if (body.trace) send("trace_out", { output: text, ms: Date.now() - t1, ttft: Date.now() - t0 });
+  if (!p) return { handled: false, reader };
   send("say", { text: p.say });
   send("final", {
     decision: p.question_id ? "next_question" : "follow_up",
     say: p.say,
     question_id: p.question_id || null,
     used: p.uses ? [p.uses] : [],
-    picked: { id: p.pick, from: p.from, tag: p.tag, question: p.question, link: p.link, link_dropped: p.linkDropped, why: p.why },
+    picked: { id: p.pick, n: p.n, from: p.from, tag: p.tag, question: p.question, reader },
   });
+  return { handled: true };
 }
 
 // The move chosen by the reply planner, checked: {kind, intent, why, tone, uses, note, question_id}.

@@ -1,20 +1,27 @@
-// Question pool: the interviewer's background mind suggests fully formed questions, and the
-// interviewer chooses one.
+// Question pool, with one shared vocabulary of tags (the glossary below) used by every part:
 //
-//   sources (while the candidate talks, side by side):
-//     director  the person: what they enjoyed, what was hard, motivation, what next
-//     memory    what they said: deeper on a detail, a link to earlier, something that doesn't fit
-//     market    what's happening in the industry, then their experience
-//     plan      what the team still needs to hear about (the next plan question, with a bridge)
-//   live understanding (after each answer): what the conversation so far has shown about the candidate
-//   pick (at the pause): the interviewer chooses one question, and writes a short link to it
+//   background brain (while the candidate talks, side by side): five sources each suggest
+//     fully formed questions, tagged with their own tags from the glossary
+//       memory    follow-up · callback · mismatch · decisions · technical skills
+//       director  motivation · challenges · teamwork · ambitions
+//       profile   career · education · projects
+//       market    industry · company
+//       plan      role · <area>
+//   forward brain:
+//     live understanding (after each answer, transcript only): tagged lines of what the
+//       conversation has shown, and what it hasn't
+//     reader (at the pause, fast): tags the last question and answer
+//   pick (at the pause, fast): reconciles the forward brain with the options; the chosen
+//     question is spoken exactly as written
 //
-// No sorting in code: every question goes to the interviewer. Code only keeps each question to
-// one ask, and drops a link that rates the candidate.
+// No sorting in code. Code only keeps each question to one ask, drops questions tagged outside
+// their source's tags, and drops near-duplicates.
 
 const env = process.env;
 export const SUGGEST_MODEL = () => env.POOL_SUGGEST_MODEL || "anthropic/claude-haiku-5.5";
 export const UNDERSTAND_MODEL = () => env.POOL_UNDERSTAND_MODEL || "anthropic/claude-sonnet-5.5";
+export const READER_MODEL = () => env.POOL_READER_MODEL || "deepseek/deepseek-v4.1-flash";
+export const PICK_MODEL = () => env.POOL_PICK_MODEL || "deepseek/deepseek-v4.1-flash";
 
 const str = (v, n = 300) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 const lines = (transcript = [], n = 0) =>
@@ -34,40 +41,62 @@ export function oneAsk(text) {
   return t;
 }
 
-// ---------------------------------------------------------------- sources
+// ---------------------------------------------------------------- the shared vocabulary
 
-const RULES = `Each question must be fully formed, ready to say out loud. Start with the question itself (or a short bridge if it changes topic): no "Thanks", no reaction to their answer. One question only (no "and how…", no second question), under 30 words, plain spoken English, specific to this candidate, neutral (never praise or rate them). Refer to the candidate as "they" or by name, never "he" or "she".`;
+export const GLOSSARY = `GLOSSARY OF TAGS
+- [follow-up]: more on what they just said in their last answer: a detail, an example, what happened next.
+- [callback]: something they said earlier in the interview that nobody followed up.
+- [mismatch]: two things they said don't match and it hasn't been cleared up. Ask it gently, never as a gotcha, and only while they're at ease.
+- [decisions]: why or how they decided something: the options they had, the trade-offs they weighed, what they'd do differently now.
+- [technical skills]: how deep their technical knowledge goes: tools, languages, systems, how things work under the hood.
+- [motivation]: what drives them: what they enjoy in their work, what they're proud of, why they chose this field.
+- [challenges]: what was hard for them: problems, failures, mistakes, and what they learned.
+- [teamwork]: how they work with other people: collaboration, disagreement, code review, convincing others, mentoring.
+- [ambitions]: what they want next: the work they'd choose, where they want to grow.
+- [career]: their other roles and companies, and why they moved between them.
+- [education]: what they studied, and how it shaped the way they work.
+- [projects]: other projects or open-source work of theirs that hasn't come up yet.
+- [industry]: where their industry is going, what's changing in it, and how they see it.
+- [company]: how their company or its customers work, and their experience of it.
+- [role · <area>]: a skill this role needs that the team has little or no evidence on yet, e.g. [role · low-level debugging].`;
+
+export const TAGS = ["follow-up", "callback", "mismatch", "decisions", "technical skills", "motivation", "challenges", "teamwork", "ambitions", "career", "education", "projects", "industry", "company"];
+const cleanTag = (t) => String(t || "").replace(/^\[|\]$/g, "").trim().toLowerCase();
+
+// ---------------------------------------------------------------- background brain: the sources
+
+const RULES = `Each question must be ready to say out loud: one question only (no "and how…", no second question), under 30 words, plain spoken English, specific to this candidate, neutral (never praise or rate them). Start with the question itself or a short bridge: no "Thanks", no reaction to their answer. Refer to the candidate as "they" or by name, never "he" or "she".`;
+
+const sourceSystem = (who, n, tags, extra = "") => `You are ${who}, in a live voice interview. Suggest ${n} questions the interviewer could ask next. Tag each with exactly one of these tags from the glossary: ${tags.map((t) => `[${t}]`).join(", ")}.${extra ? `\n${extra}` : ""}
+${RULES}
+Return ONLY JSON: {"questions": [{"tag": "...", "q": "..."${n === "1" ? ', "question_id": "the plan question id"' : ', "uses": "id of the note it uses, or empty"'}}]}
+
+${GLOSSARY}`;
 
 export const SOURCES = {
-  director: {
-    tags: ["person", "another area"],
-    system: `You are the part of an interviewer's mind that pays attention to the candidate as a person, in a live voice interview. Suggest 2 questions the interviewer could ask next: about them as a person (what they enjoyed, what was hard for them, why they made a choice, how they work with others, what they'd like to do next), or about another part of their profile that hasn't come up yet. Tag each "person" or "another area".
-${RULES}
-Return ONLY JSON: {"questions": [{"q": "...", "tag": "person|another area", "why": "under 10 words"}]}`,
-  },
   memory: {
-    tags: ["deeper", "connect"],
-    system: `You are the part of an interviewer's mind that remembers everything the candidate said, in a live voice interview. Suggest 2 or 3 questions the interviewer could ask next: going deeper into a specific concept, decision or detail they just mentioned (tag "deeper"), or linking to something they said earlier, or gently, curiously asking about something that doesn't fit what they said before (tag "connect"). If you use one of the notes, give its id in "uses".
-${RULES}
-Return ONLY JSON: {"questions": [{"q": "...", "tag": "deeper|connect", "why": "under 10 words", "uses": ""}]}`,
+    tags: ["follow-up", "callback", "mismatch", "decisions", "technical skills"],
+    system: sourceSystem("the part of an interviewer's mind that remembers everything the candidate said", "2 or 3", ["follow-up", "callback", "mismatch", "decisions", "technical skills"],
+      "A [mismatch] question only for something in the notes that doesn't fit and hasn't been cleared up. If you use a note, give its id in \"uses\"."),
   },
-  market: {
-    tags: ["deeper", "another area"],
-    system: `You are the part of an interviewer's mind that knows what's happening in the industry, in a live voice interview. Suggest 1 or 2 questions that share a short observation about how teams work on this today, then ask about the candidate's experience. Use the industry notes (give the id in "uses") or the company and industry briefing; otherwise keep the observation general and certainly true. The observation can be about the current topic, or about the industries the candidate has worked in. Ask about their experience, never about a company's news or troubles. Tag "deeper" if it's about the current topic, "another area" if it opens a new one.
-${RULES}
-Return ONLY JSON: {"questions": [{"q": "...", "tag": "deeper|another area", "why": "under 10 words", "uses": ""}]}`,
+  director: {
+    tags: ["motivation", "challenges", "teamwork", "ambitions"],
+    system: sourceSystem("the part of an interviewer's mind that pays attention to the candidate as a person", "2", ["motivation", "challenges", "teamwork", "ambitions"]),
   },
   profile: {
-    tags: ["another area", "person"],
-    system: `You are the part of an interviewer's mind that holds the candidate's whole background in view, in a live voice interview: every role and company, their education, projects, career moves. Conversations tend to stay on whatever came up first; your job is breadth. From <background>, pick parts of their background that haven't come up in the conversation yet, and suggest 2 general, human questions about them, e.g. "What was your time at X like?", "What made you move from X to Y?", "How did what you studied shape the way you work?". Ask about their experience and choices, never about the company's news or troubles. Tag "another area" for a role, project or skill; "person" for a career choice or what drives them.
-${RULES}
-Return ONLY JSON: {"questions": [{"q": "...", "tag": "another area|person", "why": "under 10 words"}]}`,
+    tags: ["career", "education", "projects"],
+    system: sourceSystem("the part of an interviewer's mind that holds the candidate's whole background in view", "2", ["career", "education", "projects"],
+      "Conversations tend to stay on whatever came up first; your job is breadth. From <background>, pick parts of their background that haven't come up in the conversation yet. Ask about their experience and choices, never about a company's news or troubles."),
+  },
+  market: {
+    tags: ["industry", "company"],
+    system: sourceSystem("the part of an interviewer's mind that knows the candidate's industry and companies", "1 or 2", ["industry", "company"],
+      "Share a short, specific observation from the industry notes (give the id in \"uses\") or the company and industry briefing, then ask for their experience or their view. Without either, keep the observation general and certainly true. Never ask about a company's news or troubles."),
   },
   plan: {
-    tags: ["another area"],
-    system: `You are the part of an interviewer's mind that keeps track of what the hiring team still needs to hear about, in a live voice interview. From the plan, pick the most useful question that hasn't been asked or covered yet (prefer areas with little evidence), and write it with a short, natural bridge from the conversation. With less than a third of the interview left, suggest the most important area the team still has no evidence on. Suggest 1 question, tag "another area", and give its plan question id.
-${RULES}
-Return ONLY JSON: {"questions": [{"q": "...", "tag": "another area", "why": "under 10 words", "question_id": "q3"}]}`,
+    tags: ["role"],
+    system: sourceSystem("the part of an interviewer's mind that keeps track of what the hiring team still needs to hear about", "1", ["role · <area>"],
+      "From the plan, pick the area with the least evidence that still has an unasked question, and write that question with a short, natural bridge from the conversation. With less than a third of the interview left, the most important area the team still has no evidence on. Tag it [role · <the area's name>] and give the plan question id."),
   },
 };
 
@@ -100,29 +129,49 @@ export function suggestMessages({ source, profile = "", plan = {}, transcript = 
 const OPENER = /^(?:(?:thanks|thank you|great|good|nice|interesting|okay|ok|right|got it|that makes sense|makes sense)[^.!,:;—-]*[.!,:;—-]\s*)+/i;
 const stripOpener = (q) => { const t = q.replace(OPENER, "").trim(); return t ? t[0].toUpperCase() + t.slice(1) : q; };
 
+// Keeps only questions tagged with their source's own tags. A plan question's tag is
+// "role · <area name>", from its plan question's focus area.
 export function cleanSuggest(out = {}, source, plan = {}) {
   const s = SOURCES[source];
-  const qids = new Set((plan.questions || []).map((q) => q.id));
+  const byId = Object.fromEntries((plan.questions || []).map((q) => [q.id, q]));
+  const areaName = (id) => (plan.focus_areas || []).find((f) => f.id === id)?.name || "";
   return {
     source,
     questions: (Array.isArray(out.questions) ? out.questions : [])
-      .map((q) => ({
-        q: oneAsk(stripOpener(str(q.q, 300))),
-        tag: s.tags.includes(q.tag) ? q.tag : s.tags[0],
-        why: str(q.why, 100),
-        uses: /^[tcm]\d+$/.test(String(q.uses || "")) ? String(q.uses) : "",
-        question_id: qids.has(q.question_id) ? q.question_id : "",
-      }))
-      .filter((q) => q.q.length > 8)
+      .map((q) => {
+        let tag = cleanTag(q.tag);
+        if (source === "plan") {
+          const pq = byId[q.question_id];
+          const area = (pq && areaName(pq.focus_area_id)) || tag.replace(/^role\s*·?\s*/, "");
+          tag = tag.startsWith("role") || pq ? `role · ${area.toLowerCase()}` : "";
+        } else if (!s.tags.includes(tag)) tag = "";
+        return {
+          q: oneAsk(stripOpener(str(q.q, 300))),
+          tag,
+          uses: /^[tcm]\d+$/.test(String(q.uses || "")) ? String(q.uses) : "",
+          question_id: byId[q.question_id] ? q.question_id : "",
+        };
+      })
+      .filter((q) => q.tag && q.q.length > 8)
       .slice(0, 3),
   };
 }
 
-// ---------------------------------------------------------------- understanding
+// ---------------------------------------------------------------- forward brain: live understanding
 
-const UNDERSTAND_SYSTEM = `This is the interviewer's live understanding of the candidate: what the conversation so far has shown, and nothing else. You get only the transcript of the interview so far; don't add anything that wasn't said in it.
+const UNDERSTAND_SYSTEM = `You keep the interviewer's forward brain: the live understanding of the candidate, from this conversation only. You get only the transcript; don't add anything that wasn't said in it.
 
-From the transcript, describe the candidate as they've come across: their skills, how deep their knowledge goes and where it thins out, how they think and work, and their personality. Then note what the conversation hasn't shown yet (for example how they handle disagreement, what drives them, how they work with others). Write plain prose, under 200 words. Refer to the candidate as "they" or by name.`;
+Write one line per item, in exactly this form:
+[<tag>] <shown | not shown yet | open thread | doesn't fit yet>: a short note, under 15 words, in their words where you can
+
+Use one tag from the glossary per line.
+- "shown": what the conversation has clearly shown.
+- "not shown yet": what the team would want to know that hasn't come up; cover the tags the conversation hasn't touched.
+- "open thread": something they mentioned that nobody followed up (tag it [callback]).
+- "doesn't fit yet": two things they said that don't match and haven't been cleared up (tag it [mismatch]); leave it out if they already explained it.
+Write 6 to 10 lines, shown first. No other text.
+
+${GLOSSARY}`;
 
 export function understandMessages({ transcript = [] }) {
   return [
@@ -131,50 +180,65 @@ export function understandMessages({ transcript = [] }) {
   ];
 }
 
-// ---------------------------------------------------------------- pick (the interviewer)
+// ---------------------------------------------------------------- forward brain: the reader
 
-const PICK_SYSTEM = `You are an interviewer in a live voice conversation. Your job is to have a real, deep conversation with the candidate, understand their profile (their work, projects, skills and who they are), and gather what the team needs to evaluate them. Your interviewing is evaluated afterwards against a rubric.
+const DID = ["opened something new", "added detail", "repeated", "didn't answer", "asked you something"];
+const READER_SYSTEM = `You are part of the interviewer's forward brain. You read the last exchange of a live voice interview, after what the conversation had shown before it. Using the glossary, give:
+- "question_tag": the one tag that best says what the interviewer's question was about
+- "answer_tag": the one tag that best says what the candidate's answer was about
+- "answer_did": compared with everything before it, one of: ${DID.join(" · ")} (an answer that goes further into a topic the conversation already had is "added detail")
+Reply with ONLY JSON: {"question_tag": "", "answer_tag": "", "answer_did": ""}
 
-While the candidate was talking, your mind was working in the background and came up with possible next questions, in <options>. You're also given your live understanding of the candidate, from the conversation so far (<live_understanding>), and the last question you asked and their answer.
+${GLOSSARY}`;
 
-Based on your live understanding of the person and their last answer, choose the best possible next question from the options. Ask yourself whether another question on the same thread would show you something new about them, or whether it would go unnecessarily deeper. Often a different direction (another part of their work, or them as a person) reveals more about the candidate than one more detail on the same story.
-
-The question you choose is asked exactly as written. Before it, you may write a short link (at most 15 words) so it sounds like a conversation: a few words picking up one specific thing from their last answer, or, if you're changing direction, a short bridge ("Let's step back from the code for a moment."). The link is optional: when the question already follows naturally, or already starts with a bridge, leave it empty. Don't summarise their answer back to them, and don't start every turn the same way. The link describes, it doesn't rate: "Three days to get a repro, that's a long hunt." not "That's a smart approach." Never use words that judge what they said or did: great, good, nice, neat, smart, solid, rigorous, interesting, impressive, makes sense, fair, clear. Never thank them. The link must not contain a question. Never mention anything behind the scenes: the options, notes, plan or understanding.
-
-If they asked you something, answer it briefly in the link (for compensation, hiring decisions, timelines or policy: a person on the team will follow up). If none of the options fit, pick "own" and write one question in "own".
-
-Reply with ONLY JSON: {"pick": "option id, or own", "link": "", "own": "", "why": "a few words"}`;
-
-export function pickMessages({ pool = [], understanding = "", transcript = [], elapsedMin = 0, durationMin = 20 }) {
+export function readerMessages({ transcript = [] }) {
   const lastA = transcript.at(-1);
-  const lastQ = [...transcript].reverse().find((t) => t.role === "interviewer");
+  const qi = transcript.map((t) => t.role).lastIndexOf("interviewer");
+  const before = transcript.slice(0, Math.max(0, qi));
   return [
-    { role: "system", content: PICK_SYSTEM },
-    {
-      role: "user",
-      content: `<live_understanding>\n${str(understanding, 3000) || "(not formed yet: the conversation has just started)"}\n</live_understanding>
-<last_question>${lastQ?.text || ""}</last_question>
-<last_answer>${lastA?.role === "candidate" ? lastA.text : ""}</last_answer>
-<options>\n${pool.map((o) => `${o.id} · ${o.from} · ${o.tag} · ${o.q}`).join("\n")}\n</options>`,
-    },
+    { role: "system", content: READER_SYSTEM },
+    { role: "user", content: `<before>\n${lines(before, 12) || "(nothing yet)"}\n</before>\nINTERVIEWER: ${transcript[qi]?.text || ""}\nCANDIDATE: ${lastA?.role === "candidate" ? lastA.text : ""}` },
   ];
 }
 
-const RATING = /\b(great|good|nice|neat|smart|clever|solid|rigorous|useful|interesting|impressive|healthy|excellent|perfect|strong|insightful|clear|makes sense|fair|thanks|thank you|love|well done|pretty)\b/i;
+export function cleanReader(out = {}) {
+  const tag = (t) => { const c = cleanTag(t); return TAGS.includes(c) || c.startsWith("role") ? c : ""; };
+  return { question_tag: tag(out.question_tag), answer_tag: tag(out.answer_tag), answer_did: DID.includes(String(out.answer_did || "").toLowerCase()) ? String(out.answer_did).toLowerCase() : "added detail" };
+}
 
-// The interviewer's choice, checked: the question exactly as written; a link only if it doesn't rate.
+// ---------------------------------------------------------------- pick
+
+const PICK_SYSTEM = `You decide the next question in a live voice interview.
+
+You have two brains feeding you:
+- Your forward brain tells you what is happening now: the live understanding of the candidate (what the conversation has shown so far, and what it hasn't), and the reader's read of the last question and their answer.
+- Your background brain gives you options: questions it prepared while the candidate was talking.
+
+Reconcile the two. Given the live understanding and the last question and answer, pick the option that will show the team the most they don't yet know about the candidate, while following naturally from what they just said.
+
+Both brains tag everything with the same tags, explained in the glossary below. Use them to match what the forward brain says is happening, or missing, with the options the background brain offers.
+
+Reply with ONLY JSON: {"pick": "option N"}
+
+${GLOSSARY}`;
+
+export function pickMessages({ pool = [], understanding = "", transcript = [], reader = {} }) {
+  const lastA = transcript.at(-1);
+  const lastQ = [...transcript].reverse().find((t) => t.role === "interviewer");
+  const forward = [
+    "Forward brain",
+    str(understanding, 3000) || "(nothing shown yet: this is their first answer)",
+    `Last question [${reader.question_tag || "?"}]: ${lastQ?.text || ""}`,
+    `Their answer [${reader.answer_tag || "?"}] ${reader.answer_did || ""}: ${lastA?.role === "candidate" ? lastA.text : ""}`,
+  ].join("\n");
+  const background = ["Background brain", ...pool.map((o, i) => `[option ${i + 1} · ${o.tag}] ${o.q}`)].join("\n");
+  return [{ role: "system", content: PICK_SYSTEM }, { role: "user", content: `${forward}\n\n${background}` }];
+}
+
+// The pick, checked: "option N" -> that question, spoken exactly as written.
 export function cleanPick(out = {}, pool = []) {
-  const o = pool.find((x) => x.id === out.pick);
-  const own = !o ? oneAsk(str(out.own, 300)) : "";
-  const question = o ? o.q : own;
-  let link = str(out.link, 200);
-  const linkDropped = link && (RATING.test(link) || link.includes("?")) ? link : "";
-  if (linkDropped) link = "";
-  return {
-    pick: o ? o.id : own ? "own" : "",
-    from: o?.from || "own", tag: o?.tag || "own",
-    question, link, linkDropped, why: str(out.why, 160),
-    uses: o?.uses || "", question_id: o?.question_id || "",
-    say: [link, question].filter(Boolean).join(" "),
-  };
+  const n = Number(String(out.pick || "").match(/\d+/)?.[0]);
+  const o = pool[n - 1];
+  if (!o) return null;
+  return { pick: o.id, n, from: o.from, tag: o.tag, question: o.q, uses: o.uses || "", question_id: o.question_id || "", say: o.q };
 }
