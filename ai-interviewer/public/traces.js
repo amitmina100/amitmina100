@@ -198,10 +198,10 @@ function detail(e) {
 const SRCNAME = { memory: "Memory", director: "Director", profile: "Profile", market: "Market", plan: "Plan" };
 function understandingLines(text) {
   return String(text || "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
-    const m = l.match(/^\[([^\]]+)\]\s*(shown|not shown yet|open thread|doesn't fit yet)\s*:\s*(.*)$/i);
+    const m = l.match(/^\[([^\]]+)\]\s*(shown|not shown yet|not asked yet|open thread|doesn't fit yet)\s*:\s*(.*)$/i);
     if (!m) return `<p class="ln">${esc(l)}</p>`;
     const st = m[2].toLowerCase();
-    const cls = st === "shown" ? "shown" : st === "not shown yet" ? "notshown" : st === "open thread" ? "open" : "doesnt";
+    const cls = st === "shown" ? "shown" : st === "not shown yet" || st === "not asked yet" ? "notshown" : st === "open thread" ? "open" : "doesnt";
     return `<p class="ln ${cls}"><span class="tg">${esc(m[1])}</span><span class="stt">${esc(st)}</span>${esc(m[3])}</p>`;
   }).join("");
 }

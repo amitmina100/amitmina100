@@ -29,6 +29,7 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
     understanding: "", understandingRunning: false,
     words: 0, at: 0, seq: 0,
     lastPick: null,
+    askedTags: new Set(),      // tags of the questions asked so far (from the picks and the reader)
     cache: new Map(),          // answer text -> snapshot (a speculative reply and the real one share it)
   };
 
@@ -104,6 +105,19 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
     }
   }
 
+  // Default lines for the forward brain: every area tag no question has been asked in yet, unless
+  // the live understanding already has a line for it. Follow-up, callback and mismatch are about
+  // the conversation itself, so they get no default line.
+  const AREA_TAGS = ["decisions", "technical skills", "motivation", "challenges", "teamwork", "ambitions", "career", "education", "projects", "industry", "company"];
+  function withDefaults(understanding) {
+    const has = (tag) => new RegExp(`^\\[${tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]`, "im").test(understanding || "");
+    const roles = (S.plan?.focus_areas || []).map((f) => `role · ${String(f.name || "").toLowerCase()}`);
+    const lines = [...AREA_TAGS, ...roles]
+      .filter((t) => !P.askedTags.has(t) && !has(t))
+      .map((t) => `[${t}] not asked yet: no question has been asked in this area yet, a potential area to explore next`);
+    return [understanding || "", ...lines].filter(Boolean).join("\n");
+  }
+
   // Near-duplicates (most of their words shared) are dropped: the first one stays.
   const words = (t) => new Set(String(t).toLowerCase().match(/[a-z0-9']{4,}/g) || []);
   const similar = (a, b) => { const A = words(a), B = words(b); let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.max(1, Math.min(A.size, B.size)) > 0.6; };
@@ -118,7 +132,7 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
     sources: SOURCES,
 
     reset() {
-      Object.assign(P, { questions: Object.fromEntries(SOURCES.map((s) => [s, []])), understanding: "", understandingRunning: false, words: 0, at: 0, seq: P.seq + 1, lastPick: null });
+      Object.assign(P, { questions: Object.fromEntries(SOURCES.map((s) => [s, []])), understanding: "", understandingRunning: false, words: 0, at: 0, seq: P.seq + 1, lastPick: null, askedTags: new Set() });
       P.fresh.clear(); P.running.clear(); P.cache.clear();
     },
 
@@ -157,7 +171,7 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
         if (!P.fresh.size) round(transcript, "after the answer");
         if (P.running.size && P.fresh.size < SOURCES.length) await Promise.race([Promise.allSettled([...P.running.values()]), new Promise((r) => setTimeout(r, WAIT_MS))]);
         const pool = snapshotNow();
-        return pool.length ? { pool, understanding: P.understanding, fresh: [...P.fresh] } : null;
+        return pool.length ? { pool, understanding: withDefaults(P.understanding), fresh: [...P.fresh] } : null;
       })();
       P.cache.set(key, promise);
       return promise;
@@ -169,6 +183,8 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
       if (!P.enabled) return;
       if (final?.picked) {
         P.lastPick = final.picked;
+        if (final.picked.tag) P.askedTags.add(final.picked.tag.toLowerCase());
+        if (final.picked.reader?.question_tag) P.askedTags.add(final.picked.reader.question_tag.toLowerCase());
         for (const s of SOURCES) P.questions[s] = P.questions[s].filter((q) => q.q !== final.picked.question);
       }
       understand(transcript);
