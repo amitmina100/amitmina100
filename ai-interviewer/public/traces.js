@@ -26,7 +26,7 @@ const AGENTS = {
   understand: { name: "Live understanding", color: "var(--pl)" },
 };
 
-const V = { list: [], transcript: [], title: "", startedAt: 0, open: new Set(), hidden: new Set(), lastSeen: 0, fromFile: false, dopen: new Map() };
+const V = { list: [], transcript: [], title: "", startedAt: 0, open: new Set(), hidden: new Set(), lastSeen: 0, fromFile: false, dopen: new Map(), mode: (() => { try { return localStorage.getItem("traces.mode") || "turns"; } catch { return "turns"; } })() };
 // <details> open/closed as the user left them, so live updates don't collapse what they're reading.
 const dOpen = (key, dflt) => (V.dopen.has(key) ? V.dopen.get(key) : dflt) ? "open" : "";
 
@@ -193,8 +193,61 @@ function detail(e) {
 }
 
 // ---------- main render
+// ---------- turns view: one card per interviewer reply, built around how the reply was chosen:
+// forward brain (live understanding + the reader's tags), background brain (the options), the pick.
+const SRCNAME = { memory: "Memory", director: "Director", profile: "Profile", market: "Market", plan: "Plan" };
+function understandingLines(text) {
+  return String(text || "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const m = l.match(/^\[([^\]]+)\]\s*(shown|not shown yet|open thread|doesn't fit yet)\s*:\s*(.*)$/i);
+    if (!m) return `<p class="ln">${esc(l)}</p>`;
+    const st = m[2].toLowerCase();
+    const cls = st === "shown" ? "shown" : st === "not shown yet" ? "notshown" : st === "open thread" ? "open" : "doesnt";
+    return `<p class="ln ${cls}"><span class="tg">${esc(m[1])}</span><span class="stt">${esc(st)}</span>${esc(m[3])}</p>`;
+  }).join("");
+}
+function turnCard(e, n) {
+  const g = e.given || {}, r = e.result || {}, pk = r.picked;
+  const q = V.transcript.filter((t) => t.role === "interviewer")[n - 1];
+  const ans = (() => { let c = 0; const res = []; for (const t of V.transcript) { if (t.role === "interviewer") { c++; continue; } if (c === n) res.push(t); } return res; })();
+  const pool = g.pool || [];
+  const bySrc = {};
+  for (const o of pool) (bySrc[o.from] ||= []).push(o);
+  const options = Object.keys(SRCNAME).filter((s) => bySrc[s]).map((s) => `<div class="src">${SRCNAME[s]}${(g.fresh || []).includes(s) ? "" : " · from before this answer"}</div>${bySrc[s].map((o) =>
+    `<div class="opt ${pk?.id === o.id ? "picked" : ""} ${(g.fresh || []).includes(s) ? "" : "old"}"><span class="tg">${esc(o.tag)}</span>${esc(o.q)}</div>`).join("")}`).join("");
+  const rd = pk?.reader;
+  const ms = e.calls?.[0]?.ttft || e.ms;
+  return `<section class="turn"><div class="turn-h"><h2>Turn ${n}</h2>${q?.atMin != null ? `<small>${clock(q.atMin * 60)}</small>` : ""}<small>${pool.length ? `${pool.length} options` : ""}${ms ? ` · chosen in ${(ms / 1000).toFixed(1)} s` : ""}</small><span class="st ${statusClass(e.status)}">${esc(e.status || "")}</span></div>
+    <div class="ex2">${q ? `<p><b>Asked</b>${esc(q.text)}</p>` : ""}${ans.map((a) => `<p><b>Answer</b>${a.silence ? `<i class="muted">silent</i>` : esc(a.text)}</p>`).join("")}</div>
+    ${pool.length ? `<div class="cols">
+      <div class="col"><h3>Forward brain · live understanding</h3>${understandingLines(g.understanding) || `<p class="none muted">nothing yet</p>`}
+        ${rd ? `<div class="reader"><h3>Forward brain · reader</h3><p class="ln">Last question <span class="tg">${esc(rd.question_tag)}</span> · their answer <span class="tg">${esc(rd.answer_tag)}</span> <b>${esc(rd.answer_did)}</b></p></div>` : ""}</div>
+      <div class="col"><h3>Background brain · options</h3>${options}</div>
+    </div>` : ""}
+    <div class="pickbar">${pk ? `<b>Picked</b> <span class="tg">${esc(pk.tag)}</span> from ${esc(SRCNAME[pk.from] || pk.from)}` : `<b>Not from the pool</b> <span class="muted">${esc(r.pool_skipped || g.noPlan || "")}</span>`}
+      <p class="said">“${esc(r.say || "")}”</p></div></section>`;
+}
+function renderTurns() {
+  const out = $("out");
+  const seen = new Set();
+  const replies = V.list.filter((e) => e.agent === "interviewer" && !["discarded", "stale"].includes(e.status)).filter((e) => (seen.has(e.exchange) ? false : seen.add(e.exchange)));
+  const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 80;
+  out.innerHTML = replies.length ? replies.map((e) => turnCard(e, e.exchange)).join("") : `<div class="empty">No replies yet. Each interviewer reply appears here as one card: what the forward brain knew, the options the background brain offered, and what was picked.</div>`;
+  if ($("follow").checked && atBottom) window.scrollTo(0, document.body.scrollHeight);
+  liveState();
+}
+function setMode(m) {
+  V.mode = m;
+  try { localStorage.setItem("traces.mode", m); } catch {}
+  document.querySelectorAll("#mode button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
+  $("chips").hidden = m === "turns";
+  $("stale").parentElement.hidden = m === "turns";
+  render();
+}
+$("mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setMode(b.dataset.mode); });
+
 function render() {
   if (selecting()) { setTimeout(schedule, 1500); return; }
+  if (V.mode === "turns" && (V.list.length || V.transcript.length)) return renderTurns();
   seenSystems.clear();
   const out = $("out");
   if (!V.list.length && !V.transcript.length) return liveState();
@@ -255,4 +308,5 @@ $("out").addEventListener("click", (e) => {
 });
 
 renderChips();
+setMode(V.mode);
 liveState();

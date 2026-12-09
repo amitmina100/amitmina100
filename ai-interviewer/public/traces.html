@@ -68,6 +68,34 @@
     pre.p .hl { background: color-mix(in srgb, var(--friend) 16%, transparent); border-radius: 3px; }
     .results a { color: var(--you); }
     .tools { display: flex; gap: 8px; }
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+    .seg button { border: 0; border-radius: 0; background: var(--panel); color: var(--text-2); font-size: 12px; padding: 6px 12px; cursor: pointer; }
+    .seg button.on { background: var(--text); color: var(--bg); }
+    .turn { border: 1px solid var(--border); background: var(--panel); border-radius: 16px; margin: 0 0 18px; overflow: hidden; }
+    .turn-h { padding: 12px 18px; border-bottom: 1px solid var(--border); display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+    .turn-h h2 { font-size: 15px; margin: 0; }
+    .turn-h small { color: var(--text-3); }
+    .ex2 { padding: 10px 18px; border-bottom: 1px solid var(--border); font-size: 14px; }
+    .ex2 p { margin: 4px 0; }
+    .ex2 b { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); font-weight: 600; margin-right: 6px; }
+    .cols { display: grid; grid-template-columns: 1fr 1.2fr; gap: 0; }
+    .col { padding: 12px 18px; font-size: 13.5px; }
+    .col + .col { border-left: 1px solid var(--border); }
+    .col h3 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
+    .ln { margin: 3px 0; line-height: 1.45; }
+    .tg { display: inline-block; font-size: 11px; border-radius: 6px; padding: 0 6px; margin-right: 4px; background: var(--hover); border: 1px solid var(--border); color: var(--text-2); white-space: nowrap; }
+    .stt { font-size: 11px; color: var(--text-3); margin-right: 4px; }
+    .ln.notshown .stt, .ln.open .stt { color: var(--friend); font-weight: 600; }
+    .ln.doesnt .stt { color: var(--error); font-weight: 600; }
+    .ln.shown { color: var(--text-2); }
+    .src { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; margin: 8px 0 2px; }
+    .opt { padding: 4px 8px; border-radius: 8px; margin: 2px 0; }
+    .opt.picked { background: color-mix(in srgb, var(--you) 12%, transparent); outline: 1px solid var(--you); }
+    .opt.old { color: var(--text-3); }
+    .pickbar { padding: 12px 18px; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--you) 6%, transparent); font-size: 14px; }
+    .pickbar .said { font-size: 15px; margin: 4px 0 0; }
+    .reader { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
+    @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } .col + .col { border-left: 0; border-top: 1px solid var(--border); } }
     @media (max-width: 860px) {
       .r { grid-template-columns: 46px 90px 1fr; }
       .r .ph, .r .ms, .r .st { display: none; }
@@ -80,6 +108,7 @@
   <div class="tbar">
     <h1 class="serif">Agent traces</h1>
     <span class="live" id="live"><i></i><span id="live-text">looking for the interview tab…</span></span>
+    <div class="seg" id="mode"><button data-mode="turns">Turns</button><button data-mode="calls">All calls</button></div>
     <div class="chips" id="chips"></div>
     <span class="spacer"></span>
     <label><input type="checkbox" id="follow" checked /> Follow latest</label>
