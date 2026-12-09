@@ -152,7 +152,6 @@ export function pickMessages({ pool = [], understanding = "", transcript = [], e
     {
       role: "user",
       content: `<live_understanding>\n${str(understanding, 3000) || "(not formed yet: the conversation has just started)"}\n</live_understanding>
-<recent_conversation>\n${lines(transcript, 6)}\n</recent_conversation>
 <last_question>${lastQ?.text || ""}</last_question>
 <last_answer>${lastA?.role === "candidate" ? lastA.text : ""}</last_answer>
 <time>${Number(elapsedMin).toFixed(1)} of ${durationMin} minutes</time>
