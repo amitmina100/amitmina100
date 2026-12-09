@@ -1,0 +1,252 @@
+// Keeps a 3D object for every entity in the world and animates it.
+
+import * as THREE from 'three';
+import { createUnit, createBuilding, createResource } from './models.js';
+import { UNITS, BUILDINGS, RESOURCES } from '../../shared/defs.js';
+
+const ringGeo = new THREE.RingGeometry(0.88, 1, 32).rotateX(-Math.PI / 2);
+const ringMats = {
+  own: new THREE.MeshBasicMaterial({ color: 0x7dff8a, transparent: true, opacity: 0.85, depthWrite: false }),
+  enemy: new THREE.MeshBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.85, depthWrite: false }),
+  neutral: new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.85, depthWrite: false }),
+};
+const rallyGeo = new THREE.ConeGeometry(0.12, 0.3, 6);
+
+export class Views {
+  constructor(s3d, world, fx) {
+    this.s3d = s3d; this.world = world; this.fx = fx;
+    this.views = new Map();
+    this.treeTiles = new Map();
+    this.dying = [];
+    this.selected = new Set();
+    world.on('add', (e) => this.add(e));
+    world.on('remove', (e) => this.remove(e));
+    world.on('event', (ev) => this.event(ev));
+    this.rally = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 5).translate(0, 0.45, 0), new THREE.MeshBasicMaterial({ color: 0x4a3420 }));
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.22, 0.3).translate(0, 0.75, 0.15), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    this.rallyFlag = flag;
+    this.rally.add(pole, flag);
+    this.rally.visible = false;
+    s3d.scene.add(this.rally);
+  }
+
+  color(owner) { return this.world.players[owner]?.color || '#888888'; }
+
+  add(e) {
+    const scene = this.s3d.scene;
+    let v;
+    if (e.kind === 'unit') {
+      const { group, parts } = createUnit(e.t, this.color(e.o));
+      scene.add(group);
+      v = { e, group, parts, phase: Math.random() * 10, act: 0 };
+    } else if (e.kind === 'building') {
+      const { group, parts } = createBuilding(e.t, this.color(e.o));
+      const s = e.size;
+      this.s3d.decor.clearRect(e.tx, e.tz, s);
+      // sit on the lowest corner so the plinth covers the slope
+      let y = Infinity;
+      for (const [dx, dz] of [[0, 0], [s, 0], [0, s], [s, s], [s / 2, s / 2]]) y = Math.min(y, this.s3d.heightAt(e.tx + dx, e.tz + dz));
+      group.position.set(e.x, y + 0.02, e.z);
+      if (e.o === 1) group.rotation.y = Math.PI; // face the centre-ish
+      scene.add(group);
+      v = { e, group, parts, built: -1 };
+    } else if (e.t === 'tree') {
+      this.s3d.trees.add(e);
+      this.treeTiles.set(e.tz * this.world.size + e.tx, e);
+      v = { e, tree: true };
+    } else {
+      const mesh = createResource(e.t, (e.tx * 31 + e.tz * 17) % 97 / 97);
+      mesh.position.set(e.x, this.s3d.heightAt(e.x, e.z) - 0.02, e.z);
+      mesh.rotation.y = (e.tx * 13 + e.tz * 7) % 6;
+      scene.add(mesh);
+      v = { e, group: mesh, max: RESOURCES[e.t].amount };
+    }
+    this.views.set(e.id, v);
+  }
+
+  remove(e) {
+    const v = this.views.get(e.id);
+    if (!v) return;
+    this.views.delete(e.id);
+    this.setRing(v, null);
+    if (v.tree) { this.s3d.trees.remove(e); this.treeTiles.delete(e.tz * this.world.size + e.tx); return; }
+    if (e.kind === 'unit' && v.group.visible) {
+      this.dying.push({ v, t: 0, kind: 'unit' });
+      return;
+    }
+    if (e.kind === 'building' && v.group.visible && e.b >= 100 && !(BUILDINGS[e.t].farm)) {
+      this.dying.push({ v, t: 0, kind: 'building' });
+      const s = e.size;
+      for (let i = 0; i < 6; i++) {
+        this.fx.burst(e.x + (Math.random() - 0.5) * s, v.group.position.y + 0.3, e.z + (Math.random() - 0.5) * s,
+          { count: 8, color: 0x9a8f80, size: 0.9, speed: 1.2, up: 1.2, life: 2.2, spread: s * 0.6, alpha: 0.7, grow: 2 });
+      }
+      return;
+    }
+    this.s3d.scene.remove(v.group);
+  }
+
+  event(ev) {
+    const w = this.world;
+    if (ev.e === 'shot') {
+      const a = w.ents.get(ev.a), b = w.ents.get(ev.b);
+      if (!a || !b) return;
+      if (!w.isVisible(a) && !w.isVisible(b)) return;
+      const ax = a.kind === 'unit' ? a.rx : a.x, az = a.kind === 'unit' ? a.rz : a.z;
+      const bx = b.kind === 'unit' ? b.rx : b.x, bz = b.kind === 'unit' ? b.rz : b.z;
+      const ay = this.s3d.heightAt(ax, az) + (a.kind === 'building' ? 2.2 : 0.65);
+      const by = this.s3d.heightAt(bx, bz) + 0.5;
+      this.fx.arrow({ x: ax, y: ay, z: az }, { x: bx, y: by, z: bz });
+    } else if (ev.e === 'hit') {
+      const b = w.ents.get(ev.b);
+      if (!b || !w.isVisible(b)) return;
+      const bx = b.kind === 'unit' ? b.rx : b.x, bz = b.kind === 'unit' ? b.rz : b.z;
+      if (b.kind === 'building') this.fx.burst(bx + (Math.random() - 0.5) * b.size * 0.6, this.s3d.heightAt(bx, bz) + 0.5, bz + (Math.random() - 0.5) * b.size * 0.6, { count: 3, color: 0x9a8f80, size: 0.25, life: 0.6 });
+      else this.fx.burst(bx, this.s3d.heightAt(bx, bz) + 0.5, bz, { count: 4, color: 0xffe9a8, size: 0.08, speed: 1.5, up: 1.5, gravity: 4, life: 0.3, alpha: 1, grow: 0 });
+    } else if (ev.e === 'built') {
+      const b = w.ents.get(ev.i);
+      if (b && w.isVisible(b)) {
+        for (let i = 0; i < 4; i++) this.fx.burst(b.x + (Math.random() - 0.5) * b.size, this.s3d.heightAt(b.x, b.z) + 0.2, b.z + (Math.random() - 0.5) * b.size, { count: 5, color: 0xc8b896, size: 0.5, life: 1.2, spread: b.size * 0.5 });
+      }
+    }
+  }
+
+  setRing(v, kind) {
+    if (!kind) { if (v.ring) { v.ring.parent?.remove(v.ring); v.ring = null; } return; }
+    if (!v.ring) {
+      v.ring = new THREE.Mesh(ringGeo, ringMats[kind]);
+      v.ring.renderOrder = 3;
+      this.s3d.scene.add(v.ring);
+      const e = v.e;
+      const r = e.kind === 'unit' ? UNITS[e.t].radius + 0.12 : e.kind === 'building' ? e.size * 0.72 : 0.6;
+      v.ring.scale.setScalar(r);
+    }
+    v.ring.material = ringMats[kind];
+  }
+
+  setSelection(ids) {
+    for (const id of this.selected) { const v = this.views.get(id); if (v) this.setRing(v, null); }
+    this.selected = new Set(ids);
+    for (const id of ids) {
+      const v = this.views.get(id);
+      if (!v) continue;
+      const o = v.e.o;
+      this.setRing(v, o === this.world.you ? 'own' : o < 0 ? 'neutral' : 'enemy');
+    }
+  }
+
+  update(t, dt) {
+    const w = this.world, h = this.s3d.heightAt;
+    let rallyShown = false;
+    for (const v of this.views.values()) {
+      const e = v.e;
+      if (v.tree) {
+        if (e.wob && t - e.wob < 0.15) this.s3d.trees.wobble(e, t);
+        continue;
+      }
+      const vis = w.isVisible(e);
+      v.group.visible = vis;
+      if (v.ring) {
+        v.ring.visible = vis;
+        const x = e.kind === 'unit' ? e.rx : e.x, z = e.kind === 'unit' ? e.rz : e.z;
+        v.ring.position.set(x, h(x, z) + 0.05, z);
+      }
+      if (!vis) continue;
+      if (e.kind === 'unit') this.animateUnit(v, t, dt);
+      else if (e.kind === 'building') {
+        const b = e.b / 100;
+        if (v.built !== e.b) {
+          v.built = e.b;
+          v.parts.main.scale.y = Math.max(0.06, b);
+          v.parts.main.visible = b > 0;
+          v.parts.scaffold.visible = b < 1;
+        }
+        if (v.parts.blades) v.parts.blades.rotation.z = t * 0.8;
+        if (v.parts.crops) {
+          const f = Math.max(0, e.f / BUILDINGS.farm.food);
+          v.parts.crops.scale.set(1, 0.15 + 0.85 * f * b, 1);
+          v.parts.crops.visible = b >= 1;
+        }
+        if (b < 1 && Math.random() < dt * 2) {
+          this.fx.burst(e.x + (Math.random() - 0.5) * e.size, v.group.position.y + 0.2, e.z + (Math.random() - 0.5) * e.size, { count: 2, color: 0xc8b896, size: 0.3, life: 0.8 });
+        }
+        if (this.selected.has(e.id) && this.selected.size === 1 && e.r && e.o === w.you) {
+          this.rally.position.set(e.r[0], h(e.r[0], e.r[1]), e.r[1]);
+          this.rallyFlag.material.color.set(this.color(e.o));
+          rallyShown = true;
+        }
+      } else if (v.max) {
+        const k = 0.55 + 0.45 * Math.min(1, e.m / v.max);
+        v.group.scale.setScalar(k);
+      }
+    }
+    this.rally.visible = rallyShown;
+
+    for (let i = this.dying.length - 1; i >= 0; i--) {
+      const d = this.dying[i];
+      d.t += dt;
+      const g = d.v.group;
+      if (d.kind === 'unit') {
+        const root = d.v.parts.root;
+        root.rotation.x = Math.min(1, d.t / 0.35) * -Math.PI / 2 * 0.95;
+        root.position.y = Math.min(1, d.t / 0.35) * 0.08 - Math.max(0, d.t - 2.5) * 0.3;
+        if (d.t > 4) { this.s3d.scene.remove(g); this.dying.splice(i, 1); }
+      } else {
+        g.position.y -= dt * 1.2;
+        g.rotation.z = Math.sin(d.t * 30) * 0.01;
+        if (d.t > 2.5) { this.s3d.scene.remove(g); this.dying.splice(i, 1); }
+      }
+    }
+  }
+
+  animateUnit(v, t, dt) {
+    const e = v.e, p = v.parts;
+    const x = e.rx, z = e.rz;
+    v.group.position.set(x, this.s3d.heightAt(x, z), z);
+    v.group.rotation.y = e.ra;
+    const s = e.s;
+    const ph = t * (e.t === 'knight' ? 11 : 9) + v.phase;
+    const lerp = (o, k, val) => { o.rotation[k] += (val - o.rotation[k]) * Math.min(1, dt * 14); };
+    let legA = 0, armL = 0, armR = 0, bob = 0, lean = 0;
+    if (s === 'w') {
+      legA = Math.sin(ph) * 0.65; armL = -Math.sin(ph) * 0.45; armR = Math.sin(ph) * 0.45; bob = Math.abs(Math.sin(ph)) * 0.035;
+    } else if (s === 'a') {
+      if (e.t === 'archer') { armL = -1.45; armR = -1.35 + Math.max(0, Math.sin(t * 3.5 + v.phase)) * 0.4; }
+      else { const k = Math.sin(t * 4.5 + v.phase); armR = -0.6 - Math.max(0, k) * 1.5; armL = -0.4; lean = Math.max(0, k) * 0.12; }
+    } else if (s === 'g' || s === 'b') {
+      const k = Math.sin(t * 6.5 + v.phase);
+      if (e.c === 'food' && s === 'g') { armL = -0.9 + k * 0.3; armR = -0.9 - k * 0.3; lean = 0.25; }
+      else { armR = -0.3 - (k * 0.5 + 0.5) * 1.5; armL = -0.5 - (k * 0.5 + 0.5) * 0.6; lean = 0.1 + (k * 0.5 + 0.5) * 0.12; }
+      if (k > 0.97 && !v.chip) {
+        v.chip = true;
+        const fx = x + Math.sin(e.ra) * 0.45, fz = z + Math.cos(e.ra) * 0.45;
+        const col = s === 'b' ? 0xc8b896 : e.c === 'wood' ? 0xb08050 : e.c === 'gold' ? 0xf2c440 : e.c === 'stone' ? 0xbbbbbb : 0x7dbb4a;
+        this.fx.burst(fx, this.s3d.heightAt(fx, fz) + 0.35, fz, { count: 3, color: col, size: 0.07, speed: 1, up: 1.2, gravity: 4, life: 0.5, alpha: 1, grow: 0 });
+        if (e.c === 'wood' && s === 'g') this.wobbleTreeNear(fx, fz, t);
+      }
+      if (k < 0.5) v.chip = false;
+    } else {
+      bob = Math.sin(t * 2 + v.phase) * 0.004;
+    }
+    if (p.legL) { lerp(p.legL, 'x', legA); lerp(p.legR, 'x', -legA); }
+    if (p.horseLegs) {
+      const g = s === 'w' ? 0.7 : 0;
+      p.horseLegs.forEach((l, i) => lerp(l, 'x', Math.sin(ph + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * g));
+    }
+    lerp(p.armL, 'x', armL);
+    lerp(p.armR, 'x', armR);
+    p.root.position.y = bob;
+    lerp(p.root, 'x', lean);
+    if (p.carry) for (const r in p.carry) p.carry[r].visible = e.c === r && e.n > 0;
+  }
+
+  wobbleTreeNear(x, z, t) {
+    let best = null, bd = 1.3;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const e = this.treeTiles.get((Math.floor(z) + dz) * this.world.size + Math.floor(x) + dx);
+      if (e) { const d = Math.hypot(e.x - x, e.z - z); if (d < bd) { bd = d; best = e; } }
+    }
+    if (best) best.wob = t;
+  }
+}

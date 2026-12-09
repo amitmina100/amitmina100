@@ -1,0 +1,356 @@
+import { World } from './world.js';
+import { Scene3D } from './render/scene.js';
+import { FX } from './render/fx.js';
+import { Views } from './render/views.js';
+import { HUD, escapeHtml } from './hud.js';
+import { Input } from './input.js';
+import { LocalConnection, NetConnection } from './net.js';
+import { UNITS, BUILDINGS, TECHS, defOf } from '../shared/defs.js';
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- tiny synthesized sound effects ----------
+let actx = null;
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+};
+let soundOn = store.get('roe-sound') !== 'off';
+function sound(kind) {
+  if (!soundOn) return;
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const t = actx.currentTime;
+    const tone = (f, d, type = 'sine', vol = 0.05, delay = 0, slide = 0) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = type; o.frequency.setValueAtTime(f, t + delay);
+      if (slide) o.frequency.exponentialRampToValueAtTime(f * slide, t + delay + d);
+      g.gain.setValueAtTime(0, t + delay);
+      g.gain.linearRampToValueAtTime(vol, t + delay + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + delay + d);
+      o.connect(g).connect(actx.destination);
+      o.start(t + delay); o.stop(t + delay + d + 0.02);
+    };
+    const S = {
+      select: () => tone(660, 0.08, 'triangle', 0.04),
+      ack: () => { tone(520, 0.07, 'triangle', 0.04); tone(780, 0.09, 'triangle', 0.035, 0.06); },
+      attack: () => { tone(220, 0.12, 'sawtooth', 0.03, 0, 0.6); tone(330, 0.1, 'square', 0.015, 0.05); },
+      error: () => tone(140, 0.18, 'square', 0.03),
+      build: () => { tone(180, 0.1, 'triangle', 0.06, 0, 0.5); tone(240, 0.08, 'triangle', 0.04, 0.09, 0.5); },
+      click: () => tone(900, 0.04, 'triangle', 0.025),
+      done: () => { tone(523, 0.15, 'triangle', 0.04); tone(659, 0.15, 'triangle', 0.04, 0.1); tone(784, 0.25, 'triangle', 0.04, 0.2); },
+      alarm: () => { tone(440, 0.15, 'square', 0.03); tone(440, 0.15, 'square', 0.03, 0.25); },
+      fanfare: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.3, 'triangle', 0.05, i * 0.12)),
+    };
+    S[kind]?.();
+  } catch { /* audio unavailable */ }
+}
+
+class Game {
+  constructor(conn, info) {
+    this.conn = conn;
+    this.local = conn instanceof LocalConnection;
+    this.world = new World(info);
+    this.s3d = new Scene3D($('gl'), this.world);
+    this.fx = new FX(this.s3d);
+    this.views = new Views(this.s3d, this.world, this.fx);
+    this.selection = [];
+    this.sound = sound;
+    this.hud = new HUD(this);
+    this.input = new Input(this);
+    this.overlay = $('overlay');
+    this.octx = this.overlay.getContext('2d');
+    this.flashes = [];
+    this.lastAlarm = -1e9;
+    this.ended = false;
+    this.menuOpen = false;
+    if (this.world.you === 1) this.s3d.cam.yaw = Math.PI / 4;
+    const start = this.world.map.starts[this.world.you];
+    this.s3d.focus(start.x + 2, start.z + 2);
+
+    this.world.on('remove', (e) => {
+      if (this.selection.includes(e.id)) this.select(this.selection.filter((id) => id !== e.id));
+    });
+    this.world.on('event', (ev) => this.onEvent(ev));
+    window.addEventListener('resize', () => this.resize());
+    this.resize();
+    $('menu-btn').onclick = () => this.toggleMenu(true);
+    this.last = performance.now();
+    this.fogT = 0;
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  send(cmd) { this.conn.send(cmd); }
+
+  selectedEnts() { return this.selection.map((id) => this.world.ents.get(id)).filter(Boolean); }
+  select(ids) {
+    // don't mix own units with buildings/enemies
+    const w = this.world;
+    let ents = ids.map((id) => w.ents.get(id)).filter(Boolean);
+    const ownUnits = ents.filter((e) => e.o === w.you && e.kind === 'unit');
+    if (ownUnits.length) ents = ownUnits;
+    else if (ents.length > 1) ents = ents.slice(0, 1);
+    this.selection = ents.map((e) => e.id);
+    this.views.setSelection(this.selection);
+  }
+  centerOnSelection() {
+    const s = this.selectedEnts();
+    if (!s.length) return;
+    let x = 0, z = 0;
+    for (const e of s) { x += e.rx ?? e.x; z += e.rz ?? e.z; }
+    this.s3d.focus(x / s.length, z / s.length);
+  }
+  flashTarget(e, kind) { this.flashes.push({ id: e.id, kind, t: 0 }); }
+
+  // Returns true on the second request within 3 seconds (a dialog-free confirm).
+  confirmTwice(key, message) {
+    const now = performance.now();
+    if (this.pending && this.pending.key === key && now - this.pending.t < 3000) { this.pending = null; return true; }
+    this.pending = { key, t: now };
+    this.hud.notify(message, 'warn');
+    return false;
+  }
+
+  onEvent(ev) {
+    const w = this.world, me = w.you;
+    if (ev.e === 'tech' && ev.p === me) {
+      if (ev.t === 'iron_age') { this.hud.notify('You have advanced to the Iron Age!', 'good'); sound('fanfare'); }
+      else { this.hud.notify(`${TECHS[ev.t].name} researched`, 'good'); sound('done'); }
+    } else if (ev.e === 'tech' && ev.t === 'iron_age') {
+      this.hud.notify(`${w.players[ev.p].name} has reached the Iron Age`);
+    } else if (ev.e === 'built') {
+      const b = w.ents.get(ev.i);
+      if (b && b.o === me && w.tick > 5) { this.hud.notify(`${BUILDINGS[b.t].name} completed`); sound('done'); }
+    } else if (ev.e === 'trained') {
+      const b = w.ents.get(ev.i);
+      if (b && b.o === me && ev.t !== 'villager' && this.selection.includes(b.id)) sound('click');
+    } else if (ev.e === 'hit' || ev.e === 'shot') {
+      const t = w.ents.get(ev.b), a = w.ents.get(ev.a);
+      if (t && t.o === me && a && a.o !== me && performance.now() - this.lastAlarm > 20000) {
+        this.lastAlarm = performance.now();
+        this.hud.notify('You are under attack!', 'warn');
+        sound('alarm');
+        this.alarmAt = { x: t.rx ?? t.x, z: t.rz ?? t.z, t: performance.now() };
+      }
+    } else if (ev.e === 'defeat') {
+      if (ev.p !== me) this.hud.notify(`${w.players[ev.p].name} has been defeated`, 'good');
+    }
+  }
+
+  resize() {
+    this.s3d.resize();
+    this.fx.resize();
+    const dpr = Math.min(window.devicePixelRatio, 2);
+    this.overlay.width = window.innerWidth * dpr;
+    this.overlay.height = window.innerHeight * dpr;
+    this.octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  frame(now) {
+    requestAnimationFrame((t) => this.frame(t));
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    const t = now / 1000;
+    this.world.update(now);
+    this.fogT -= dt;
+    if (this.fogT <= 0) { this.fogT = 0.1; this.world.updateFog(); this.s3d.updateFog(); }
+    if (!this.menuOpen) this.input.update(dt);
+    this.views.update(t, dt);
+    this.s3d.trees.flush();
+    this.fx.update(dt);
+    this.s3d.render(t);
+    this.drawOverlay(dt);
+    this.hud.update(now);
+    if (this.world.over && !this.ended) {
+      this.ended = true;
+      setTimeout(() => {
+        const won = this.world.winner === this.world.you;
+        sound(won ? 'fanfare' : 'alarm');
+        this.hud.showGameOver(won, this.world.players);
+        this.world.revealAll = true;
+      }, 1200);
+    }
+  }
+
+  drawOverlay(dt) {
+    const c = this.octx, w = this.world, s3d = this.s3d;
+    c.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    const sel = new Set(this.selection);
+    const bar = (x, y, wd, f, own) => {
+      c.fillStyle = 'rgba(0,0,0,0.65)';
+      c.fillRect(x - wd / 2 - 1, y - 1, wd + 2, 6);
+      c.fillStyle = f > 0.5 ? (own ? '#5fd35f' : '#e2524a') : f > 0.25 ? '#e2c044' : '#e2524a';
+      if (!own && f > 0.5) c.fillStyle = '#e2524a';
+      c.fillRect(x - wd / 2, y, wd * Math.max(0, f), 4);
+    };
+    for (const e of w.ents.values()) {
+      if (e.kind === 'resource') continue;
+      const def = defOf(e.t);
+      const damaged = e.h < def.hp;
+      const building = e.kind === 'building';
+      const constructing = building && e.b < 100;
+      if (!sel.has(e.id) && !damaged && !constructing) continue;
+      if (!w.isVisible(e)) continue;
+      const x = building ? e.x : e.rx, z = building ? e.z : e.rz;
+      const hy = building ? (e.t === 'town_center' ? 3.6 : e.t === 'tower' ? 4.2 : e.size * 0.9 + 0.6) * (constructing ? Math.max(0.3, e.b / 100) : 1) : e.t === 'knight' ? 1.55 : 1.05;
+      const p = s3d.toScreen(x, s3d.heightAt(x, z) + hy, z);
+      if (p.behind || p.x < -50 || p.y < -50 || p.x > window.innerWidth + 50 || p.y > window.innerHeight) continue;
+      const wd = building ? 16 + e.size * 12 : 26;
+      bar(p.x, p.y, wd, e.h / def.hp, e.o === w.you);
+      if (constructing) {
+        c.fillStyle = 'rgba(0,0,0,0.65)';
+        c.fillRect(p.x - wd / 2 - 1, p.y + 6, wd + 2, 5);
+        c.fillStyle = '#e8d9a8';
+        c.fillRect(p.x - wd / 2, p.y + 7, wd * e.b / 100, 3);
+      }
+    }
+    // target flashes
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      const f = this.flashes[i];
+      f.t += dt;
+      const e = w.ents.get(f.id);
+      if (!e || f.t > 0.6) { this.flashes.splice(i, 1); continue; }
+      if (Math.floor(f.t * 8) % 2) continue;
+      const x = e.rx ?? e.x, z = e.rz ?? e.z;
+      const p = s3d.toScreen(x, s3d.heightAt(x, z) + 0.3, z);
+      const r = e.kind === 'building' ? e.size * 14 : 16;
+      c.strokeStyle = f.kind === 'enemy' ? '#ff5a4a' : f.kind === 'neutral' ? '#ffe27a' : '#7dff8a';
+      c.lineWidth = 2;
+      c.beginPath(); c.ellipse(p.x, p.y, r, r * 0.55, 0, 0, Math.PI * 2); c.stroke();
+    }
+    // drag box
+    const d = this.input.drag;
+    if (d && (Math.abs(d.x1 - d.x0) > 5 || Math.abs(d.y1 - d.y0) > 5)) {
+      c.strokeStyle = 'rgba(140,255,150,0.95)';
+      c.fillStyle = 'rgba(140,255,150,0.08)';
+      c.lineWidth = 1;
+      const x = Math.min(d.x0, d.x1), y = Math.min(d.y0, d.y1);
+      c.fillRect(x, y, Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
+      c.strokeRect(x + 0.5, y + 0.5, Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
+    }
+  }
+
+  toggleMenu(open) {
+    this.menuOpen = open;
+    const el = $('ingame-menu');
+    el.classList.toggle('hidden', !open);
+    if (this.local) this.conn.paused = open;
+    if (!open) return;
+    $('im-status').textContent = this.local ? 'Game paused' : 'Online game (still running)';
+    $('im-speed').classList.toggle('hidden', !this.local);
+    $('im-speed').textContent = `Game speed: ${this.conn.speed || 1}x`;
+    $('im-sound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`;
+  }
+}
+
+// ---------- menus ----------
+let conn = null, game = null;
+
+function startGame(info) {
+  $('screens').classList.add('hidden');
+  game = new Game(conn, info);
+  window.__game = game;
+}
+
+const handlers = {
+  onStart: (info) => startGame(info),
+  onSnap: (s) => game && game.world.apply(s),
+  onLobby: (m) => showLobby(m),
+  onError: (msg) => {
+    if (game) game.hud.notify(msg, 'warn');
+    else { $('menu-msg').textContent = msg; showScreen('menu'); }
+  },
+};
+
+function showScreen(id) {
+  for (const s of ['menu', 'lobby']) $(s).classList.toggle('hidden', s !== id);
+}
+
+function playerName() {
+  const n = ($('name').value || '').trim().slice(0, 16) || 'Player';
+  store.set('roe-name', n);
+  return n;
+}
+
+function showLobby(m) {
+  showScreen('lobby');
+  $('lobby-code').textContent = m.code;
+  $('lobby-players').innerHTML = m.players.map((p, i) => `<li><span class="dot" style="background:${p.color}"></span>${escapeHtml(p.name)}${i === 0 ? ' <span class="dim">(host)</span>' : ''}${i === m.you ? ' <span class="dim">— you</span>' : ''}</li>`).join('');
+  const host = m.you === 0;
+  $('lobby-start').classList.toggle('hidden', !host);
+  $('lobby-start-ai').classList.toggle('hidden', !host || m.players.length > 1);
+  $('lobby-start').disabled = m.players.length < 2;
+  $('lobby-wait').textContent = host ? (m.players.length < 2 ? 'Share the code with a friend. Waiting for them to join…' : 'Ready!') : 'Waiting for the host to start…';
+}
+
+async function online(action) {
+  $('menu-msg').textContent = 'Connecting…';
+  conn = new NetConnection(handlers);
+  try {
+    await conn.open();
+  } catch {
+    $('menu-msg').textContent = 'Online play needs the game server. Run "npm start" in the rts folder, then open the address it prints.';
+    conn = null;
+    return;
+  }
+  $('menu-msg').textContent = '';
+  action(conn);
+}
+
+function initMenu() {
+  $('name').value = store.get('roe-name') || '';
+  $('play-ai').onclick = () => {
+    conn = new LocalConnection(handlers, { name: playerName() });
+    conn.start();
+  };
+  $('host').onclick = () => online((c) => c.raw({ t: 'create', name: playerName() }));
+  $('join').onclick = () => {
+    const code = $('code').value.trim().toUpperCase();
+    if (code.length !== 4) { $('menu-msg').textContent = 'Enter the 4-letter game code.'; return; }
+    online((c) => c.raw({ t: 'join', code, name: playerName() }));
+  };
+  $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join').click(); });
+  $('lobby-start').onclick = () => conn.raw({ t: 'start' });
+  $('lobby-start-ai').onclick = () => conn.raw({ t: 'start', ai: true });
+  $('lobby-leave').onclick = () => location.reload();
+
+  $('im-resume').onclick = () => game.toggleMenu(false);
+  $('im-speed').onclick = () => {
+    const speeds = [1, 1.5, 2, 0.5];
+    conn.speed = speeds[(speeds.indexOf(conn.speed) + 1) % speeds.length];
+    $('im-speed').textContent = `Game speed: ${conn.speed}x`;
+  };
+  $('im-sound').onclick = () => {
+    soundOn = !soundOn;
+    store.set('roe-sound', soundOn ? 'on' : 'off');
+    $('im-sound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`;
+  };
+  $('im-resign').onclick = () => {
+    if ($('im-resign').dataset.armed !== '1') {
+      $('im-resign').dataset.armed = '1';
+      $('im-resign').textContent = 'Click again to resign';
+      setTimeout(() => { $('im-resign').dataset.armed = ''; $('im-resign').textContent = 'Resign'; }, 3000);
+      return;
+    }
+    conn.send({ c: 'resign' });
+    game.toggleMenu(false);
+  };
+  $('im-quit').onclick = () => location.reload();
+}
+
+initMenu();
+
+// Online play needs the Node server; hide it gracefully when there is none.
+(async () => {
+  let ok = false;
+  try {
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 2500);
+    const r = await fetch('./health', { signal: ctl.signal });
+    ok = r.ok && (await r.text()).trim() === 'ok';
+  } catch { ok = false; }
+  if (!ok) {
+    for (const id of ['host', 'join', 'code']) $(id).disabled = true;
+    $('online-note').textContent = 'Online multiplayer needs the game server (see the README). Playing against the computer works right here.';
+  }
+})();

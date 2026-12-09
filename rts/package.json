@@ -1,0 +1,22 @@
+{
+  "name": "realms-of-ember",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A browser real-time strategy game with 3D graphics and online multiplayer.",
+  "scripts": {
+    "dev": "concurrently -k -n server,client \"node server/server.js\" \"vite\"",
+    "build": "vite build",
+    "start": "node server/server.js",
+    "serve": "npm run build && npm start",
+    "test": "node shared/selftest.js"
+  },
+  "dependencies": {
+    "three": "^0.170.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "vite": "^6.0.0"
+  }
+}

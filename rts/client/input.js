@@ -1,0 +1,361 @@
+// Mouse and keyboard: selection, orders, building placement, camera.
+
+import { UNITS, BUILDINGS, canAfford } from '../shared/defs.js';
+import { createGhost } from './render/models.js';
+
+export class Input {
+  constructor(game) {
+    this.g = game;
+    this.mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, inside: false };
+    this.drag = null;
+    this.mode = null; // { type: 'place', btype } | { type: 'amove' }
+    this.keys = new Set();
+    this.groups = {};
+    this.lastClick = { t: 0, id: 0 };
+    this.lastGroup = { t: 0, n: -1 };
+    this.idleIdx = 0;
+    const cv = game.s3d.renderer.domElement;
+    this.cv = cv;
+
+    cv.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.getElementById('hud').addEventListener('contextmenu', (e) => e.preventDefault());
+    cv.addEventListener('mousedown', (e) => this.down(e));
+    window.addEventListener('mousemove', (e) => this.move(e));
+    window.addEventListener('mouseup', (e) => this.up(e));
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); this.g.s3d.cam.dist *= Math.exp(e.deltaY * 0.0012); this.g.s3d.clampCam(); }, { passive: false });
+    document.addEventListener('mouseleave', () => { this.mouse.inside = false; });
+    document.addEventListener('mouseenter', () => { this.mouse.inside = true; });
+    window.addEventListener('blur', () => { this.keys.clear(); this.mouse.inside = false; });
+    window.addEventListener('keydown', (e) => this.keydown(e));
+    window.addEventListener('keyup', (e) => this.keys.delete(e.key));
+
+    const mm = document.getElementById('minimap');
+    const mmAct = (e) => {
+      const r = mm.getBoundingClientRect();
+      const [x, z] = this.g.hud.minimapToWorld((e.clientX - r.left) * (mm.width / r.width), (e.clientY - r.top) * (mm.height / r.height));
+      return [x, z];
+    };
+    mm.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const [x, z] = mmAct(e);
+      if (e.button === 0) { this.g.s3d.focus(x, z); this.mmDrag = true; }
+      else if (e.button === 2) this.orderGround(x, z, e.shiftKey);
+    });
+    mm.addEventListener('mousemove', (e) => { if (this.mmDrag) { const [x, z] = mmAct(e); this.g.s3d.focus(x, z); } });
+    window.addEventListener('mouseup', () => { this.mmDrag = false; });
+    mm.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  // ---------- picking ----------
+  pick(px, py) {
+    const w = this.g.world, s3d = this.g.s3d;
+    const ground = s3d.screenToGround(px, py);
+    let best = null, bd = Infinity;
+    for (const e of w.ents.values()) {
+      if (e.kind !== 'unit' || !w.isVisible(e)) continue;
+      const y = s3d.heightAt(e.rx, e.rz);
+      const p = s3d.toScreen(e.rx, y + 0.45, e.rz);
+      const p2 = s3d.toScreen(e.rx, y + 1.45, e.rz);
+      const scale = Math.abs(p.y - p2.y);
+      const r = Math.max(10, (UNITS[e.t].radius + 0.18) * scale * 1.3);
+      const d = Math.hypot(p.x - px, p.y - py);
+      if (d < r && d < bd) { bd = d; best = e; }
+    }
+    if (best) return best;
+    for (const e of w.ents.values()) {
+      if (e.kind !== 'building' || !w.isVisible(e)) continue;
+      if (ground && ground.x >= e.tx - 0.1 && ground.x <= e.tx + e.size + 0.1 && ground.z >= e.tz - 0.1 && ground.z <= e.tz + e.size + 0.1) return e;
+      const y = s3d.heightAt(e.x, e.z);
+      const p = s3d.toScreen(e.x, y + e.size * 0.35, e.z);
+      const p2 = s3d.toScreen(e.x, y + 1 + e.size * 0.35, e.z);
+      const scale = Math.abs(p.y - p2.y);
+      const d = Math.hypot(p.x - px, p.y - py);
+      if (d < e.size * 0.4 * scale && d < bd) { bd = d; best = e; }
+    }
+    if (best) return best;
+    for (const e of w.ents.values()) {
+      if (e.kind !== 'resource' || !w.isVisible(e)) continue;
+      if (ground && Math.abs(ground.x - e.x) < 0.65 && Math.abs(ground.z - e.z) < 0.65) {
+        const d = Math.hypot(ground.x - e.x, ground.z - e.z);
+        if (d < bd) { bd = d; best = e; }
+      }
+    }
+    if (best) return best;
+    // tall trees: test the crown on screen
+    for (const e of w.ents.values()) {
+      if (e.t !== 'tree' || !w.isVisible(e)) continue;
+      const y = s3d.heightAt(e.x, e.z);
+      const p = s3d.toScreen(e.x, y + 1.0, e.z);
+      const p2 = s3d.toScreen(e.x, y + 2.0, e.z);
+      const d = Math.hypot(p.x - px, p.y - py);
+      if (d < Math.abs(p.y - p2.y) * 0.4 && d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+
+  // ---------- mouse ----------
+  down(e) {
+    this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.inside = true;
+    if (e.button === 1) { e.preventDefault(); this.panDrag = { x: e.clientX, y: e.clientY }; return; }
+    if (e.button === 2) {
+      if (this.mode) { this.cancelMode(); return; }
+      this.rightClick(e);
+      return;
+    }
+    if (e.button !== 0) return;
+    if (this.mode?.type === 'place') { this.placeBuilding(e.shiftKey); return; }
+    if (this.mode?.type === 'amove') { this.attackMoveClick(e); return; }
+    this.drag = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
+  }
+
+  move(e) {
+    this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.inside = true;
+    if (this.drag) { this.drag.x1 = e.clientX; this.drag.y1 = e.clientY; }
+    if (this.panDrag) {
+      const dx = e.clientX - this.panDrag.x, dy = e.clientY - this.panDrag.y;
+      this.panDrag = { x: e.clientX, y: e.clientY };
+      const k = this.g.s3d.cam.dist * 0.0022;
+      this.g.s3d.pan(-dx * k, dy * k * 1.3);
+    }
+  }
+
+  up(e) {
+    if (e.button === 1) { this.panDrag = null; return; }
+    if (e.button !== 0 || !this.drag) return;
+    const d = this.drag;
+    this.drag = null;
+    const w = this.g.world;
+    if (Math.abs(d.x1 - d.x0) < 6 && Math.abs(d.y1 - d.y0) < 6) {
+      const t = this.pick(d.x0, d.y0);
+      if (!t) { if (!d.shift) this.g.select([]); return; }
+      const now = performance.now();
+      const dbl = now - this.lastClick.t < 350 && this.lastClick.id === t.id;
+      this.lastClick = { t: now, id: t.id };
+      if ((dbl || d.ctrl) && t.kind === 'unit' && t.o === w.you) {
+        // select all of this type on screen
+        const ids = this.unitsInRect(0, 0, window.innerWidth, window.innerHeight - 170, (u) => u.t === t.t);
+        this.g.select(ids);
+        return;
+      }
+      if (d.shift && t.o === w.you && t.kind === 'unit') {
+        const sel = this.g.selection.filter((id) => w.ents.get(id)?.kind === 'unit');
+        this.g.select(sel.includes(t.id) ? sel.filter((x) => x !== t.id) : [...sel, t.id]);
+      } else this.g.select([t.id]);
+      this.g.sound('select');
+      return;
+    }
+    const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
+    let ids = this.unitsInRect(x0, y0, x1, y1);
+    // prefer soldiers over villagers in mixed boxes? keep everything, AoE style
+    if (d.shift) ids = [...new Set([...this.g.selection.filter((id) => w.ents.get(id)?.kind === 'unit'), ...ids])];
+    if (ids.length || !d.shift) this.g.select(ids);
+    if (ids.length) this.g.sound('select');
+  }
+
+  unitsInRect(x0, y0, x1, y1, filter = () => true) {
+    const w = this.g.world, s3d = this.g.s3d;
+    const ids = [];
+    for (const e of w.ents.values()) {
+      if (e.kind !== 'unit' || e.o !== w.you || !filter(e)) continue;
+      const p = s3d.toScreen(e.rx, s3d.heightAt(e.rx, e.rz) + 0.4, e.rz);
+      if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) ids.push(e.id);
+    }
+    return ids;
+  }
+
+  rightClick(e) {
+    const w = this.g.world;
+    const sel = this.g.selectedEnts().filter((x) => x.o === w.you);
+    if (!sel.length) return;
+    const units = sel.filter((x) => x.kind === 'unit');
+    const target = this.pick(e.clientX, e.clientY);
+    const ground = this.g.s3d.screenToGround(e.clientX, e.clientY);
+    if (!units.length) {
+      // rally point for production buildings
+      const b = sel[0];
+      if (b.kind === 'building' && (BUILDINGS[b.t].trains) && b.b >= 100) {
+        if (target && target.kind !== 'unit') this.g.send({ c: 'rally', id: b.id, x: target.x, z: target.z, target: target.id });
+        else if (ground) this.g.send({ c: 'rally', id: b.id, x: ground.x, z: ground.z });
+        if (ground) this.g.fx.marker(ground.x, ground.z, 0xffffff);
+      }
+      return;
+    }
+    if (target && target.id !== units[0].id && (target.kind !== 'unit' || target.o !== w.you)) {
+      this.g.send({ c: 'target', ids: units.map((u) => u.id), target: target.id });
+      const enemy = target.o >= 0 && target.o !== w.you;
+      this.g.flashTarget(target, enemy ? 'enemy' : target.o < 0 ? 'neutral' : 'own');
+      this.g.sound(enemy ? 'attack' : 'ack');
+      return;
+    }
+    if (ground) this.orderGround(ground.x, ground.z);
+  }
+
+  orderGround(x, z) {
+    const w = this.g.world;
+    const units = this.g.selectedEnts().filter((u) => u.o === w.you && u.kind === 'unit');
+    if (units.length) {
+      this.g.send({ c: 'move', ids: units.map((u) => u.id), x, z });
+      this.g.fx.marker(x, z);
+      this.g.sound('ack');
+      return;
+    }
+    const b = this.g.selectedEnts().find((x) => x.o === w.you && x.kind === 'building' && BUILDINGS[x.t].trains);
+    if (b) { this.g.send({ c: 'rally', id: b.id, x, z }); this.g.fx.marker(x, z, 0xffffff); }
+  }
+
+  // ---------- modes ----------
+  startPlacing(btype) {
+    this.cancelMode();
+    this.mode = { type: 'place', btype, ghost: createGhost(btype) };
+    this.g.s3d.scene.add(this.mode.ghost);
+    document.body.classList.add('placing');
+  }
+  startAttackMove() {
+    this.cancelMode();
+    this.mode = { type: 'amove' };
+    document.body.classList.add('amove');
+  }
+  cancelMode() {
+    if (this.mode?.ghost) this.g.s3d.scene.remove(this.mode.ghost);
+    this.mode = null;
+    document.body.classList.remove('placing', 'amove');
+  }
+
+  placeSpot() {
+    const g = this.g.s3d.screenToGround(this.mouse.x, this.mouse.y);
+    if (!g) return null;
+    const size = BUILDINGS[this.mode.btype].size;
+    return { tx: Math.round(g.x - size / 2), tz: Math.round(g.z - size / 2), size };
+  }
+
+  placeBuilding(keep) {
+    const spot = this.placeSpot();
+    if (!spot) return;
+    const w = this.g.world;
+    const me = w.me();
+    const def = BUILDINGS[this.mode.btype];
+    if (!w.canPlace(this.mode.btype, spot.tx, spot.tz)) { this.g.hud.notify("Can't build there", 'warn'); this.g.sound('error'); return; }
+    if (!canAfford({ food: me.res[0], wood: me.res[1], gold: me.res[2], stone: me.res[3] }, def.cost)) { this.g.hud.notify('Not enough resources', 'warn'); this.g.sound('error'); return; }
+    const vils = this.g.selectedEnts().filter((u) => u.t === 'villager' && u.o === w.you);
+    if (!vils.length) { this.cancelMode(); return; }
+    this.g.send({ c: 'build', type: this.mode.btype, tx: spot.tx, tz: spot.tz, ids: vils.map((v) => v.id) });
+    this.g.sound('build');
+    if (!keep) this.cancelMode();
+  }
+
+  attackMoveClick(e) {
+    const w = this.g.world;
+    const units = this.g.selectedEnts().filter((u) => u.o === w.you && u.kind === 'unit');
+    const t = this.pick(e.clientX, e.clientY);
+    if (t && t.o >= 0 && t.o !== w.you) {
+      this.g.send({ c: 'target', ids: units.map((u) => u.id), target: t.id });
+      this.g.flashTarget(t, 'enemy');
+    } else {
+      const g = this.g.s3d.screenToGround(e.clientX, e.clientY);
+      if (g) { this.g.send({ c: 'move', ids: units.map((u) => u.id), x: g.x, z: g.z, amove: true }); this.g.fx.marker(g.x, g.z, 0xff6a5a); }
+    }
+    this.g.sound('attack');
+    if (!e.shiftKey) this.cancelMode();
+  }
+
+  // ---------- keyboard ----------
+  keydown(e) {
+    if (e.target.tagName === 'INPUT') return;
+    if (this.g.menuOpen) { if (e.key === 'Escape' || e.key === 'F10') this.g.toggleMenu(false); return; }
+    this.keys.add(e.key);
+    const w = this.g.world;
+    const k = e.key;
+    if (k.startsWith('Arrow')) { e.preventDefault(); return; }
+    if (k === 'Escape') {
+      if (this.mode) { this.cancelMode(); return; }
+      if (this.g.hud.hotkey('Escape', e)) return;
+      if (this.g.selection.length) { this.g.select([]); return; }
+      this.g.toggleMenu(true);
+      return;
+    }
+    if (k === 'F10') { e.preventDefault(); this.g.toggleMenu(true); return; }
+    if (/^[0-9]$/.test(k)) {
+      const n = +k;
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        this.groups[n] = this.g.selection.slice();
+        this.g.hud.notify(`Group ${n} set`);
+        return;
+      }
+      const ids = (this.groups[n] || []).filter((id) => w.ents.has(id));
+      if (!ids.length) return;
+      this.g.select(ids);
+      const now = performance.now();
+      if (this.lastGroup.n === n && now - this.lastGroup.t < 400) this.g.centerOnSelection();
+      this.lastGroup = { n, t: now };
+      return;
+    }
+    if (k === 'Delete' || k === 'Backspace') { if (this.g.hud.hotkey('Delete', e)) e.preventDefault(); return; }
+    if (k === ' ') { e.preventDefault(); this.g.centerOnSelection(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.g.hud.hotkey(k, e)) return;
+    if (k === 'h' || k === 'H') {
+      const tc = [...w.ents.values()].find((x) => x.t === 'town_center' && x.o === w.you);
+      if (tc) { this.g.select([tc.id]); this.g.s3d.focus(tc.x, tc.z); }
+      return;
+    }
+    if (k === '.' || k === ',') {
+      const idle = [...w.ents.values()].filter((x) => x.t === 'villager' && x.o === w.you && x.s === 'i');
+      if (!idle.length) { this.g.hud.notify('No idle villagers'); return; }
+      const v = idle[this.idleIdx++ % idle.length];
+      this.g.select([v.id]);
+      this.g.s3d.focus(v.rx, v.rz);
+    }
+  }
+
+  // ---------- per-frame ----------
+  update(dt) {
+    const s3d = this.g.s3d;
+    let dx = 0, dy = 0;
+    if (this.keys.has('ArrowLeft')) dx -= 1;
+    if (this.keys.has('ArrowRight')) dx += 1;
+    if (this.keys.has('ArrowUp')) dy += 1;
+    if (this.keys.has('ArrowDown')) dy -= 1;
+    const m = this.mouse, edge = 6;
+    if (m.inside && !this.drag && document.hasFocus()) {
+      if (m.x <= edge) dx -= 1;
+      if (m.x >= window.innerWidth - edge) dx += 1;
+      if (m.y <= edge) dy += 1;
+      if (m.y >= window.innerHeight - edge) dy -= 1;
+    }
+    if (dx || dy) s3d.pan(dx * dt * s3d.cam.dist * 0.9, dy * dt * s3d.cam.dist * 1.1);
+
+    // placement ghost
+    if (this.mode?.type === 'place') {
+      const spot = this.placeSpot();
+      const gh = this.mode.ghost;
+      if (spot) {
+        const cx = spot.tx + spot.size / 2, cz = spot.tz + spot.size / 2;
+        gh.visible = true;
+        gh.position.set(cx, s3d.heightAt(cx, cz) + 0.03, cz);
+        const ok = this.g.world.canPlace(this.mode.btype, spot.tx, spot.tz);
+        gh.userData.ghostMat.color.set(ok ? 0x66ff88 : 0xff5544);
+      } else gh.visible = false;
+    }
+
+    // hover cursor
+    if (!this.mode && !this.drag && (this._hoverT = (this._hoverT || 0) + dt) > 0.08) {
+      this._hoverT = 0;
+      const t = this.pick(m.x, m.y);
+      const w = this.g.world;
+      const sel = this.g.selectedEnts().filter((x) => x.o === w.you && x.kind === 'unit');
+      let cur = '';
+      if (t && sel.length) {
+        if (t.o >= 0 && t.o !== w.you) cur = 'c-attack';
+        else if (t.kind === 'resource' && sel.some((u) => u.t === 'villager')) cur = 'c-gather';
+        else if (t.kind === 'building' && t.o === w.you && sel.some((u) => u.t === 'villager') && (t.b < 100 || BUILDINGS[t.t].farm)) cur = 'c-build';
+      } else if (t) cur = 'c-hover';
+      if (cur !== this._cur) {
+        document.body.classList.remove('c-attack', 'c-gather', 'c-build', 'c-hover');
+        if (cur) document.body.classList.add(cur);
+        this._cur = cur;
+      }
+      this.hover = t;
+    }
+  }
+}

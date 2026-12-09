@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Realms of Ember</title>
+  <link rel="stylesheet" href="./client/style.css" />
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <canvas id="overlay"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="topbar">
+      <div class="res" title="Food">🍖 <b id="r-food">0</b></div>
+      <div class="res" title="Wood">🪵 <b id="r-wood">0</b></div>
+      <div class="res" title="Gold">🪙 <b id="r-gold">0</b></div>
+      <div class="res" title="Stone">🪨 <b id="r-stone">0</b></div>
+      <div class="res" title="Population">👥 <b id="r-pop">0/0</b></div>
+      <div class="spacer"></div>
+      <div id="age"></div>
+      <div id="clock">0:00</div>
+      <button id="menu-btn" title="Menu (F10)">☰</button>
+    </div>
+    <div id="notices"></div>
+    <div id="bottom">
+      <div id="minimap-wrap"><canvas id="minimap" width="220" height="220"></canvas></div>
+      <div id="info"></div>
+      <div id="commands"></div>
+    </div>
+    <div id="tooltip"></div>
+  </div>
+
+  <div id="ingame-menu" class="screen hidden">
+    <div class="panel small">
+      <h2>Menu</h2>
+      <p id="im-status" class="dim"></p>
+      <button id="im-resume" class="primary">Resume</button>
+      <button id="im-speed">Game speed: 1x</button>
+      <button id="im-sound">Sound: on</button>
+      <button id="im-resign">Resign</button>
+      <button id="im-quit">Quit to main menu</button>
+    </div>
+  </div>
+
+  <div id="gameover" class="screen hidden"></div>
+
+  <div id="screens" class="screen">
+    <div class="embers"></div>
+    <div id="menu" class="panel">
+      <div class="crest">⚜</div>
+      <h1>Realms of Ember</h1>
+      <p class="sub">Gather. Build. Conquer.</p>
+      <label class="field">Your name<input id="name" maxlength="16" placeholder="Player" /></label>
+      <button id="play-ai" class="primary big">⚔ Play vs Computer</button>
+      <div class="online">
+        <button id="host">🌐 Host online game</button>
+        <div class="join"><input id="code" maxlength="4" placeholder="CODE" /><button id="join">Join</button></div>
+        <p id="online-note" class="dim note"></p>
+      </div>
+      <p id="menu-msg" class="msg"></p>
+      <details class="help">
+        <summary>How to play</summary>
+        <ul>
+          <li><b>Left-click</b> or <b>drag</b> to select. <b>Double-click</b> selects all of a type on screen.</li>
+          <li><b>Right-click</b> to move, gather, build, or attack.</li>
+          <li>Select villagers to construct buildings with the buttons (or hotkeys) at the bottom right.</li>
+          <li>Build <b>houses</b> for population, <b>camps</b> near resources, then a <b>barracks</b>.</li>
+          <li>Advance to the <b>Iron Age</b> at the Town Center to unlock archers, knights and towers.</li>
+          <li>Destroy every enemy building and unit to win.</li>
+          <li><b>Arrows / screen edges / middle-drag</b> move the camera, <b>wheel</b> zooms.</li>
+          <li><b>H</b> town center · <b>.</b> idle villager · <b>Ctrl+1-9</b> set group · <b>Space</b> center on selection · <b>Esc</b> menu</li>
+        </ul>
+      </details>
+    </div>
+    <div id="lobby" class="panel hidden">
+      <h2>Online lobby</h2>
+      <p>Game code</p>
+      <div id="lobby-code" class="code">----</div>
+      <ul id="lobby-players"></ul>
+      <p id="lobby-wait" class="dim"></p>
+      <button id="lobby-start" class="primary">Start game</button>
+      <button id="lobby-start-ai">Start against the computer</button>
+      <button id="lobby-leave">Leave</button>
+    </div>
+  </div>
+
+  <script type="module" src="./client/main.js"></script>
+</body>
+</html>

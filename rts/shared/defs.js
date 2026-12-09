@@ -1,0 +1,162 @@
+// Game rules shared by the server simulation and the browser client.
+
+export const TICK_RATE = 20;
+export const DT = 1 / TICK_RATE;
+export const SNAP_EVERY = 2; // a snapshot every 2 ticks = 10 per second
+export const MAX_POP = 200;
+export const MAX_QUEUE = 5;
+
+export const RES = ['food', 'wood', 'gold', 'stone'];
+export const START_RES = { food: 200, wood: 200, gold: 100, stone: 150 };
+
+export const AGES = ['Dawn Age', 'Iron Age'];
+
+export const PLAYER_COLORS = ['#2f6fe0', '#d23a32', '#e3b72a', '#3aa655'];
+
+// armor: [melee, pierce]
+export const UNITS = {
+  villager: {
+    name: 'Villager', icon: '🧑‍🌾', hp: 25, speed: 2.4, atk: 3, range: 0.4, cd: 1.5,
+    armor: [0, 0], los: 6, radius: 0.3, cost: { food: 50 }, time: 10, cls: ['villager'],
+    carry: 10, desc: 'Gathers resources and constructs buildings.',
+  },
+  swordsman: {
+    name: 'Swordsman', icon: '⚔️', hp: 60, speed: 2.1, atk: 9, range: 0.4, cd: 1.4,
+    armor: [1, 1], los: 6, radius: 0.32, cost: { food: 60, gold: 20 }, time: 14,
+    cls: ['infantry'], bonus: { building: 5 }, desc: 'Sturdy infantry. Good against buildings.',
+  },
+  spearman: {
+    name: 'Spearman', icon: '🔱', hp: 45, speed: 2.3, atk: 4, range: 0.6, cd: 1.6,
+    armor: [0, 0], los: 6, radius: 0.3, cost: { food: 35, wood: 25 }, time: 10,
+    cls: ['infantry'], bonus: { cavalry: 14 }, desc: 'Cheap infantry that counters cavalry.',
+  },
+  archer: {
+    name: 'Archer', icon: '🏹', hp: 30, speed: 2.2, atk: 5, range: 6, cd: 1.8,
+    armor: [0, 0], los: 8, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 12,
+    cls: ['archer'], ranged: true, bonus: { infantry: 1 }, desc: 'Ranged unit. Strong against infantry.',
+  },
+  knight: {
+    name: 'Knight', icon: '🐎', hp: 110, speed: 3.4, atk: 10, range: 0.5, cd: 1.6,
+    armor: [2, 2], los: 7, radius: 0.48, cost: { food: 60, gold: 75 }, time: 18,
+    cls: ['cavalry'], bonus: { archer: 4 }, desc: 'Fast, heavy cavalry. Hunts archers.',
+  },
+};
+
+export const BUILDINGS = {
+  town_center: {
+    name: 'Town Center', icon: '🏰', size: 4, hp: 2400, armor: [3, 8], los: 9, pop: 5,
+    cost: { wood: 275, stone: 100 }, time: 120, drop: ['food', 'wood', 'gold', 'stone'],
+    trains: ['villager'], research: ['iron_age', 'wheelbarrow'],
+    attack: { atk: 5, range: 7, cd: 2 }, buildable: false,
+    desc: 'Trains villagers, accepts all resources and advances your age.',
+  },
+  house: {
+    name: 'House', icon: '🏠', size: 2, hp: 550, armor: [1, 7], los: 3, pop: 5,
+    cost: { wood: 25 }, time: 15, desc: 'Supports 5 population.',
+  },
+  mill: {
+    name: 'Mill', icon: '🌾', size: 2, hp: 600, armor: [1, 7], los: 4,
+    cost: { wood: 100 }, time: 20, drop: ['food'], research: ['crop_rotation'],
+    desc: 'Drop-off point for food.',
+  },
+  lumber_camp: {
+    name: 'Lumber Camp', icon: '🪓', size: 2, hp: 600, armor: [1, 7], los: 4,
+    cost: { wood: 100 }, time: 20, drop: ['wood'], research: ['double_axe'],
+    desc: 'Drop-off point for wood.',
+  },
+  mining_camp: {
+    name: 'Mining Camp', icon: '⛏️', size: 2, hp: 600, armor: [1, 7], los: 4,
+    cost: { wood: 100 }, time: 20, drop: ['gold', 'stone'], research: ['gold_mining'],
+    desc: 'Drop-off point for gold and stone.',
+  },
+  farm: {
+    name: 'Farm', icon: '🌱', size: 3, hp: 300, armor: [0, 0], los: 2, farm: true, food: 250,
+    cost: { wood: 60 }, time: 12, desc: 'A renewable field. One villager farms it.',
+  },
+  barracks: {
+    name: 'Barracks', icon: '🛡️', size: 3, hp: 1200, armor: [1, 7], los: 5,
+    cost: { wood: 150 }, time: 30, trains: ['swordsman', 'spearman'], research: ['forging'],
+    desc: 'Trains infantry.',
+  },
+  archery_range: {
+    name: 'Archery Range', icon: '🎯', size: 3, hp: 1200, armor: [1, 7], los: 5, age: 1,
+    cost: { wood: 175 }, time: 30, trains: ['archer'], research: ['fletching'],
+    desc: 'Trains archers.',
+  },
+  stable: {
+    name: 'Stable', icon: '🐴', size: 3, hp: 1200, armor: [1, 7], los: 5, age: 1,
+    cost: { wood: 175 }, time: 30, trains: ['knight'], desc: 'Trains cavalry.',
+  },
+  tower: {
+    name: 'Watch Tower', icon: '🗼', size: 2, hp: 900, armor: [2, 7], los: 10, age: 1,
+    cost: { wood: 50, stone: 125 }, time: 40, attack: { atk: 6, range: 8, cd: 2 },
+    desc: 'Shoots arrows at nearby enemies.',
+  },
+};
+
+// Order in the villager build menu, with hotkeys.
+export const BUILD_MENU = [
+  ['house', 'Q'], ['mill', 'W'], ['lumber_camp', 'E'], ['mining_camp', 'R'], ['farm', 'T'],
+  ['barracks', 'A'], ['archery_range', 'S'], ['stable', 'D'], ['tower', 'F'],
+];
+
+export const RESOURCES = {
+  tree: { name: 'Tree', icon: '🌲', res: 'wood', amount: 100 },
+  berry: { name: 'Berry Bush', icon: '🍇', res: 'food', amount: 125 },
+  gold: { name: 'Gold Mine', icon: '🪙', res: 'gold', amount: 800 },
+  stone: { name: 'Stone Mine', icon: '🪨', res: 'stone', amount: 350 },
+};
+
+export const GATHER_RATE = { wood: 0.65, food: 0.7, farm: 0.6, gold: 0.55, stone: 0.55 };
+export const BUILD_RATE = 1; // seconds of build time contributed per second per villager
+
+export const TECHS = {
+  iron_age: {
+    name: 'Advance to Iron Age', icon: '👑', cost: { food: 400, gold: 100 }, time: 40,
+    desc: 'Unlocks the Archery Range, Stable, Watch Tower and new upgrades.',
+  },
+  wheelbarrow: {
+    name: 'Wheelbarrow', icon: '🛒', cost: { food: 150, wood: 50 }, time: 25,
+    desc: 'Villagers move 10% faster and carry 3 more.',
+  },
+  double_axe: {
+    name: 'Double-Bit Axe', icon: '🪓', cost: { food: 100, wood: 50 }, time: 20,
+    desc: 'Villagers chop wood 20% faster.',
+  },
+  crop_rotation: {
+    name: 'Crop Rotation', icon: '🌾', cost: { food: 50, wood: 100 }, time: 20,
+    desc: 'Villagers gather food 20% faster.',
+  },
+  gold_mining: {
+    name: 'Deep Shafts', icon: '⛏️', cost: { food: 100, wood: 75 }, time: 20,
+    desc: 'Villagers mine gold and stone 20% faster.',
+  },
+  forging: {
+    name: 'Forging', icon: '🔨', cost: { food: 150, gold: 50 }, time: 30, age: 1,
+    desc: 'Infantry and cavalry get +1 attack.',
+  },
+  fletching: {
+    name: 'Fletching', icon: '🪶', cost: { food: 100, gold: 50 }, time: 25, age: 1,
+    desc: 'Archers and towers get +1 attack and +1 range.',
+  },
+};
+
+export function typeKind(type) {
+  if (UNITS[type]) return 'unit';
+  if (BUILDINGS[type]) return 'building';
+  return 'resource';
+}
+
+export function defOf(type) {
+  return UNITS[type] || BUILDINGS[type] || RESOURCES[type];
+}
+
+export function canAfford(res, cost) {
+  for (const k in cost) if ((res[k] || 0) < cost[k]) return false;
+  return true;
+}
+
+export function costText(cost) {
+  const icons = { food: '🍖', wood: '🪵', gold: '🪙', stone: '🪨' };
+  return Object.entries(cost).map(([k, v]) => `${icons[k]} ${v}`).join('  ');
+}

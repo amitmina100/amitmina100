@@ -1,0 +1,59 @@
+# Realms of Ember
+
+A real-time strategy game for the browser: gather resources, build a town, advance through the ages and defeat your opponent. 3D low-poly graphics (Three.js), an AI opponent, and online 1v1 multiplayer over WebSockets.
+
+## Run it
+
+```bash
+npm install
+npm run serve
+```
+
+Then open http://localhost:8080. Playing against the computer works straight away. For an online match, one player clicks **Host online game** and shares the 4-letter code; the other enters it and clicks **Join**. Both players must be able to reach the server (on a LAN, use the host machine's IP; on the internet, deploy the server — see below).
+
+For development with hot reload:
+
+```bash
+npm run dev
+```
+
+This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSocket traffic is proxied to the server).
+
+`npm test` runs a headless match between two AIs and prints a per-minute summary.
+
+## How to play
+
+- **Left-click** or **drag** to select; **double-click** a unit to select all of that type on screen.
+- **Right-click** to move, gather, build, repair or attack. Right-click with a building selected to set its rally point.
+- Villagers build from the command panel (bottom right) or with hotkeys: Q house, W mill, E lumber camp, R mining camp, T farm, A barracks, S archery range, D stable, F watch tower.
+- Advance to the **Iron Age** at the Town Center to unlock archers, knights, towers and new upgrades.
+- Camera: arrow keys, screen edges or middle-drag; mouse wheel to zoom.
+- **H** town center · **.** next idle villager · **Ctrl+1–9** set a group, **1–9** recall it (twice to jump) · **Space** centre on selection · **Esc** menu.
+- Destroy all enemy units and buildings to win.
+
+## Architecture
+
+```
+shared/   game rules and simulation, used by both server and browser
+  defs.js     units, buildings, resources, technologies
+  map.js      deterministic, mirrored map generation from a seed
+  path.js     A* pathfinding on the tile grid
+  sim.js      authoritative simulation (20 ticks/s), commands in, snapshots out
+  ai.js       computer opponent (plays through the same command API)
+server/   Node HTTP + WebSocket server: lobbies, one Sim per match
+client/   browser: rendering (Three.js), HUD, input
+```
+
+The simulation is **server-authoritative**: clients only send commands (`move`, `target`, `build`, `train`, ...) and receive delta-compressed snapshots 10 times a second (about 3 KB each); unit motion is interpolated between snapshots. Games against the computer run the very same simulation inside the browser, so single-player needs no server.
+
+Graphics are fully procedural — no image or model files. Units and buildings are built from low-poly primitives merged into a few vertex-coloured meshes each; trees and ground clutter are instanced; the fog of war is a texture sampled by every world material; the water shader shows depth, foam and sun glints.
+
+## Deploying online
+
+Any Node 18+ host works (Fly.io, Render, Railway, a VPS):
+
+```bash
+npm install && npm run build && PORT=8080 npm start
+```
+
+The server serves the built client from `dist/` and the WebSocket endpoint at `/ws`, so one process is all you need.
