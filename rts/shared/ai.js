@@ -27,7 +27,9 @@ export class AI {
     for (const u of s.units) {
       if (u.owner !== this.pid) continue;
       mine.units.push(u);
-      if (u.type === 'villager') mine.vils.push(u); else mine.army.push(u);
+      if (u.type === 'villager') mine.vils.push(u);
+      else if (u.type === 'scout') mine.scouts = (mine.scouts || []).concat(u);
+      else mine.army.push(u);
     }
     for (const b of s.buildings) {
       if (b.owner !== this.pid) continue;
@@ -39,6 +41,16 @@ export class AI {
     this.home = tc ? { x: tc.x, z: tc.z } : this.home || (mine.units[0] && { x: mine.units[0].x, z: mine.units[0].z });
     if (!this.home) return;
     const res = p.res;
+
+    // --- scout: ride a loop around the home area, then across the map ---
+    for (const sc of mine.scouts || []) {
+      if (sc.order.type !== 'idle') continue;
+      this.scoutStep = (this.scoutStep || 0) + 1;
+      const S = s.size, k = this.scoutStep;
+      const pts = [[0.2, 0.5], [0.5, 0.2], [0.5, 0.5], [0.8, 0.5], [0.5, 0.8], [0.35, 0.35], [0.65, 0.65]];
+      const [fx, fz] = pts[k % pts.length];
+      this.cmd({ c: 'move', ids: [sc.id], x: fx * S, z: fz * S });
+    }
     const queued = (t) => s.buildings.filter((b) => b.owner === this.pid).reduce((n, b) => n + b.queue.filter((q) => q.type === t).length, 0);
 
     // --- villagers ---

@@ -206,7 +206,7 @@ export class Views {
     v.group.position.set(x, this.s3d.heightAt(x, z), z);
     v.group.rotation.y = e.ra;
     const s = e.s;
-    const ph = t * (e.t === 'knight' ? 11 : 9) + v.phase;
+    const ph = t * (p.horseLegs ? 11 : 9) + v.phase;
     const lerp = (o, k, val) => { o.rotation[k] += (val - o.rotation[k]) * Math.min(1, dt * 14); };
     let legA = 0, armL = 0, armR = 0, bob = 0, lean = 0;
     if (s === 'w') {

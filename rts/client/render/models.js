@@ -157,26 +157,45 @@ const unitBuilders = {
     p.armL.box(0.004, 0.47, 0.004, 0xeeeeee, -0.02, -0.26, 0.06);
     return assemble(p);
   },
-  knight(team) {
+  knight(team) { return cavalry(team, false); },
+  scout(team) { return cavalry(team, true); },
+};
+
+// Mounted units. The scout rides a lighter, unarmoured horse.
+function cavalry(team, scout) {
+    const hc = scout ? 0xa8794c : C.horse;
     const horse = new Parts();
-    horse.box(0.27, 0.28, 0.74, C.horse, 0, 0.62, 0);
-    horse.box(0.14, 0.34, 0.16, C.horse, 0, 0.84, 0.36, -0.55, 0, 0);
-    horse.box(0.12, 0.13, 0.28, C.horse, 0, 1.0, 0.5, -0.15, 0, 0);
+    horse.box(0.25, 0.26, 0.72, hc, 0, 0.62, 0);
+    horse.box(0.13, 0.34, 0.15, hc, 0, 0.84, 0.36, -0.55, 0, 0);
+    horse.box(0.11, 0.12, 0.27, hc, 0, 1.0, 0.5, -0.15, 0, 0);
     horse.box(0.04, 0.2, 0.14, C.mane, 0, 0.92, 0.3, -0.55, 0, 0);
     horse.box(0.05, 0.3, 0.05, C.mane, 0, 0.55, -0.4, 0.4, 0, 0);
-    horse.box(0.31, 0.2, 0.8, team.main, 0, 0.56, 0); // caparison
-    horse.box(0.32, 0.04, 0.81, team.dark, 0, 0.46, 0);
-    horse.box(0.22, 0.06, 0.26, C.leather, 0, 0.78, -0.02);
+    if (scout) {
+      horse.box(0.27, 0.12, 0.3, team.main, 0, 0.74, -0.02); // saddle blanket
+      horse.box(0.2, 0.05, 0.22, C.leather, 0, 0.79, -0.02);
+    } else {
+      horse.box(0.31, 0.2, 0.8, team.main, 0, 0.56, 0); // caparison
+      horse.box(0.32, 0.04, 0.81, team.dark, 0, 0.46, 0);
+      horse.box(0.22, 0.06, 0.26, C.leather, 0, 0.78, -0.02);
+    }
     // rider (seated)
-    const p = humanoid(team, { sleeve: C.darkmetal });
-    p.body.box(0.27, 0.14, 0.17, C.metal, 0, 0.58, 0);
-    p.body.add(G.cyl(0.095, 0.1, 0.15, 8), C.metal, 0, 0.77, 0);
-    p.body.box(0.02, 0.1, 0.06, team.main, 0, 0.88, 0);
+    const p = humanoid(team, scout ? { sleeve: C.leather } : { sleeve: C.darkmetal });
+    if (scout) {
+      p.body.box(0.26, 0.12, 0.17, C.leather, 0, 0.56, 0);
+      p.body.add(G.cone(0.11, 0.17, 8), team.dark, 0, 0.84, -0.01); // hood
+      p.body.box(0.22, 0.28, 0.03, team.dark, 0, 0.5, -0.1); // cape
+      p.armR.add(G.cyl(0.012, 0.012, 0.6, 5), C.wood, 0, -0.26, 0.18, Math.PI / 2, 0, 0);
+      p.armR.add(G.cone(0.025, 0.09, 4), C.metal, 0, -0.26, 0.52, Math.PI / 2, 0, 0);
+    } else {
+      p.body.box(0.27, 0.14, 0.17, C.metal, 0, 0.58, 0);
+      p.body.add(G.cyl(0.095, 0.1, 0.15, 8), C.metal, 0, 0.77, 0);
+      p.body.box(0.02, 0.1, 0.06, team.main, 0, 0.88, 0);
+      p.armR.add(G.cyl(0.018, 0.01, 1.3, 5), C.wood, 0, -0.25, 0.45, Math.PI / 2, 0, 0);
+      p.armR.add(G.cone(0.04, 0.08, 6), C.metal, 0, -0.25, -0.15, -Math.PI / 2, 0, 0);
+      p.armL.box(0.035, 0.24, 0.18, team.main, -0.04, -0.15, 0.04);
+    }
     p.body.box(0.09, 0.22, 0.1, C.pants, -0.12, 0.33, 0.06, -1.2, 0, 0);
     p.body.box(0.09, 0.22, 0.1, C.pants, 0.12, 0.33, 0.06, -1.2, 0, 0);
-    p.armR.add(G.cyl(0.018, 0.01, 1.3, 5), C.wood, 0, -0.25, 0.45, Math.PI / 2, 0, 0);
-    p.armR.add(G.cone(0.04, 0.08, 6), C.metal, 0, -0.25, -0.15, -Math.PI / 2, 0, 0);
-    p.armL.box(0.035, 0.24, 0.18, team.main, -0.04, -0.15, 0.04);
     const g = new THREE.Group();
     const root = new THREE.Group();
     g.add(root);
@@ -185,7 +204,7 @@ const unitBuilders = {
     const legs = [];
     for (const [x, z] of [[-0.09, 0.27], [0.09, 0.27], [-0.09, -0.27], [0.09, -0.27]]) {
       const leg = new Parts();
-      leg.box(0.075, 0.42, 0.08, C.horse, 0, -0.21, 0);
+      leg.box(0.075, 0.42, 0.08, hc, 0, -0.21, 0);
       leg.box(0.08, 0.06, 0.09, C.mane, 0, -0.42, 0.01);
       const m = leg.mesh();
       m.position.set(x, 0.5, z);
@@ -201,8 +220,7 @@ const unitBuilders = {
     const armR = p.armR.mesh(); armR.position.set(0.165, 0.62, 0);
     rider.add(armL, armR);
     return { group: g, parts: { root, body: horseMesh, armL, armR, horseLegs: legs, rider } };
-  },
-};
+}
 
 const carryMats = {};
 function carryMesh(type) {

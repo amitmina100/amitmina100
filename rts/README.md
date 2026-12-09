@@ -26,6 +26,7 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
 - **Left-click** or **drag** to select; **double-click** a unit to select all of that type on screen.
 - **Right-click** to move, gather, build, repair or attack. Right-click with a building selected to set its rally point.
 - Villagers build from the command panel (bottom right) or with hotkeys: Q house, W mill, E lumber camp, R mining camp, T farm, A barracks, S archery range, D stable, F watch tower.
+- You start with a mounted **Scout**: right-click across the map to explore and uncover the fog of war.
 - Advance to the **Iron Age** at the Town Center to unlock archers, knights, towers and new upgrades.
 - Camera: arrow keys, screen edges or middle-drag; mouse wheel to zoom.
 - **H** town center · **.** next idle villager · **Ctrl+1–9** set a group, **1–9** recall it (twice to jump) · **Space** centre on selection · **Esc** menu.

@@ -49,6 +49,7 @@ export class Sim {
       const s = this.map.starts[i];
       const tc = this.addBuilding(i, 'town_center', Math.round(s.x) - 2, Math.round(s.z) - 2, true);
       for (let k = 0; k < 3; k++) this.spawnFrom(tc, 'villager');
+      this.spawnFrom(tc, 'scout');
     });
     this.ais = this.players.filter((p) => p.ai).map((p) => new AI(this, p.id));
     this.recount();

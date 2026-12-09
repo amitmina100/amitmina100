@@ -192,7 +192,7 @@ class Game {
       if (!sel.has(e.id) && !damaged && !constructing) continue;
       if (!w.isVisible(e)) continue;
       const x = building ? e.x : e.rx, z = building ? e.z : e.rz;
-      const hy = building ? (e.t === 'town_center' ? 3.6 : e.t === 'tower' ? 4.2 : e.size * 0.9 + 0.6) * (constructing ? Math.max(0.3, e.b / 100) : 1) : e.t === 'knight' ? 1.55 : 1.05;
+      const hy = building ? (e.t === 'town_center' ? 3.6 : e.t === 'tower' ? 4.2 : e.size * 0.9 + 0.6) * (constructing ? Math.max(0.3, e.b / 100) : 1) : e.t === 'knight' || e.t === 'scout' ? 1.55 : 1.05;
       const p = s3d.toScreen(x, s3d.heightAt(x, z) + hy, z);
       if (p.behind || p.x < -50 || p.y < -50 || p.x > window.innerWidth + 50 || p.y > window.innerHeight) continue;
       const wd = building ? 16 + e.size * 12 : 26;

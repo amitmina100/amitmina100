@@ -35,6 +35,11 @@ export const UNITS = {
     armor: [0, 0], los: 8, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 12,
     cls: ['archer'], ranged: true, bonus: { infantry: 1 }, desc: 'Ranged unit. Strong against infantry.',
   },
+  scout: {
+    name: 'Scout', icon: '🏇', hp: 45, speed: 4.2, atk: 3, range: 0.5, cd: 2,
+    armor: [0, 2], los: 10, radius: 0.45, cost: { food: 80 }, time: 20,
+    cls: ['cavalry'], desc: 'Very fast rider with a wide view. Explores the map; weak in battle.',
+  },
   knight: {
     name: 'Knight', icon: '🐎', hp: 110, speed: 3.4, atk: 10, range: 0.5, cd: 1.6,
     armor: [2, 2], los: 7, radius: 0.48, cost: { food: 60, gold: 75 }, time: 18,
@@ -85,7 +90,7 @@ export const BUILDINGS = {
   },
   stable: {
     name: 'Stable', icon: '🐴', size: 3, hp: 1200, armor: [1, 7], los: 5, age: 1,
-    cost: { wood: 175 }, time: 30, trains: ['knight'], desc: 'Trains cavalry.',
+    cost: { wood: 175 }, time: 30, trains: ['scout', 'knight'], desc: 'Trains cavalry.',
   },
   tower: {
     name: 'Watch Tower', icon: '🗼', size: 2, hp: 900, armor: [2, 7], los: 10, age: 1,
