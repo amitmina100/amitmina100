@@ -1,0 +1,14 @@
+{
+  "job_id": "ft-0529b458-6313",
+  "file_id": "file-dd33fbbc-af71-4679-a9e0-fe3c88088e5c",
+  "model": "Qwen/Qwen3.5-9B",
+  "n_epochs": 3,
+  "n_checkpoints": 1,
+  "learning_rate": 0.0001,
+  "warmup_ratio": 0.05,
+  "train_on_inputs": false,
+  "lora": true,
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "suffix": "resume-fit-v1"
+}

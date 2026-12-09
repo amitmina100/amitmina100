@@ -1,0 +1,30 @@
+{
+  "model": "Qwen/Qwen3.5-9B",
+  "n": 150,
+  "accuracy": 0.347,
+  "per_label_recall": {
+    "No Fit": 0.94,
+    "Potential Fit": 0.1,
+    "Good Fit": 0.0
+  },
+  "confusion": {
+    "No Fit": {
+      "No Fit": 47,
+      "Potential Fit": 2,
+      "Good Fit": 1,
+      "Unparsed": 0
+    },
+    "Potential Fit": {
+      "No Fit": 43,
+      "Potential Fit": 5,
+      "Good Fit": 2,
+      "Unparsed": 0
+    },
+    "Good Fit": {
+      "No Fit": 46,
+      "Potential Fit": 4,
+      "Good Fit": 0,
+      "Unparsed": 0
+    }
+  }
+}
