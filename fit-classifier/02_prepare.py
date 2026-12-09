@@ -1,60 +1,56 @@
-"""Turn the raw rows into a training file and a held-back test file.
+"""Turn a task's raw rows into a training file and a held-back test file.
 
-Training: a balanced sample from the train split, in chat format.
-Test: a balanced sample from the test split, whose jobs never appear in training.
+Usage: python3 02_prepare.py --task banking77
 """
+import argparse
 import json
 import random
 from collections import defaultdict
-from pathlib import Path
 
-from common import LABELS, build_messages
+from tasks import get_task
 
-DATA = Path(__file__).parent / "data"
-TRAIN_PER_LABEL = 400
-TEST_PER_LABEL = 50
 SEED = 7
 
 
-def load(name: str) -> list[dict]:
-    with (DATA / name).open() as f:
-        return [json.loads(line) for line in f]
-
-
-def balanced(rows: list[dict], per_label: int, rng: random.Random) -> list[dict]:
+def balanced(task, rows: list[dict], per_label: int | None, rng: random.Random) -> list[dict]:
+    if per_label is None:
+        return list(rows)
     by_label = defaultdict(list)
     for r in rows:
-        by_label[r["label"]].append(r)
+        by_label[task.label_of(r)].append(r)
     picked = []
-    for label in LABELS:
-        picked += rng.sample(by_label[label], per_label)
+    for label in task.labels():
+        pool = by_label[label]
+        picked += rng.sample(pool, min(per_label, len(pool)))
     rng.shuffle(picked)
     return picked
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--task", required=True)
+    task = get_task(ap.parse_args().task)
     rng = random.Random(SEED)
-    train = balanced(load("train_raw.jsonl"), TRAIN_PER_LABEL, rng)
-    test = balanced(load("test_raw.jsonl"), TEST_PER_LABEL, rng)
 
-    train_jobs = {r["job_description_text"] for r in train}
-    assert not any(r["job_description_text"] in train_jobs for r in test), \
-        "a test job also appears in training"
+    train = balanced(task, task.raw("train"), task.train_per_label, rng)
+    test = balanced(task, task.raw("test"), task.test_per_label, rng)
 
-    with (DATA / "train.jsonl").open("w") as f:
+    groups = {task.group_of(r) for r in train} - {None}
+    assert not any(task.group_of(r) in groups for r in test), \
+        "a test group also appears in training"
+
+    with (task.data_dir / "train.jsonl").open("w") as f:
         for r in train:
-            msgs = build_messages(r["job_description_text"], r["resume_text"], r["label"])
+            msgs = task.messages(r) + [{"role": "assistant", "content": task.label_of(r)}]
             f.write(json.dumps({"messages": msgs}) + "\n")
 
-    with (DATA / "test.jsonl").open("w") as f:
+    with (task.data_dir / "test.jsonl").open("w") as f:
         for r in test:
-            msgs = build_messages(r["job_description_text"], r["resume_text"])
-            f.write(json.dumps({"messages": msgs, "label": r["label"]}) + "\n")
+            f.write(json.dumps({"messages": task.messages(r), "label": task.label_of(r)}) + "\n")
 
-    chars = sum(len(m["content"]) for r in map(json.loads, (DATA / "train.jsonl").open())
-                for m in r["messages"])
+    chars = sum(len(m["content"]) for r in train for m in task.messages(r))
     print(f"train: {len(train)} examples, ~{chars / 4 / 1e6:.2f}M tokens per pass")
-    print(f"test:  {len(test)} examples")
+    print(f"test:  {len(test)} examples, {len(task.labels())} labels")
 
 
 if __name__ == "__main__":

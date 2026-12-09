@@ -1,25 +1,28 @@
-"""Download the public resume / job-description fit dataset from Hugging Face.
+"""Download a task's public dataset from Hugging Face.
+
+Usage: python3 01_download.py --task banking77
 
 Uses the dataset viewer's row API (100 rows per call) and writes
-data/train_raw.jsonl and data/test_raw.jsonl.
+data/<task>/train_raw.jsonl and data/<task>/test_raw.jsonl.
 """
+import argparse
 import json
 import time
 import urllib.parse
 import urllib.request
-from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 
-DATASET = "cnamuangtoun/resume-job-description-fit"
+from tasks import get_task
+
 API = "https://datasets-server.huggingface.co/rows"
-OUT = Path(__file__).parent / "data"
 
 
-def fetch(split: str, offset: int, length: int = 100) -> dict:
+def fetch(dataset: str, split: str, offset: int, length: int = 100) -> dict:
     qs = urllib.parse.urlencode(
-        {"dataset": DATASET, "config": "default", "split": split,
+        {"dataset": dataset, "config": "default", "split": split,
          "offset": offset, "length": length}
     )
-    for attempt in range(6):
+    for attempt in range(7):
         try:
             with urllib.request.urlopen(f"{API}?{qs}", timeout=60) as r:
                 return json.load(r)
@@ -30,26 +33,30 @@ def fetch(split: str, offset: int, length: int = 100) -> dict:
     raise RuntimeError(f"could not fetch {split}@{offset}")
 
 
-def download(split: str) -> None:
-    OUT.mkdir(exist_ok=True)
-    path = OUT / f"{split}_raw.jsonl"
-    first = fetch(split, 0)
+def download(task, split: str) -> None:
+    task.data_dir.mkdir(parents=True, exist_ok=True)
+    path = task.data_dir / f"{split}_raw.jsonl"
+    first = fetch(task.dataset, split, 0)
     total = first["num_rows_total"]
+    offsets = range(100, total, 100)
+    with ThreadPoolExecutor(4) as pool:
+        pages = [first] + list(pool.map(lambda o: fetch(task.dataset, split, o), offsets))
+    n = 0
     with path.open("w") as f:
-        offset = 0
-        page = first
-        while True:
+        for page in pages:
             for item in page["rows"]:
                 if item.get("truncated_cells"):
                     raise RuntimeError("row was truncated by the API")
                 f.write(json.dumps(item["row"]) + "\n")
-            offset += len(page["rows"])
-            if offset >= total or not page["rows"]:
-                break
-            page = fetch(split, offset)
-    print(f"{split}: {offset} rows -> {path}")
+                n += 1
+    if n != total:
+        raise RuntimeError(f"{split}: expected {total} rows, got {n}")
+    print(f"{split}: {n} rows -> {path}")
 
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--task", required=True)
+    task = get_task(ap.parse_args().task)
     for s in ("train", "test"):
-        download(s)
+        download(task, s)

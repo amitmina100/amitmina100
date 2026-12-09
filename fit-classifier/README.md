@@ -1,42 +1,50 @@
-# Resume / job fit classifier — fine-tuning trial
+# Fine-tuning trial: small-model classifiers on Together AI
 
-A first end-to-end fine-tuning run on public data, to learn the process before
-using real labelled profiles.
+A practice project for learning the fine-tuning process end to end on public
+data, before using real labelled profiles. Each run fine-tunes
+`Qwen/Qwen3.5-9B` with LoRA and compares it with the untuned model on a
+held-back test set.
 
-- **Task:** read a job description and a resume, answer `No Fit`, `Potential Fit` or `Good Fit`.
-- **Data:** the public Hugging Face dataset `cnamuangtoun/resume-job-description-fit`.
-  It lists no licence, so treat it as for experimentation only.
-- **Model:** `Qwen/Qwen3.5-9B` on Together AI, tuned with LoRA.
-- **Test set:** 150 pairs (50 per label) from jobs that never appear in training.
-  The resumes do overlap with training, so scores flatter the model somewhat.
+## Tasks
+
+| Task | What the model does | Data | Licence |
+|---|---|---|---|
+| `banking77` | Routes a bank customer's message to one of 77 intents | `mteb/banking77` | MIT |
+| `resume_fit` | Rates a resume against a job as No Fit / Potential Fit / Good Fit | `cnamuangtoun/resume-job-description-fit` | None listed; experiment only |
+
+Tasks are defined in `tasks.py`. To use your own data, add a task there.
 
 ## Steps
 
+Every script takes `--task <name>`.
+
 | Script | What it does |
 |---|---|
-| `01_download.py` | Downloads the dataset into `data/` |
-| `02_prepare.py` | Builds `data/train.jsonl` (1,200 balanced examples) and `data/test.jsonl` |
-| `03_evaluate.py` | Scores a model on the test set, writes `results/<name>_summary.json` |
+| `01_download.py` | Downloads the dataset into `data/<task>/` |
+| `02_prepare.py` | Builds the training file and the held-back test file |
+| `00_signal_check.py` | Free check that the labels are learnable at all (needs scikit-learn) |
+| `03_evaluate.py` | Scores a model on the test set, writes `results/<task>/<name>_summary.json` |
 | `04_finetune.py` | Uploads the training file, estimates the price, starts and checks the job |
 
 Set `TOGETHER_API_KEY` before running outside the session these were written in.
+A tuned model has to be deployed to a dedicated endpoint before it can be
+scored; that endpoint bills per minute until it is deleted.
 
-## Swapping in your own data
+## Results
 
-Replace `data/train_raw.jsonl` and `data/test_raw.jsonl` with rows of
-`{"job_description_text": ..., "resume_text": ..., "label": ...}`, adjust
-`LABELS` and the prompt in `common.py`, and rerun from step 2.
-
-## Result of the first run (9 Dec 2026)
+### resume_fit (9 Dec 2026)
 
 | Model | Accuracy on 150 test pairs | Behaviour |
 |---|---|---|
-| Untuned Qwen3.5 9B | 34.7% | Answers "No Fit" almost every time |
-| Tuned (1,200 examples, 3 passes) | 36.0% | Answers "Good Fit" almost every time |
+| Untuned | 34.7% | Answers "No Fit" almost every time |
+| Tuned (1,200 examples, 3 passes, 66 steps) | 36.0% | Answers "Good Fit" almost every time |
 
-Chance is 33%. The pipeline worked end to end, but the model did not learn to
-tell the labels apart: training loss went flat after step 6 at the level of a
+Chance is 33%. Training loss went flat after step 6 at the level of a
 three-way guess, and the tuned model scores 36% even on its own training
-examples. A simple word-overlap model also lands at the majority-class rate
-(48% on the full, unbalanced test split), which points to labels in this
-dataset that are hard to predict from the text, not to a fault in the process.
+examples. Two causes are plausible and were not separated:
+
+- The labels carry little signal. A word-count model reaches only 49% on the
+  balanced test set, and the same resumes appear in training and test, so part
+  of that is memorised resumes, not real fit.
+- The run was short. With long examples packed into long sequences, three
+  passes came to only 66 training steps.

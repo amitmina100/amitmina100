@@ -1,0 +1,68 @@
+{
+  "model": "Qwen/Qwen3.5-9B",
+  "n": 3076,
+  "accuracy": 0.72,
+  "unparsed": 54,
+  "predicted_counts": {
+    "transfer_timing": 89,
+    "fiat_currency_support": 83,
+    "extra_charge_on_statement": 80,
+    "card_delivery_estimate": 71,
+    "change_pin": 69,
+    "top_up_failed": 69,
+    "lost_or_stolen_card": 64,
+    "compromised_card": 62
+  },
+  "worst_labels": {
+    "getting_virtual_card": 0.0,
+    "topping_up_by_card": 0.0,
+    "get_physical_card": 0.05,
+    "order_physical_card": 0.075,
+    "cash_withdrawal_not_recognised": 0.1,
+    "card_payment_not_recognised": 0.125,
+    "beneficiary_not_allowed": 0.2,
+    "top_up_by_bank_transfer_charge": 0.2
+  },
+  "top_mistakes": [
+    {
+      "label": "getting_virtual_card",
+      "predicted": "Unparsed",
+      "count": 39
+    },
+    {
+      "label": "card_arrival",
+      "predicted": "card_delivery_estimate",
+      "count": 27
+    },
+    {
+      "label": "get_physical_card",
+      "predicted": "change_pin",
+      "count": 22
+    },
+    {
+      "label": "order_physical_card",
+      "predicted": "get_physical_card",
+      "count": 19
+    },
+    {
+      "label": "pending_transfer",
+      "predicted": "transfer_timing",
+      "count": 18
+    },
+    {
+      "label": "beneficiary_not_allowed",
+      "predicted": "declined_transfer",
+      "count": 17
+    },
+    {
+      "label": "card_payment_not_recognised",
+      "predicted": "compromised_card",
+      "count": 16
+    },
+    {
+      "label": "supported_cards_and_currencies",
+      "predicted": "fiat_currency_support",
+      "count": 15
+    }
+  ]
+}

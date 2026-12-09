@@ -1,0 +1,15 @@
+{
+  "job_id": "ft-1bc4abf4-7e27",
+  "file_id": "file-2d5edd38-9075-4805-b2e5-ccc58dcca0f0",
+  "model": "Qwen/Qwen3.5-9B",
+  "lora": true,
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "n_checkpoints": 1,
+  "train_on_inputs": false,
+  "suffix": "banking77-v1",
+  "n_epochs": 3,
+  "learning_rate": 0.0002,
+  "warmup_ratio": 0.05,
+  "max_seq_length": 4096
+}
