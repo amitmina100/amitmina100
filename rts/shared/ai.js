@@ -26,6 +26,7 @@ export class AI {
     const mine = { units: [], vils: [], army: [], b: {} };
     for (const u of s.units) {
       if (u.owner !== this.pid) continue;
+      if (UNITS[u.type].animal) { if (u.type === 'sheep') (mine.sheep ||= []).push(u); continue; }
       mine.units.push(u);
       if (u.type === 'villager') mine.vils.push(u);
       else if (u.type === 'scout') mine.scouts = (mine.scouts || []).concat(u);
@@ -222,6 +223,7 @@ export class AI {
     const idle = [];
     for (const v of vils) {
       if (v.order.type === 'gather') counts[v.order.res]++;
+      else if (v.order.type === 'hunt') counts.food++;
       else if (v.order.type === 'idle') idle.push(v);
     }
     if (!idle.length) return;
@@ -236,7 +238,11 @@ export class AI {
       if (this.prefer === pick) this.prefer = null;
       let t = null;
       if (pick === 'food') {
-        t = this.sim.findResource(v, 'food', false, this.home.x, this.home.z, 16);
+        // shepherd first: our sheep near home
+        for (const a of this.sim.units) {
+          if (a.type === 'sheep' && a.owner === this.pid && Math.hypot(a.x - this.home.x, a.z - this.home.z) < 16) { t = a; break; }
+        }
+        if (!t) t = this.sim.findResource(v, 'food', false, this.home.x, this.home.z, 16);
         if (!t) t = this.sim.findResource(v, 'food', true, this.home.x, this.home.z, 25);
       }
       if (!t) t = this.nearestRes(pick, v.x, v.z, 45);

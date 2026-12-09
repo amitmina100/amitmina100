@@ -1,8 +1,8 @@
 // Keeps a 3D object for every entity in the world and animates it.
 
 import * as THREE from 'three';
-import { createUnit, createBuilding, createResource } from './models.js';
-import { UNITS, BUILDINGS, RESOURCES } from '../../shared/defs.js';
+import { createUnit, createBuilding, createResource, createCarcass } from './models.js';
+import { UNITS, BUILDINGS, RESOURCES, HUNT } from '../../shared/defs.js';
 
 const ringGeo = new THREE.RingGeometry(0.88, 1, 32).rotateX(-Math.PI / 2);
 const ringMats = {
@@ -55,6 +55,12 @@ export class Views {
       this.s3d.trees.add(e);
       this.treeTiles.set(e.tz * this.world.size + e.tx, e);
       v = { e, tree: true };
+    } else if (e.t === 'carcass') {
+      const g = createCarcass(e.an);
+      g.position.set(e.x, this.s3d.heightAt(e.x, e.z), e.z);
+      g.rotation.y = e.a || 0;
+      scene.add(g);
+      v = { e, group: g, carcass: true };
     } else {
       const mesh = createResource(e.t, (e.tx * 31 + e.tz * 17) % 97 / 97);
       mesh.position.set(e.x, this.s3d.heightAt(e.x, e.z) - 0.02, e.z);
@@ -71,6 +77,7 @@ export class Views {
     this.views.delete(e.id);
     this.setRing(v, null);
     if (v.tree) { this.s3d.trees.remove(e); this.treeTiles.delete(e.tz * this.world.size + e.tx); return; }
+    if (e.kind === 'unit' && UNITS[e.t].animal) { this.s3d.scene.remove(v.group); return; } // its carcass replaces it
     if (e.kind === 'unit' && v.group.visible) {
       this.dying.push({ v, t: 0, kind: 'unit' });
       return;
@@ -244,7 +251,11 @@ export class Views {
 
   // Units made in Blender: pick the animation clip for the unit's state.
   animateModel(v, e, p, x, z, s, t, dt) {
-    let want = s === 'w' ? 'walk' : s === 'g' || s === 'b' ? 'work' : s === 'a' ? 'attack' : 'idle';
+    let want = s === 'w' ? 'walk' : s === 'g' || s === 'b' ? 'work' : s === 'a' ? 'attack' : s === 'h' ? 'shoot' : 'idle';
+    if (p.tools) {
+      if (p.tools.bow) p.tools.bow.visible = s === 'h';
+      if (p.tools.axe) p.tools.axe.visible = s !== 'h';
+    }
     if (!p.actions[want]) want = want === 'work' ? 'attack' : 'idle';
     if (p.current !== want && p.actions[want]) {
       const next = p.actions[want];
@@ -252,6 +263,7 @@ export class Views {
       const dur = next.getClip().duration;
       // one swing per attack cooldown; stride matched to the unit's speed
       if (want === 'attack') next.timeScale = dur / def.cd;
+      else if (want === 'shoot') next.timeScale = dur / HUNT.cd;
       else if (want === 'walk') next.timeScale = def.speed / (def.cls.includes('cavalry') ? 3.8 : 2.4);
       else next.timeScale = 1;
       next.reset().play();

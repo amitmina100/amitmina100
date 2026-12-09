@@ -4,7 +4,7 @@
 
 import {
   UNITS, BUILDINGS, RESOURCES, TECHS, DT, START_RES, PLAYER_COLORS, MAX_POP, MAX_QUEUE,
-  GATHER_RATE, BUILD_RATE, canAfford, defOf,
+  GATHER_RATE, BUILD_RATE, HUNT, canAfford, defOf,
 } from './defs.js';
 import { generateMap } from './map.js';
 import { PathFinder } from './path.js';
@@ -13,6 +13,7 @@ import { AI } from './ai.js';
 export const T_FREE = 0, T_WATER = 1, T_RES = 2, T_BUILD = 3, T_FARM = 4;
 
 const r2 = (v) => Math.round(v * 100) / 100;
+const isAnimal = (e) => e.kind === 'unit' && !!UNITS[e.type].animal;
 
 export class Sim {
   constructor({ seed, players }) {
@@ -45,11 +46,24 @@ export class Sim {
     }));
 
     for (const r of this.map.resources) this.addResource(r.type, r.tx, r.tz);
+    for (const a of this.map.animals || []) {
+      const u = this.spawnUnit(-1, a.type, a.x, a.z);
+      u.home = [a.x, a.z];
+      u.angle = ((a.x * 7 + a.z * 13) % 6.28);
+    }
     this.players.forEach((p, i) => {
       const s = this.map.starts[i];
       const tc = this.addBuilding(i, 'town_center', Math.round(s.x) - 2, Math.round(s.z) - 2, true);
-      for (let k = 0; k < 3; k++) this.spawnFrom(tc, 'villager');
-      this.spawnFrom(tc, 'scout');
+      // start units on the side of the Town Center that faces the player's camera
+      // (away from the map centre), so the castle does not hide them
+      const away = { x: tc.x + (tc.x - S / 2) * 0.3, z: tc.z + (tc.z - S / 2) * 0.3 };
+      for (let k = 0; k < 3; k++) this.spawnFrom(tc, 'villager', away);
+      const sc = this.spawnFrom(tc, 'scout', away);
+      // the sheep next to the Town Center start out as this player's
+      for (const e of this.ents.values()) {
+        if (e.type === 'sheep' && e.owner < 0 && Math.hypot(e.x - tc.x, e.z - tc.z) < 10) e.owner = i;
+      }
+      sc.angle = Math.atan2(S / 2 - sc.x, S / 2 - sc.z);
     });
     this.ais = this.players.filter((p) => p.ai).map((p) => new AI(this, p.id));
     this.recount();
@@ -189,8 +203,8 @@ export class Sim {
     const def = UNITS[u.type];
     return def.range + (def.ranged && this.hasTech(u.owner, 'fletching') ? 1 : 0);
   }
-  gatherRate(u, res, farm) {
-    let r = farm ? GATHER_RATE.farm : GATHER_RATE[res];
+  gatherRate(u, res, farm, hunt) {
+    let r = farm ? GATHER_RATE.farm : hunt ? GATHER_RATE.hunt : GATHER_RATE[res];
     if (res === 'wood' && this.hasTech(u.owner, 'double_axe')) r *= 1.2;
     if (res === 'food' && this.hasTech(u.owner, 'crop_rotation')) r *= 1.2;
     if ((res === 'gold' || res === 'stone') && this.hasTech(u.owner, 'gold_mining')) r *= 1.2;
@@ -324,6 +338,17 @@ export class Sim {
   orderTarget(u, t) {
     u.stuck = 0; u.path = null;
     const isVil = u.type === 'villager';
+    if (isAnimal(u)) { this.moveGroup([u], t.x, t.z, false); return; }
+    if (isAnimal(t)) {
+      if (isVil) { u.order = { type: 'hunt', target: t.id }; return; }
+      if (t.owner === u.owner) { this.moveGroup([u], t.x, t.z, false); return; }
+      u.order = { type: 'attack', target: t.id };
+      return;
+    }
+    if (t.kind === 'resource' && t.type === 'carcass' && isVil) {
+      u.order = { type: 'gather', target: t.id, res: 'food', hunt: true, lx: t.x, lz: t.z, skip: [] };
+      return;
+    }
     if (t.kind === 'resource') {
       if (isVil) { u.order = { type: 'gather', target: t.id, res: RESOURCES[t.type].res, lx: t.x, lz: t.z, skip: [] }; return; }
       this.moveGroup([u], t.x, t.z, false);
@@ -440,7 +465,9 @@ export class Sim {
     let best = null, bd = Infinity;
     const owner = src.owner;
     this.unitsNear(src.x, src.z, radius + 1, (u) => {
-      if (u.owner === owner || u.owner < 0 || u.hp <= 0) return;
+      if (u.owner === owner || u.hp <= 0) return;
+      // animals are only fought when they attack (a boar chasing a hunter)
+      if ((u.owner < 0 || isAnimal(u)) && !(isAnimal(u) && u.order.type === 'attack')) return;
       let d = this.distToEnt(src.x, src.z, u);
       if (src.kind === 'building') d = this.distToEnt(u.x, u.z, src);
       if (d > radius) return;
@@ -509,8 +536,24 @@ export class Sim {
       for (const c of cls) extra += bonus[c] || 0;
     }
     t.hp -= Math.max(1, atk + extra - armor);
-    if (t.hp <= 0 && owner >= 0 && t.owner >= 0) {
+    if (t.hp <= 0 && owner >= 0 && t.owner >= 0 && !isAnimal(t)) {
       this.players[owner].stats.killed++;
+    }
+    if (isAnimal(t) && t.hp > 0) {
+      const src = this.ents.get(srcId);
+      const kind = UNITS[t.type].animal;
+      if (kind === 'deer' && src && t.order.type !== 'move') {
+        // bolt away from the hunter
+        const dx = t.x - src.x, dz = t.z - src.z, d = Math.hypot(dx, dz) || 1;
+        const [fx, fz] = this.nearestFree(Math.max(1, Math.min(this.size - 1, t.x + dx / d * 5)), Math.max(1, Math.min(this.size - 1, t.z + dz / d * 5)));
+        t.order = { type: 'move', x: fx, z: fz };
+        t.path = null; t.home = [fx, fz];
+      }
+      if (kind === 'boar' && src && t.order.type !== 'attack') {
+        t.order = { type: 'attack', target: src.id, auto: true, ox: t.home ? t.home[0] : t.x, oz: t.home ? t.home[1] : t.z };
+        t.path = null;
+      }
+      return;
     }
     // retaliate
     if (t.kind === 'unit' && t.hp > 0 && t.order.type === 'idle' && t.type !== 'villager') {
@@ -523,9 +566,11 @@ export class Sim {
   updateUnit(u) {
     if (u.cd > 0) u.cd -= DT;
     u.anim = 'i';
+    if (UNITS[u.type].animal === 'herd' && (this.tickN + u.id) % 10 === 0) this.herd(u);
     const o = u.order;
     switch (o.type) {
       case 'idle':
+        if (isAnimal(u)) { this.animalIdle(u); break; }
         if (u.type !== 'villager' && (this.tickN + u.id) % 6 === 0) {
           const en = this.findEnemy(u, UNITS[u.type].los, false);
           if (en) u.order = { type: 'attack', target: en.id, auto: true, ox: u.x, oz: u.z };
@@ -548,6 +593,7 @@ export class Sim {
       }
       case 'attack': this.doAttack(u); break;
       case 'gather': this.doGather(u); break;
+      case 'hunt': this.doHunt(u); break;
       case 'build': this.doBuild(u); break;
     }
   }
@@ -566,7 +612,7 @@ export class Sim {
       else u.order = { type: 'idle' };
       return;
     }
-    if (o.auto && Math.hypot(u.x - o.ox, u.z - o.oz) > 14) {
+    if (o.auto && Math.hypot(u.x - o.ox, u.z - o.oz) > (isAnimal(u) ? 30 : 14)) {
       u.order = { type: 'move', x: o.ox, z: o.oz }; u.path = null; return;
     }
     const reach = this.rangeOf(u) + def.radius;
@@ -603,7 +649,31 @@ export class Sim {
     }
     let t = this.ents.get(o.target);
     const gone = !t || (t.kind === 'resource' && t.amount <= 0) || (t.kind === 'building' && (t.hp <= 0 || t.food <= 0 || t.owner !== u.owner));
-    if (gone) {
+    if (gone && o.hunt) {
+      // shepherd/hunter: next carcass nearby, else the next of our sheep
+      let best = null, bd = 9;
+      for (const r of this.resources.values()) {
+        if (r.type !== 'carcass' || o.skip.includes(r.id)) continue;
+        const d = Math.hypot(r.x - o.lx, r.z - o.lz);
+        if (d < bd) { bd = d; best = r; }
+      }
+      if (best) { o.target = best.id; t = best; u.path = null; u.stuck = 0; }
+      else {
+        let sheep = null; bd = 12;
+        for (const a of this.units) {
+          if (a.type !== 'sheep' || a.owner !== u.owner || a.hp <= 0) continue;
+          const d = Math.hypot(a.x - o.lx, a.z - o.lz);
+          if (d < bd) { bd = d; sheep = a; }
+        }
+        if (sheep) {
+          const keep = u.carryAmt;
+          u.order = { type: 'hunt', target: sheep.id };
+          u.carryAmt = keep;
+          return;
+        }
+      }
+    }
+    if (!t || (t.kind === 'resource' && t.amount <= 0) || (t.kind === 'building' && (t.hp <= 0 || t.food <= 0 || t.owner !== u.owner))) {
       const nt = this.findResource(u, o.res, o.farm, o.lx, o.lz, o.farm ? 12 : 9, o.skip);
       if (nt) { o.target = nt.id; t = nt; u.path = null; u.stuck = 0; o.farm = nt.kind === 'building'; }
       else {
@@ -632,7 +702,8 @@ export class Sim {
       u.path = null; u.stuck = 0; u.anim = 'g';
       u.angle = Math.atan2(t.x - u.x, t.z - u.z);
       u.carry = o.res;
-      let amt = this.gatherRate(u, o.res, o.farm) * DT;
+      let amt = this.gatherRate(u, o.res, o.farm, t.type === 'carcass') * DT;
+      if (t.type === 'carcass') { t.lastG = this.tickN; o.hunt = true; }
       if (t.kind === 'resource') {
         amt = Math.min(amt, t.amount);
         t.amount -= amt; t.dirty = true;
@@ -648,6 +719,79 @@ export class Sim {
       o.skip.push(t.id); if (o.skip.length > 6) o.skip.shift();
       o.target = 0; u.stuck = 0;
     }
+  }
+
+  // Villager hunting: shoot the animal with a bow, then gather its carcass.
+  doHunt(u) {
+    const o = u.order;
+    const t = this.ents.get(o.target);
+    if (t && t.hp <= 0) return; // just killed: its carcass appears at the end of this tick
+    if (!t) {
+      let c = null;
+      for (const r of this.resources.values()) if (r.type === 'carcass' && r.from === o.target) { c = r; break; }
+      if (c) this.orderTarget(u, c);
+      else u.order = { type: 'idle' };
+      return;
+    }
+    const reach = (t.type === 'sheep' ? 0.6 : HUNT.range) + UNITS.villager.radius;
+    if (this.approach(u, t, reach)) {
+      u.path = null; u.stuck = 0;
+      u.angle = Math.atan2(t.x - u.x, t.z - u.z);
+      const bow = t.type !== 'sheep'; // sheep are butchered up close, game is shot
+      u.anim = bow ? 'h' : 'a';
+      if (u.cd <= 0) {
+        u.cd = HUNT.cd;
+        this.strike(u, t, HUNT.atk, bow, null);
+      }
+    } else if (u.stuck >= 5) {
+      u.order = { type: 'idle' }; u.path = null;
+    }
+  }
+
+  // Sheep belong to whoever is close: the owner keeps them while one of its units or
+  // buildings is near, otherwise the nearest other player's unit takes them.
+  herd(u) {
+    const near = new Map();
+    this.unitsNear(u.x, u.z, 4.5, (v) => {
+      if (v.owner < 0 || v.hp <= 0 || isAnimal(v)) return;
+      const d = Math.hypot(v.x - u.x, v.z - u.z);
+      if (d <= 4.5 && d < (near.get(v.owner) ?? Infinity)) near.set(v.owner, d);
+    });
+    for (const b of this.buildings) {
+      if (b.built < 1) continue;
+      const d = this.distToEnt(u.x, u.z, b);
+      if (d <= 3.5 && d < (near.get(b.owner) ?? Infinity)) near.set(b.owner, d);
+    }
+    if (!near.size || near.has(u.owner)) return;
+    let best = -1, bd = Infinity;
+    for (const [o, d] of near) if (d < bd) { bd = d; best = o; }
+    u.owner = best;
+    u.order = { type: 'idle' }; u.path = null;
+    this.events.push({ e: 'convert', i: u.id, o: best, t: u.type });
+  }
+
+  animalIdle(u) {
+    // wild animals drift back home and graze; boars that lost their target calm down
+    if (u.owner >= 0 || !u.home) return;
+    if ((this.tickN + u.id * 7) % 200 !== 0) return;
+    const d = Math.hypot(u.x - u.home[0], u.z - u.home[1]);
+    const r = UNITS[u.type].animal === 'deer' ? 2.5 : 1.2;
+    const a = ((u.id * 9301 + this.tickN * 49297) % 233280) / 233280 * Math.PI * 2;
+    const [x, z] = d > 3 ? u.home : [u.home[0] + Math.cos(a) * r, u.home[1] + Math.sin(a) * r];
+    if (this.passableAt(x, z)) { u.order = { type: 'move', x, z }; u.path = null; }
+  }
+
+  addCarcass(e) {
+    const def = UNITS[e.type];
+    const c = {
+      id: this.nextId++, kind: 'resource', type: 'carcass', owner: -1, tx: Math.floor(e.x), tz: Math.floor(e.z), size: 1,
+      x: r2(e.x), z: r2(e.z), amount: def.food, hp: 1, dirty: true, from: e.id, an: e.type, angle: e.angle, lastG: this.tickN,
+    };
+    this.ents.set(c.id, c);
+    this.resources.set(c.id, c);
+    // hunters aiming at this animal switch to the carcass straight away
+    for (const u of this.units) if (u.order.type === 'hunt' && u.order.target === e.id) this.orderTarget(u, c);
+    return c;
   }
 
   doBuild(u) {
@@ -689,8 +833,8 @@ export class Sim {
   }
 
   // ---------- buildings ----------
-  spawnFrom(b, type) {
-    const tgt = b.rally || { x: this.size / 2, z: this.size / 2 };
+  spawnFrom(b, type, toward) {
+    const tgt = toward || b.rally || { x: this.size / 2, z: this.size / 2 };
     let best = null, bd = Infinity;
     const x0 = b.tx - 1, z0 = b.tz - 1, x1 = b.tx + b.size, z1 = b.tz + b.size;
     for (let z = z0; z <= z1; z++)
@@ -760,7 +904,7 @@ export class Sim {
     this.buildings = [];
     for (const p of this.players) { p.pop = 0; p.cap = 0; }
     for (const e of this.ents.values()) {
-      if (e.kind === 'unit') { this.units.push(e); this.players[e.owner].pop++; }
+      if (e.kind === 'unit') { this.units.push(e); if (!isAnimal(e)) this.players[e.owner].pop++; }
       else if (e.kind === 'building') {
         this.buildings.push(e);
         if (e.built >= 1) this.players[e.owner].cap += BUILDINGS[e.type].pop || 0;
@@ -795,7 +939,9 @@ export class Sim {
     // deaths
     for (const e of [...this.units, ...this.buildings]) {
       if (e.hp > 0) continue;
-      if (e.kind === 'unit') {
+      if (isAnimal(e)) {
+        this.addCarcass(e);
+      } else if (e.kind === 'unit') {
         this.players[e.owner].stats.lost++;
         this.events.push({ e: 'die', i: e.id, t: e.type, o: e.owner, x: r2(e.x), z: r2(e.z) });
       } else {
@@ -808,7 +954,15 @@ export class Sim {
       this.removeEntity(e);
     }
 
-    if (this.tickN % 20 === 0) this.checkVictory();
+    if (this.tickN % 20 === 0) {
+      // carcasses rot slowly once nobody has gathered them for 10 seconds
+      for (const r of [...this.resources.values()]) {
+        if (r.type !== 'carcass' || this.tickN - r.lastG < 200) continue;
+        r.amount -= 0.4; r.dirty = true;
+        if (r.amount <= 0) this.removeEntity(r);
+      }
+      this.checkVictory();
+    }
   }
 
   separate() {
@@ -836,7 +990,7 @@ export class Sim {
 
   checkVictory() {
     const has = new Array(this.players.length).fill(false);
-    for (const e of this.ents.values()) if (e.owner >= 0) has[e.owner] = true;
+    for (const e of this.ents.values()) if (e.owner >= 0 && !isAnimal(e)) has[e.owner] = true;
     for (const p of this.players) {
       if (p.alive && (!has[p.id] || p.resigned)) {
         p.alive = false;
@@ -863,6 +1017,7 @@ export class Sim {
         r: e.rally ? [r2(e.rally.x), r2(e.rally.z)] : 0, f: Math.ceil(e.food),
       };
     }
+    if (e.type === 'carcass') return { i: e.id, t: e.type, o: -1, x: e.x, z: e.z, m: Math.ceil(e.amount), an: e.an, a: r2(e.angle) };
     return { i: e.id, t: e.type, o: -1, x: e.x, z: e.z, m: Math.ceil(e.amount) };
   }
 

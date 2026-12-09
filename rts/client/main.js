@@ -68,7 +68,10 @@ class Game {
     this.menuOpen = false;
     if (this.world.you === 1) this.s3d.cam.yaw = Math.PI / 4;
     const start = this.world.map.starts[this.world.you];
-    this.s3d.focus(start.x + 2, start.z + 2);
+    // look at the Town Center from the side the starting villagers and scout are on
+    const half = this.world.size / 2;
+    this.s3d.focus(start.x + Math.sign(start.x - half) * 1.5, start.z + Math.sign(start.z - half) * 1.5);
+    setTimeout(() => this.hud.notify('Your Scout is ready. Press , to select it and right-click to explore.', 'good'), 1500);
 
     this.world.on('remove', (e) => {
       if (this.selection.includes(e.id)) this.select(this.selection.filter((id) => id !== e.id), true);
@@ -129,12 +132,15 @@ class Game {
       if (b && b.o === me && ev.t !== 'villager' && this.selection.includes(b.id)) sound('click');
     } else if (ev.e === 'hit' || ev.e === 'shot') {
       const t = w.ents.get(ev.b), a = w.ents.get(ev.a);
-      if (t && t.o === me && a && a.o !== me && performance.now() - this.lastAlarm > 20000) {
+      if (t && t.o === me && a && a.o !== me && a.o >= 0 && performance.now() - this.lastAlarm > 20000) {
         this.lastAlarm = performance.now();
         this.hud.notify('You are under attack!', 'warn');
         sound('alarm');
         this.alarmAt = { x: t.rx ?? t.x, z: t.rz ?? t.z, t: performance.now() };
       }
+    } else if (ev.e === 'convert' && ev.o === me) {
+      if (performance.now() - (this.lastSheep || 0) > 4000) { this.hud.notify('Sheep found!', 'good'); sound('done'); }
+      this.lastSheep = performance.now();
     } else if (ev.e === 'defeat') {
       if (ev.p !== me) this.hud.notify(`${w.players[ev.p].name} has been defeated`, 'good');
     }

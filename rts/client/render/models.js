@@ -159,6 +159,10 @@ const unitBuilders = {
     return assemble(p);
   },
   knight(team) { return cavalry(team, false); },
+  // simple stand-ins, only used if the Blender animal models fail to load
+  sheep(team) { return beast(0.5, 0.36, 0xe8e2d4, 0x2a2420, team.main); },
+  boar(team) { return beast(0.6, 0.34, 0x4a3222, 0x1e140c, 0x4a3222); },
+  deer(team) { return beast(0.55, 0.62, 0x8c5c34, 0x2a1c12, 0x8c5c34); },
   scout(team) { return cavalry(team, true); },
 };
 
@@ -221,6 +225,37 @@ function cavalry(team, scout) {
     const armR = p.armR.mesh(); armR.position.set(0.165, 0.62, 0);
     rider.add(armL, armR);
     return { group: g, parts: { root, body: horseMesh, armL, armR, horseLegs: legs, rider } };
+}
+
+function beast(len, h, body, legC, collar) {
+  const p = new Parts();
+  p.box(len * 0.45, h * 0.5, len, body, 0, h, 0);
+  p.box(len * 0.25, h * 0.35, len * 0.3, legC, 0, h * 1.15, len * 0.55);
+  p.box(len * 0.27, 0.04, 0.06, collar, 0, h * 1.0, len * 0.42);
+  const g = new THREE.Group(), root = new THREE.Group();
+  g.add(root);
+  const m = p.mesh();
+  root.add(m);
+  const legs = [];
+  for (const [x, z] of [[-0.08, 0.2], [0.08, 0.2], [-0.08, -0.2], [0.08, -0.2]]) {
+    const l = new Parts();
+    l.box(0.05, h * 0.8, 0.05, legC, 0, -h * 0.4, 0);
+    const lm = l.mesh(); lm.position.set(x, h * 0.8, z * len * 2); root.add(lm); legs.push(lm);
+  }
+  return { group: g, parts: { root, body: m, armL: new THREE.Object3D(), armR: new THREE.Object3D(), horseLegs: legs } };
+}
+
+// A dead animal lying on its side, built from the animal's model.
+export function createCarcass(animal) {
+  const g = new THREE.Group();
+  let body;
+  if (hasModel(animal)) body = instantiate(animal, '#8a8070').root;
+  else body = unitBuilders[animal]({ main: 0x8a8070, dark: 0x5a5040, roof: 0x5a5040 }).group;
+  body.rotation.z = Math.PI / 2;
+  body.position.y = 0.12;
+  body.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  g.add(body);
+  return g;
 }
 
 const carryMats = {};
@@ -461,6 +496,8 @@ function createModelUnit(type, teamHex) {
   group.add(root);
   root.add(model);
   const parts = { root, mixer, actions, current: null };
+  const axe = model.getObjectByName('tool_axe'), bow = model.getObjectByName('tool_bow');
+  if (axe || bow) { parts.tools = { axe, bow }; if (bow) bow.visible = false; }
   if (type === 'villager') {
     parts.carry = {};
     for (const r of ['wood', 'food', 'gold', 'stone']) {

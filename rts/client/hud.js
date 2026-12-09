@@ -79,6 +79,10 @@ export class HUD {
         const atk = def.atk + (this.hasTech(e.o, 'forging') && !def.ranged && e.t !== 'villager' ? 1 : 0) + (this.hasTech(e.o, 'fletching') && def.ranged ? 1 : 0);
         stats = `<span title="Attack">⚔ ${atk}</span><span title="Melee / pierce armor">🛡 ${def.armor[0]}/${def.armor[1]}</span>${def.ranged ? `<span title="Range">🎯 ${def.range + (this.hasTech(e.o, 'fletching') ? 1 : 0)}</span>` : ''}<span title="Speed">👣 ${def.speed}</span>`;
         if (e.t === 'villager' && e.n > 0) extra = `<div class="carry">Carrying ${e.n} ${e.c}</div>`;
+        if (def.animal) {
+          stats = def.atk ? `<span title="Attack">⚔ ${def.atk}</span>` : '';
+          extra = `<div class="carry">🍖 ${def.food} food</div><div class="dim small">${def.desc}</div>`;
+        }
       } else if (e.kind === 'building') {
         if (e.b < 100) extra = `<div class="prog"><div style="width:${e.b}%"></div><span>Building ${e.b}%</span></div>`;
         else if (e.q && e.q.length) {
@@ -130,6 +134,11 @@ export class HUD {
     if (!own.length) return btns;
     const units = own.filter((e) => e.kind === 'unit');
     if (units.length) {
+      if (units.every((u) => UNITS[u.t].animal)) {
+        btns.push({ icon: '✋', key: 'S', label: 'Stop', tip: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }) });
+        btns.push({ icon: '🔪', key: 'Delete', label: 'Slaughter', tip: 'Slaughter (leaves the meat to gather)', run: () => this.g.send({ c: 'delete', ids: units.map((u) => u.id) }), slot: 14 });
+        return btns;
+      }
       if (units.some((u) => u.t === 'villager')) {
         if (this.page) {
           for (const [type, key] of BUILD_MENU[this.page]) {
@@ -280,7 +289,7 @@ export class HUD {
     for (const e of w.ents.values()) {
       if (!w.isVisible(e)) continue;
       if (e.kind === 'resource') {
-        ctx.fillStyle = e.t === 'tree' ? '#2b4f22' : e.t === 'gold' ? '#f2c440' : e.t === 'stone' ? '#c8c4bc' : '#c9476a';
+        ctx.fillStyle = e.t === 'tree' ? '#2b4f22' : e.t === 'gold' ? '#f2c440' : e.t === 'stone' ? '#c8c4bc' : e.t === 'carcass' ? '#b0402a' : '#c9476a';
         ctx.fillRect(e.tx, e.tz, 1, 1);
       } else if (e.kind === 'building') {
         ctx.fillStyle = w.players[e.o].color;
@@ -289,7 +298,7 @@ export class HUD {
     }
     for (const e of w.ents.values()) {
       if (e.kind !== 'unit' || !w.isVisible(e)) continue;
-      ctx.fillStyle = this.g.selection.includes(e.id) ? '#ffffff' : w.players[e.o].color;
+      ctx.fillStyle = this.g.selection.includes(e.id) ? '#ffffff' : e.o >= 0 ? w.players[e.o].color : e.t === 'sheep' ? '#eee6d2' : '#8a5a34';
       ctx.fillRect(e.rx - 0.8, e.rz - 0.8, 1.6, 1.6);
     }
     // fog

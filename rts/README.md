@@ -31,7 +31,12 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
   - Production: **C** trains a building's first unit (villager, swordsman, archer, scout), **S** its second (spearman, knight); hold **Shift** to queue 5.
   - Research: **A** advance age, **W** wheelbarrow, **D** double-bit axe / deep shafts, **C** crop rotation, **F** forging / fletching.
   - Army: **A** attack-move, **S** stop, **Del** delete.
-- You start with a mounted **Scout**: right-click across the map to explore and uncover the fog of war.
+- You start with a mounted **Scout** (press **,** to select it): right-click across the map to explore and uncover the fog of war.
+- **Food from animals**, as in Age of Empires II:
+  - **Sheep** (100 food) belong to whoever sees them first. Four start at your Town Center; more stand around the map for the scout to find and lead home. Right-click a sheep with villagers to slaughter and eat it.
+  - **Boar** (300 food) fight back. Villagers shoot them with bows; send two or three, or lure the boar to your Town Center, which shoots back.
+  - **Deer** (140 food) run when shot, so villagers chase them with bows.
+  - A kill leaves a carcass. Hunters gather from it and carry the food to a Town Center or mill. An abandoned carcass slowly rots.
 - Advance to the **Iron Age** at the Town Center to unlock archers, knights, towers and new upgrades.
 - Camera: move the mouse to a screen edge (it keeps scrolling if the cursor slips past the edge of the page), arrow keys or middle-drag; mouse wheel to zoom.
 - **H** town center (again to cycle) · **.** next idle villager · **,** next idle military unit · **Ctrl+1–9** set a group, **1–9** recall it (twice to jump) · **Space** centre on selection · **Esc** menu.

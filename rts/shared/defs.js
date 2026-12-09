@@ -47,6 +47,29 @@ export const UNITS = {
   },
 };
 
+// Animals (Gaia). Sheep are herdable: they join whichever player's unit or building is
+// nearest, and can be stolen. Boar fight back; deer run. Villagers hunt them with a bow,
+// then gather food from the carcass.
+Object.assign(UNITS, {
+  sheep: {
+    name: 'Sheep', icon: '🐑', hp: 4, speed: 0.9, atk: 0, range: 0, cd: 2, armor: [0, 0], los: 3, radius: 0.28,
+    cost: {}, time: 0, cls: ['animal'], animal: 'herd', food: 100,
+    desc: 'Herdable. Walk a unit near it to take it. Villagers butcher it for 100 food.',
+  },
+  boar: {
+    name: 'Wild Boar', icon: '🐗', hp: 60, speed: 2.2, atk: 3, range: 0.4, cd: 2, armor: [0, 0], los: 4, radius: 0.36,
+    cost: {}, time: 0, cls: ['animal'], animal: 'boar', food: 300,
+    desc: 'Fights back when hunted. Hunt it with several villagers, or lure it to your Town Center. 300 food.',
+  },
+  deer: {
+    name: 'Deer', icon: '🦌', hp: 5, speed: 2.6, atk: 0, range: 0, cd: 2, armor: [0, 0], los: 4, radius: 0.3,
+    cost: {}, time: 0, cls: ['animal'], animal: 'deer', food: 140,
+    desc: 'Runs when shot. 140 food.',
+  },
+});
+// A villager hunting shoots a bow.
+export const HUNT = { atk: 4, range: 3, cd: 1.5 };
+
 export const BUILDINGS = {
   town_center: {
     name: 'Town Center', icon: '🏰', size: 4, hp: 2400, armor: [3, 8], los: 9, pop: 5,
@@ -116,9 +139,10 @@ export const RESOURCES = {
   berry: { name: 'Berry Bush', icon: '🍇', res: 'food', amount: 125 },
   gold: { name: 'Gold Mine', icon: '🪙', res: 'gold', amount: 800 },
   stone: { name: 'Stone Mine', icon: '🪨', res: 'stone', amount: 350 },
+  carcass: { name: 'Carcass', icon: '🍖', res: 'food', amount: 100 },
 };
 
-export const GATHER_RATE = { wood: 0.65, food: 0.7, farm: 0.6, gold: 0.55, stone: 0.55 };
+export const GATHER_RATE = { wood: 0.65, food: 0.7, farm: 0.6, hunt: 0.9, gold: 0.55, stone: 0.55 };
 export const BUILD_RATE = 1; // seconds of build time contributed per second per villager
 
 export const TECHS = {

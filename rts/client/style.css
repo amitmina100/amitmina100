@@ -151,3 +151,5 @@ input:focus { outline: none; border-color: var(--gold); }
 #hotkeys-list td.keys { white-space: nowrap; width: 1%; padding-right: 12px; color: var(--dim); }
 kbd { display: inline-block; min-width: 18px; padding: 1px 6px; border: 1px solid var(--panel-edge); border-bottom-width: 2px; border-radius: 4px; background: #1b150d; color: #f3e6c8; font: 600 12px/1.5 ui-monospace, monospace; text-align: center; }
 #hotkeys-close { flex: none; width: 200px; margin: 4px auto 0; }
+
+#info .small { font-size: 12px; margin-top: 3px; line-height: 1.3; }

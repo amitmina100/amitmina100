@@ -97,8 +97,17 @@ def villager(r, M):
     P(box('pouch', (0.06, 0.04, 0.06), (0.12, -0.07, 0.42), M['leather'], bevel=0.01), 'hips')
     P(smooth(cyl('brim', 0.17, 0.17, 0.018, (0, 0, 0.865), M['straw'], seg=16)), 'head')
     P(smooth(cyl('crown', 0.03, 0.09, 0.09, (0, 0, 0.91), M['straw'], seg=12)), 'head')
-    P(cyl('haft', 0.012, 0.012, 0.36, (-0.15, -0.14, 0.385), M['wood'], seg=6, rot=(math.pi / 2, 0, 0)), 'weapon')
-    P(box('axehead', (0.02, 0.07, 0.09), (-0.15, -0.3, 0.41), M['iron'], bevel=0.005), 'weapon')
+    # Tools are separate objects on the hand bones so the game can swap them:
+    # the axe for chopping/building, the hunting bow for shooting game.
+    r.tools = [
+        ('tool_axe', 'weapon', [
+            cyl('haft', 0.012, 0.012, 0.36, (-0.15, -0.14, 0.385), M['wood'], seg=6, rot=(math.pi / 2, 0, 0)),
+            box('axehead', (0.02, 0.07, 0.09), (-0.15, -0.3, 0.41), M['iron'], bevel=0.005)]),
+        ('tool_bow', 'offhand', [
+            box('limb', (0.016, 0.018, 0.28), (0.15, 0.025, 0.385 + 0.14), M['dwood'], bevel=0, rot=(-0.18, 0, 0)),
+            box('limb', (0.016, 0.018, 0.28), (0.15, 0.025, 0.385 - 0.14), M['dwood'], bevel=0, rot=(0.18, 0, 0)),
+            box('string', (0.004, 0.004, 0.54), (0.15, 0.05, 0.385), M['linen'], bevel=0)]),
+    ]
 
     def work(k):
         lift = 0.5 - 0.5 * math.cos(k / 0.7 * math.pi) if k < 0.7 else 0
@@ -106,7 +115,24 @@ def villager(r, M):
         a = 150 * lift if k < 0.7 else 150 * (1 - strike) - 25 * strike
         lean = 14 * strike if k >= 0.7 else -6 * lift
         return {'arm.R': (a, 0, 0), 'arm.L': (a * 0.55, 0, -4), 'spine': (lean, 0, 0), 'leg.L': (12, 0, 0), 'leg.R': (-8, 0, 0)}
-    return {'walk': (18, 8, walk_base), 'work': (22, 11, work), 'attack': (16, 8, work), 'idle': (72, 4, idle_base)}
+    def shoot(k):
+        # raise the bow (kept upright by the offhand bone), draw, loose
+        if k < 0.3:
+            t = k / 0.3
+            al, ar, ao = 20 + 65 * t, 70 * t, 0
+        elif k < 0.7:
+            t = (k - 0.3) / 0.4
+            al, ar, ao = 85, 70 + 10 * t, -12 * t
+        elif k < 0.8:
+            t = (k - 0.7) / 0.1
+            al, ar, ao = 85, 80 - 15 * t, -12 + 35 * t
+        else:
+            t = (k - 0.8) / 0.2
+            al, ar, ao = 85 - 65 * t, 65 - 65 * t, 23 - 23 * t
+        return {'arm.L': (al, 0, 6), 'offhand': (-al, 0, 0), 'arm.R': (ar, 0, ao), 'spine': (0, -12, 0), 'head': (0, 10, 0),
+                'leg.L': (14, 0, 0), 'leg.R': (-12, 0, 0)}
+    return {'walk': (18, 8, walk_base), 'work': (22, 11, work), 'attack': (16, 8, work), 'shoot': (24, 12, shoot),
+            'idle': (72, 4, idle_base)}
 
 
 # ------------------------------------------------------------------ swordsman
@@ -263,6 +289,14 @@ def build(name):
     spec = BUILDERS[name](r, M)
     r.measure(up_bones=('weapon', 'offhand'))
     r.bake(name)
+    for tname, bone, objs in getattr(r, 'tools', []):
+        tool = join(tname, objs)
+        mw = tool.matrix_world.copy()
+        tool.parent = r.obj
+        tool.parent_type = 'BONE'
+        tool.parent_bone = bone
+        bpy.context.view_layer.update()
+        tool.matrix_world = mw
     r.actions(FPS, spec)
     export(os.path.join(OUT, name + '.glb'))
 

@@ -160,6 +160,9 @@ export class Input {
     }
     const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
     let ids = this.unitsInRect(x0, y0, x1, y1);
+    // like AoE2, leave sheep out of a box that also catches villagers or soldiers
+    const notAnimal = ids.filter((id) => !UNITS[w.ents.get(id).t].animal);
+    if (notAnimal.length) ids = notAnimal;
     // prefer soldiers over villagers in mixed boxes? keep everything, AoE style
     if (d.shift) ids = [...new Set([...this.g.selection.filter((id) => w.ents.get(id)?.kind === 'unit'), ...ids])];
     if (ids.length || !d.shift) this.g.select(ids);
@@ -194,7 +197,7 @@ export class Input {
       }
       return;
     }
-    if (target && target.id !== units[0].id && (target.kind !== 'unit' || target.o !== w.you)) {
+    if (target && target.id !== units[0].id && (target.kind !== 'unit' || target.o !== w.you || (UNITS[target.t].animal && units.some((u) => u.t === 'villager')))) {
       this.g.send({ c: 'target', ids: units.map((u) => u.id), target: target.id });
       const enemy = target.o >= 0 && target.o !== w.you;
       this.g.flashTarget(target, enemy ? 'enemy' : target.o < 0 ? 'neutral' : 'own');
@@ -322,7 +325,7 @@ export class Input {
     }
     if (k === '.' || k === ',') {
       const army = k === ',';
-      const idle = [...w.ents.values()].filter((x) => x.o === w.you && x.kind === 'unit' && x.s === 'i' && (army ? x.t !== 'villager' : x.t === 'villager'));
+      const idle = [...w.ents.values()].filter((x) => x.o === w.you && x.kind === 'unit' && x.s === 'i' && !UNITS[x.t].animal && (army ? x.t !== 'villager' : x.t === 'villager'));
       if (!idle.length) { this.g.hud.notify(army ? 'No idle military units' : 'No idle villagers'); return; }
       const v = idle[this.idleIdx++ % idle.length];
       this.g.select([v.id]);
@@ -370,7 +373,11 @@ export class Input {
       const sel = this.g.selectedEnts().filter((x) => x.o === w.you && x.kind === 'unit');
       let cur = '';
       if (t && sel.length) {
-        if (t.o >= 0 && t.o !== w.you) cur = 'c-attack';
+        const animal = t.kind === 'unit' && UNITS[t.t].animal;
+        if (animal && sel.some((u) => u.t === 'villager')) cur = 'c-gather';
+        else if (animal && t.o !== w.you && !sel.every((u) => UNITS[u.t].animal)) cur = 'c-attack';
+        else if (animal) cur = 'c-hover';
+        else if (t.o >= 0 && t.o !== w.you) cur = 'c-attack';
         else if (t.kind === 'resource' && sel.some((u) => u.t === 'villager')) cur = 'c-gather';
         else if (t.kind === 'building' && t.o === w.you && sel.some((u) => u.t === 'villager') && (t.b < 100 || BUILDINGS[t.t].farm)) cur = 'c-build';
       } else if (t) cur = 'c-hover';

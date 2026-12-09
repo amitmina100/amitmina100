@@ -174,6 +174,36 @@ function tryGenerate(seed, size) {
   tryCluster('tree', 1.0, 13, 25, 8, 0.6);
   tryCluster('gold', 5.4, 19, 5, 10, 0.2);
 
+  // Animals (mirrored like everything else). AoE2-style: 4 sheep at home, more sheep
+  // further out for the scout to find, two boars and a small deer herd.
+  const animals = [];
+  const placeAnimal = (type, x, z) => {
+    x = Math.round(x); z = Math.round(z);
+    const mx = S - 1 - x, mz = S - 1 - z;
+    if (!free(x, z, 4) || !free(mx, mz, 4)) return false;
+    used[z * S + x] = 1; used[mz * S + mx] = 1;
+    animals.push({ type, x: x + 0.5, z: z + 0.5 }, { type, x: mx + 0.5, z: mz + 0.5 });
+    return true;
+  };
+  const group = (type, ang, dist, count) => {
+    for (let i = 0; i < 16; i++) {
+      const [cx, cz] = at(ang + (i % 2 ? 1 : -1) * i * 0.13, dist + (i % 3) * 0.7);
+      const spots = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0], [0, -1], [2, 1], [1, 2]];
+      const ok = spots.filter(([dx, dz]) => free(Math.round(cx + dx), Math.round(cz + dz), 4) &&
+        free(S - 1 - Math.round(cx + dx), S - 1 - Math.round(cz + dz), 4));
+      if (ok.length < count) continue;
+      for (let k = 0; k < count; k++) placeAnimal(type, cx + ok[k][0], cz + ok[k][1]);
+      return;
+    }
+  };
+  group('sheep', 0.95, 6, 4);
+  group('sheep', 2.6, 15, 2);
+  group('sheep', 5.0, 17, 2);
+  group('sheep', 3.6, 24, 2);
+  group('boar', 3.9, 13, 1);
+  group('boar', 0.45, 15, 1);
+  group('deer', 5.9, 19, 4);
+
   // Contested resources in the middle.
   const c = S / 2;
   cluster('gold', c - 4, c + 6, 5, 0, 0.2);
@@ -198,7 +228,7 @@ function tryGenerate(seed, size) {
   const variety = new Float32Array(S * S);
   for (let i = 0; i < S * S; i++) variety[i] = rnd();
 
-  return { size: S, heights, tiles, resources, starts, variety, heightAt };
+  return { size: S, heights, tiles, resources, animals, starts, variety, heightAt };
 }
 
 export function sampleHeight(heights, V, x, z) {
