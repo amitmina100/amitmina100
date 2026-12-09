@@ -1238,7 +1238,7 @@ function renderNotes() {
     <div class="agent"><div class="agent-head"><b>Mood</b> <span class="muted small">(how they're doing)</span>${status(B.runs.director)}</div>${director}</div>
     <div class="agent"><div class="agent-head"><b>Memory</b>${status(B.runs.memory)}</div>${memory}</div>
     <div class="agent"><div class="agent-head"><b>Scorer</b>${status(B.runs.score)}</div><div class="empty">Updates the coverage bars above after each answer${levels ? ` · provisional levels for ${levels} area${levels > 1 ? "s" : ""}` : ""}.</div></div>
-    <div class="agent"><div class="agent-head"><b>Market</b>${status(B.runs.market)}</div>${market}</div>`;
+    <div class="agent"><div class="agent-head"><b>Industry insights</b>${status(B.runs.market)}</div>${market}</div>`;
 }
 
 // ---------- test candidate
@@ -1604,7 +1604,7 @@ function renderEval({ eval: ev, stats, score, saved, saveError, evalModel, secs 
       <div class="agent-grid">
         ${agentCard("director", "Mood", ag.director?.bad_advice?.filter((x) => String(x).trim()).length ? `<div class="muted small">Bad advice:</div><ul>${list(ag.director.bad_advice)}</ul>` : "")}
         ${agentCard("memory", "Memory", `${ag.memory?.false_tensions?.filter((x) => String(x).trim()).length ? `<div class="muted small">False contradictions:</div><ul>${list(ag.memory.false_tensions)}</ul>` : ""}${ag.memory?.missed_contradictions?.filter((x) => String(x).trim()).length ? `<div class="muted small">Missed contradictions:</div><ul>${list(ag.memory.missed_contradictions)}</ul>` : ""}`)}
-        ${agentCard("market", "Market", ag.market?.misused?.filter((x) => String(x).trim()).length ? `<div class="muted small">Misused:</div><ul>${list(ag.market.misused)}</ul>` : "")}
+        ${agentCard("market", "Industry insights", ag.market?.misused?.filter((x) => String(x).trim()).length ? `<div class="muted small">Misused:</div><ul>${list(ag.market.misused)}</ul>` : "")}
         ${agentCard("scorer", "Scorer", "")}
       </div>
     </div>

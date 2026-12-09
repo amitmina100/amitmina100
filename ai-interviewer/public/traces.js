@@ -10,7 +10,7 @@ const AGENTS = {
   director: { name: "Mood", color: "var(--dir)" },
   memory: { name: "Memory", color: "var(--mem)" },
   score: { name: "Scorer", color: "var(--sco)" },
-  market: { name: "Market", color: "var(--mkt)" },
+  market: { name: "Industry insights", color: "var(--mkt)" },
   candidate: { name: "Test candidate", color: "var(--cand)" },
   turn: { name: "End of answer", color: "var(--text-2)" },
   reader: { name: "Reader", color: "var(--pl)" },
