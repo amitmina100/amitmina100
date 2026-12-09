@@ -2,6 +2,7 @@
 
 import { UNITS, BUILDINGS, canAfford } from '../shared/defs.js';
 import { createGhost } from './render/models.js';
+import { showHotkeys, hideHotkeys, hotkeysOpen } from './main.js';
 
 const EDGE = 14;      // px from the window edge that scrolls the map
 const EDGE_KEEP = 40; // leaving the page this close to an edge keeps scrolling
@@ -274,6 +275,8 @@ export class Input {
   // ---------- keyboard ----------
   keydown(e) {
     if (e.target.tagName === 'INPUT') return;
+    if (hotkeysOpen()) { if (e.key === 'Escape' || e.key === 'F1') { e.preventDefault(); hideHotkeys(); } return; }
+    if (e.key === 'F1') { e.preventDefault(); showHotkeys(); return; }
     if (this.g.menuOpen) { if (e.key === 'Escape' || e.key === 'F10') this.g.toggleMenu(false); return; }
     this.keys.add(e.key);
     const w = this.g.world;

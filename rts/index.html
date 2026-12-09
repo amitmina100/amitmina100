@@ -39,12 +39,22 @@
       <button id="im-resume" class="primary">Resume</button>
       <button id="im-speed">Game speed: 1x</button>
       <button id="im-sound">Sound: on</button>
+      <button id="im-hotkeys">⌨ Hotkeys</button>
       <button id="im-resign">Resign</button>
       <button id="im-quit">Quit to main menu</button>
     </div>
   </div>
 
   <div id="gameover" class="screen hidden"></div>
+
+  <div id="hotkeys" class="screen hidden">
+    <div class="panel wide">
+      <h2>Hotkeys</h2>
+      <p class="dim">Classic layout: a key is a letter from the name. Every command button shows its key too.</p>
+      <div id="hotkeys-list"></div>
+      <button id="hotkeys-close" class="primary">Close</button>
+    </div>
+  </div>
 
   <div id="screens" class="screen">
     <div class="embers"></div>
@@ -60,6 +70,7 @@
         <p id="online-note" class="dim note"></p>
       </div>
       <p id="menu-msg" class="msg"></p>
+      <button id="menu-hotkeys">⌨ Hotkeys</button>
       <details class="help">
         <summary>How to play</summary>
         <ul>
@@ -70,7 +81,7 @@
           <li>Advance to the <b>Iron Age</b> at the Town Center to unlock archers, knights and towers.</li>
           <li>Destroy every enemy building and unit to win.</li>
           <li><b>Arrows / screen edges / middle-drag</b> move the camera, <b>wheel</b> zooms.</li>
-          <li><b>H</b> town center · <b>.</b> idle villager · <b>Ctrl+1-9</b> set group · <b>Space</b> center on selection · <b>Esc</b> menu</li>
+          <li><b>F1</b> or <b>Menu → Hotkeys</b> lists every hotkey.</li>
         </ul>
       </details>
     </div>

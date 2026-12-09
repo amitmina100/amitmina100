@@ -1,0 +1,64 @@
+// The hotkey reference panel. Built from the same tables the HUD uses, so it always
+// matches the keys shown on the command buttons.
+
+import { BUILDINGS, UNITS, TECHS, BUILD_MENU, TRAIN_KEYS, TECH_KEYS } from '../shared/defs.js';
+
+const k = (...keys) => keys.map((x) => `<kbd>${x}</kbd>`).join(' ');
+
+function sections() {
+  const trainRows = [];
+  for (const [type, b] of Object.entries(BUILDINGS)) {
+    if (!b.trains) continue;
+    trainRows.push([b.trains.map((u, i) => k(TRAIN_KEYS[i])).join(' / '), `${b.name}: ${b.trains.map((u) => UNITS[u].name).join(' / ')}`]);
+  }
+  const techRows = [];
+  for (const [type, b] of Object.entries(BUILDINGS)) {
+    for (const t of b.research || []) techRows.push([k(TECH_KEYS[t]), `${TECHS[t].name} <span class="dim">(${b.name})</span>`]);
+  }
+  return [
+    { title: 'Villager', rows: [
+      [k('B'), 'Build economic building'],
+      ...BUILD_MENU.eco.map(([t, key]) => [k('B', key), BUILDINGS[t].name]),
+      [k('V'), 'Build military building'],
+      ...BUILD_MENU.mil.map(([t, key]) => [k('V', key), BUILDINGS[t].name]),
+      [k('Esc'), 'Back out of a build page'],
+      [k('S'), 'Stop'],
+      [k('Shift') + ' + click', 'Keep placing the same building'],
+    ] },
+    { title: 'Training', rows: [
+      ...trainRows,
+      [k('Shift') + ' + key', 'Queue 5 at once (also Shift-click)'],
+    ] },
+    { title: 'Research', rows: techRows },
+    { title: 'Army', rows: [
+      [k('A'), 'Attack-move, then click the ground'],
+      [k('S'), 'Stop'],
+      [k('Del'), 'Delete selected'],
+    ] },
+    { title: 'Selection', rows: [
+      [k('H'), 'Town center (again to cycle)'],
+      [k('.'), 'Next idle villager'],
+      [k(','), 'Next idle military unit'],
+      [k('Ctrl', '1–9'), 'Set a control group'],
+      [k('1–9'), 'Select group (twice to jump there)'],
+      ['Double-click', 'All units of that type on screen'],
+      [k('Ctrl') + ' + click', 'Same as double-click'],
+      [k('Shift') + ' + click', 'Add to or remove from the selection'],
+    ] },
+    { title: 'Camera & game', rows: [
+      ['Screen edges', 'Scroll the map'],
+      [k('←', '↑', '→', '↓'), 'Scroll the map'],
+      ['Middle-drag', 'Pan'],
+      ['Mouse wheel', 'Zoom'],
+      [k('Space'), 'Centre on selection'],
+      [k('F1'), 'This hotkey list'],
+      [k('Esc') + ' / ' + k('F10'), 'Menu'],
+    ] },
+  ];
+}
+
+export function renderHotkeys(el) {
+  el.innerHTML = sections().map((s) => `<section><h3>${s.title}</h3><table>${
+    s.rows.map(([keys, what]) => `<tr><td class="keys">${keys}</td><td>${what}</td></tr>`).join('')
+  }</table></section>`).join('');
+}

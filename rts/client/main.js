@@ -5,6 +5,7 @@ import { Views } from './render/views.js';
 import { HUD, escapeHtml } from './hud.js';
 import { Input } from './input.js';
 import { LocalConnection, NetConnection } from './net.js';
+import { renderHotkeys } from './hotkeys.js';
 import { loadAssets } from './render/assets.js';
 import { UNITS, BUILDINGS, TECHS, defOf } from '../shared/defs.js';
 
@@ -343,6 +344,32 @@ function initMenu() {
     game.toggleMenu(false);
   };
   $('im-quit').onclick = () => location.reload();
+  $('im-hotkeys').onclick = () => showHotkeys();
+  $('menu-hotkeys').onclick = () => showHotkeys();
+  $('hotkeys-close').onclick = () => hideHotkeys();
+  $('hotkeys').addEventListener('mousedown', (e) => { if (e.target.id === 'hotkeys') hideHotkeys(); });
+}
+
+// Hotkey list: opened from either menu or with F1. Pauses a local game while open.
+let hotkeysPaused = false;
+export function hotkeysOpen() { return !$('hotkeys').classList.contains('hidden'); }
+export function showHotkeys() {
+  renderHotkeys($('hotkeys-list'));
+  $('hotkeys').classList.remove('hidden');
+  hotkeysPaused = false;
+  if (game && !game.menuOpen) {
+    game.menuOpen = true;
+    if (game.local) game.conn.paused = true;
+    hotkeysPaused = true;
+  }
+}
+export function hideHotkeys() {
+  $('hotkeys').classList.add('hidden');
+  if (hotkeysPaused && game) {
+    game.menuOpen = false;
+    if (game.local) game.conn.paused = false;
+  }
+  hotkeysPaused = false;
 }
 
 initMenu();

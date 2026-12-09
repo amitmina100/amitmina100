@@ -65,7 +65,7 @@ export class HUD {
       const sig = 'none';
       if (this.infoSig !== sig) {
         this.infoSig = sig;
-        el.innerHTML = `<div class="hint">Left-click to select. Drag to box-select.<br>Right-click to move, gather, build or attack.<br><span class="dim">H town center · . idle villager · , idle army · Ctrl+1-9 groups · B/V build</span></div>`;
+        el.innerHTML = `<div class="hint">Left-click to select. Drag to box-select.<br>Right-click to move, gather, build or attack.<br><span class="dim">H town center · . idle villager · , idle army · F1 all hotkeys</span></div>`;
       }
       return;
     }
