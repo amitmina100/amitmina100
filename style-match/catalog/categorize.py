@@ -73,20 +73,22 @@ def categorize(product_type: str, title: str, tags: list[str]) -> str:
     return "other"
 
 
-def gender(segment: str, product_type: str, title: str, tags: list[str]) -> str:
+def gender(segment: str, product_type: str, title: str, tags: list[str]) -> tuple[str, str]:
+    """Returns (gender, source). source is 'text' when the product says so explicitly, else
+    'brand' (a guess from the brand's segment, which search overrides with the image model)."""
     text = " ".join([product_type, title, *tags])
     w, m = bool(WOMEN_RE.search(text)), bool(MEN_RE.search(text))
     if w and not m:
-        return "women"
+        return "women", "text"
     if m and not w:
-        return "men"
-    return {"mens-casual": "men", "womens-ethnic": "women"}.get(segment, "unisex")
+        return "men", "text"
+    return {"mens-casual": "men", "womens-ethnic": "women"}.get(segment, "unisex"), "brand"
 
 
 def main(verbose: bool = True):
     db = sqlite3.connect(DB_PATH)
     cols = {r[1] for r in db.execute("PRAGMA table_info(products)")}
-    for col in ("category", "gender"):
+    for col in ("category", "gender", "gender_source"):
         if col not in cols:
             db.execute(f"ALTER TABLE products ADD COLUMN {col} TEXT")
 
@@ -94,9 +96,10 @@ def main(verbose: bool = True):
     updates = []
     for brand, pid, ptype, title, tags, segment in rows:
         tags = json.loads(tags or "[]")
-        updates.append((categorize(ptype or "", title or "", tags),
-                        gender(segment or "", ptype or "", title or "", tags), brand, pid))
-    db.executemany("UPDATE products SET category = ?, gender = ? WHERE brand = ? AND product_id = ?", updates)
+        g, src = gender(segment or "", ptype or "", title or "", tags)
+        updates.append((categorize(ptype or "", title or "", tags), g, src, brand, pid))
+    db.executemany("UPDATE products SET category = ?, gender = ?, gender_source = ? "
+                   "WHERE brand = ? AND product_id = ?", updates)
     db.commit()
     if not verbose:
         return

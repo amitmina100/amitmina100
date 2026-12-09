@@ -66,7 +66,7 @@ def pending_images(db: sqlite3.Connection, limit: int | None) -> list[str]:
         LEFT JOIN embeddings e ON e.image_url = p.image_url AND e.model = ?
         WHERE p.active = 1 AND p.image_url IS NOT NULL
           AND p.category IN ({','.join('?' * len(APPAREL))})
-          AND e.image_url IS NULL
+          AND (e.image_url IS NULL OR e.vector IS NULL)   -- new, or failed last time
         GROUP BY p.image_url
         ORDER BY MAX(p.available) DESC   -- in-stock products first
     """

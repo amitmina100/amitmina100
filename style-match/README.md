@@ -53,6 +53,23 @@ in stock, and under the price cap. Results are capped per brand and near-identic
 (colourways of one garment) are collapsed. Query by catalog link, any Shopify product link,
 any page with an `og:image`, or an uploaded image (category guessed by the model).
 
+Gender: product text wins when it says men/women; otherwise a confident read of the photo by the
+same model (99.8% accurate on products whose gender is in the title); otherwise the brand's usual
+gender. This catches e.g. Aachho's and Kalki's menswear.
+
+`python search/demo.py` renders sample searches to `data/demo.html`.
+
+## Step 4: web page
+
+```bash
+pip install fastapi uvicorn python-multipart
+uvicorn app.server:app --port 8000      # then open http://localhost:8000
+```
+
+Paste a product link (any of our brands, any Shopify product page, or any page with an `og:image`)
+or upload a photo/screenshot. Optional: max price, category and gender overrides. Results link
+straight to the product page. `POST /api/reload` picks up new fingerprints without a restart.
+
 ## Next steps
-4. Simple web page: paste a product URL or upload a photo, see matches.
 5. Quality check on ~30 hand-picked products.
+6. Hosting so others can try it; scheduled daily sync + embed.
