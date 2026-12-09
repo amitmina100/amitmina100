@@ -42,7 +42,8 @@ export class Views {
       scene.add(group);
       v = { e, group, parts, phase: Math.random() * 10, act: 0 };
     } else if (e.kind === 'building') {
-      const { group, parts } = createBuilding(e.t, this.color(e.o));
+      const variant = this.variantOf(e);
+      const { group, parts } = createBuilding(e.t, this.color(e.o), variant);
       const s = e.size;
       this.s3d.decor.clearRect(e.tx, e.tz, s);
       // sit on the lowest corner so the plinth covers the slope
@@ -51,7 +52,7 @@ export class Views {
       group.position.set(e.x, y + 0.02, e.z);
       if (e.o === 1) group.rotation.y = Math.PI; // face the centre-ish
       scene.add(group);
-      v = { e, group, parts, built: -1 };
+      v = { e, group, parts, built: -1, variant };
     } else if (e.t === 'tree') {
       this.s3d.trees.add(e);
       this.treeTiles.set(e.tz * this.world.size + e.tx, e);
@@ -70,6 +71,11 @@ export class Views {
       v = { e, group: mesh, max: RESOURCES[e.t].amount };
     }
     this.views.set(e.id, v);
+  }
+
+  // The Town Center is a camp of tents in the Dawn Age and a castle from the Iron Age on.
+  variantOf(e) {
+    return e.t === 'town_center' && (this.world.players[e.o]?.age || 0) === 0 ? 'town_center_dawn' : null;
   }
 
   remove(e) {
@@ -166,6 +172,18 @@ export class Views {
       if (!vis) continue;
       if (e.kind === 'unit') this.animateUnit(v, t, dt);
       else if (e.kind === 'building') {
+        if (v.variant !== this.variantOf(e)) {
+          // rebuild with the new age's model
+          const ring = v.ring;
+          this.setRing(v, null);
+          this.s3d.scene.remove(v.group);
+          this.views.delete(e.id);
+          this.add(e);
+          const nv = this.views.get(e.id);
+          if (ring && this.selected.has(e.id)) this.setRing(nv, this.selected.has(e.id) ? (e.o === w.you ? 'own' : 'enemy') : null);
+          if (e.o === w.you || w.isVisible(e)) for (let i = 0; i < 8; i++) this.fx.burst(e.x + (Math.random() - 0.5) * e.size, nv.group.position.y + 0.4, e.z + (Math.random() - 0.5) * e.size, { count: 6, color: 0xc8b896, size: 0.8, life: 1.6, spread: e.size * 0.5 });
+          continue;
+        }
         const b = e.b / 100;
         if (v.built !== e.b) {
           v.built = e.b;

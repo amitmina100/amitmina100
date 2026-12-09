@@ -9,7 +9,7 @@ import { teamColors } from './models.js';
 
 export const MODEL_NAMES = [
   'villager', 'swordsman', 'spearman', 'archer', 'scout', 'knight', 'sheep', 'boar', 'deer',
-  'town_center', 'house', 'mill', 'lumber_camp', 'mining_camp', 'farm', 'barracks', 'archery_range', 'stable', 'tower',
+  'town_center', 'town_center_dawn', 'house', 'mill', 'lumber_camp', 'mining_camp', 'farm', 'barracks', 'archery_range', 'stable', 'tower',
 ];
 const gltfs = {};
 let loading = null;

@@ -38,6 +38,72 @@ export function applyFog(mat) {
 
 const tmpV = new THREE.Vector3();
 
+// A tileable texture of short grass blades, drawn once in a canvas. It is a near-white
+// multiplier: the terrain's vertex colours give the hue, this gives the fine detail.
+function grassTexture() {
+  const N = 512, cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d');
+  let seed = 1234567;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  g.fillStyle = 'rgb(214,220,200)';
+  g.fillRect(0, 0, N, N);
+  // soft mottling
+  for (let i = 0; i < 260; i++) {
+    const x = rnd() * N, y = rnd() * N, r = 18 + rnd() * 50, l = 150 + rnd() * 105;
+    const grd = g.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, `rgba(${l - 8},${l},${l - 25},0.45)`);
+    grd.addColorStop(1, `rgba(${l - 8},${l},${l - 25},0)`);
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+      g.save(); g.translate(ox, oy); g.fillStyle = grd; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.restore();
+    }
+  }
+  // blades: short strokes leaning roughly one way, light tips and dark roots
+  g.lineCap = 'round';
+  for (let i = 0; i < 9000; i++) {
+    const x = rnd() * N, y = rnd() * N, len = 7 + rnd() * 12, a = -1.9 + (rnd() - 0.5) * 1.2;
+    const dark = rnd() < 0.5;
+    const l = dark ? 120 + rnd() * 50 : 225 + rnd() * 30;
+    const warm = (rnd() - 0.5) * 30;
+    g.strokeStyle = `rgba(${Math.min(255, l + warm)},${Math.min(255, l + 10)},${Math.max(0, l - 30 - warm)},${dark ? 0.55 : 0.6})`;
+    g.lineWidth = 1.4 + rnd() * 1.8;
+    const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+      if (x + ox < -12 || x + ox > N + 12 || y + oy < -12 || y + oy > N + 12) continue;
+      g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x2 + ox, y2 + oy); g.stroke();
+    }
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.generateMipmaps = true;
+  return t;
+}
+
+// Multiply the grass texture into a terrain material at two scales (so the tiling does not show),
+// fading it on slopes and shores where the ground is rock or sand.
+function addGrassDetail(mat) {
+  const tex = grassTexture();
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.uniforms.uGrass = { value: tex };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGW;\nuniform sampler2D uGrass;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 g1 = texture2D(uGrass, vGW.xz / 4.3).rgb;
+        vec3 g2 = texture2D(uGrass, vGW.xz / 11.7 + vec2(0.37, 0.71)).rgb;
+        vec3 gd = g1 * g2 * 1.25;
+        float green = smoothstep(0.0, 0.08, diffuseColor.g - diffuseColor.r);
+        diffuseColor.rgb *= mix(vec3(0.93), gd * 1.26, 0.3 + 0.55 * green);`);
+  };
+  mat.customProgramCacheKey = () => 'fogofwar-grass';
+}
+
 export class Scene3D {
   constructor(canvas, world) {
     this.world = world;
@@ -115,9 +181,10 @@ export class Scene3D {
       const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1);
       return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
     };
-    const cGrass1 = new THREE.Color(0x5b8c35), cGrass2 = new THREE.Color(0x7aa443), cDry = new THREE.Color(0xa3a35a);
-    const cForest = new THREE.Color(0x3b5f25), cSand = new THREE.Color(0xd2bf8a), cWet = new THREE.Color(0x7d6f4e);
-    const cDirt = new THREE.Color(0x8d7650), cRock = new THREE.Color(0x837a6a);
+    // lush meadow greens; the fine detail comes from the grass texture below
+    const cGrass1 = new THREE.Color(0x4c7a20), cGrass2 = new THREE.Color(0x669429), cDry = new THREE.Color(0x8a9640);
+    const cForest = new THREE.Color(0x355a18), cSand = new THREE.Color(0xd2bf8a), cWet = new THREE.Color(0x7d6f4e);
+    const cDirt = new THREE.Color(0x8a7a4c), cRock = new THREE.Color(0x837a6a);
     const c = new THREE.Color();
     const heights = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
@@ -133,21 +200,22 @@ export class Scene3D {
       const x = pos.getX(i), z = pos.getZ(i), h = heights[i];
       const n1 = vnoise(x * 0.15, z * 0.15), n2 = vnoise(x * 0.6 + 40, z * 0.6 + 40);
       c.copy(cGrass1).lerp(cGrass2, n1);
-      c.lerp(cDry, Math.max(0, n2 - 0.62) * 1.6);
+      c.lerp(cDry, Math.max(0, n2 - 0.7) * 1.2);
       const tx = Math.min(S - 1, Math.max(0, Math.floor(x))), tz = Math.min(S - 1, Math.max(0, Math.floor(z)));
       c.lerp(cForest, Math.min(0.85, forest[tz * S + tx]));
       let sd = Infinity;
       for (const s of map.starts) sd = Math.min(sd, Math.hypot(x - s.x, z - s.z));
-      if (sd < 9) c.lerp(cDirt, (1 - sd / 9) * 0.45 * (0.6 + n2 * 0.4));
+      if (sd < 7) c.lerp(cDirt, (1 - sd / 7) * 0.28 * (0.6 + n2 * 0.4));
       const slope = 1 - nrm.getY(i);
       c.lerp(cRock, Math.min(0.8, Math.max(0, slope - 0.05) * 5));
       if (h < 0.45) c.lerp(cSand, Math.min(1, (0.45 - h) / 0.25));
       if (h < 0.05) c.lerp(cWet, Math.min(1, (0.05 - h) / 0.4));
-      const jitter = 0.94 + hash(x * 3.1, z * 2.7) * 0.1;
+      const jitter = 0.97 + hash(x * 3.1, z * 2.7) * 0.05;
       colors[i * 3] = c.r * jitter; colors[i * 3 + 1] = c.g * jitter; colors[i * 3 + 2] = c.b * jitter;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     const mat = applyFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }));
+    addGrassDetail(mat);
     const mesh = (this.terrain = new THREE.Mesh(geo, mat));
     mesh.receiveShadow = true;
     this.scene.add(mesh);
@@ -412,9 +480,9 @@ export class Decor {
     const pebble = new THREE.DodecahedronGeometry(0.08, 0);
     const mat = applyFog(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }));
     const specs = [
-      { geo: tuft, n: 5200, cols: [0x6f9a3c, 0x87ad48, 0x5d8a32, 0x9aa850], scale: [0.7, 1.4] },
-      { geo: flower, n: 700, cols: [0xf3f0e6, 0xf2d04a, 0xe38bb8, 0x9fb8f0], scale: [0.8, 1.2] },
-      { geo: pebble, n: 500, cols: [0x8f8a80, 0xa5a095, 0x7b776f], scale: [0.6, 1.6] },
+      { geo: tuft, n: 2600, cols: [0x5e8c2a, 0x6e9a30, 0x4f7c24, 0x7ea338], scale: [0.55, 1.0] },
+      { geo: flower, n: 450, cols: [0xf3f0e6, 0xf2d04a, 0xe38bb8, 0x9fb8f0], scale: [0.8, 1.2] },
+      { geo: pebble, n: 260, cols: [0x8f8a80, 0xa5a095, 0x7b776f], scale: [0.6, 1.6] },
     ];
     this.byTile = new Map();
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();

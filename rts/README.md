@@ -79,7 +79,7 @@ Models are made with [Blender](https://www.blender.org) (free and open source), 
 python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a Python module
 .venv/bin/python art/make_textures.py        # tileable textures + normal maps -> art/textures/
 .venv/bin/python art/blender/house.py        # -> public/models/house.json
-.venv/bin/python art/blender/buildings.py    # town center, mill, camps, farm, barracks, range, stable, tower
+.venv/bin/python art/blender/buildings.py    # town center (Dawn Age camp + Iron Age castle), mill, camps, farm, barracks, range, stable, tower
 .venv/bin/python art/blender/units.py        # villager, swordsman, spearman, archer (rigged + animated)
 .venv/bin/python art/blender/cavalry.py      # scout and knight: horse + rider rig, gallop/attack/idle
 .venv/bin/python art/blender/preview.py public/models/house.json preview.png   # Cycles render

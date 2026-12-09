@@ -511,12 +511,15 @@ function createModelUnit(type, teamHex) {
   return { group, parts };
 }
 
-export function createBuilding(type, teamHex) {
+// variant: another model of the same building, such as 'town_center_dawn' for the Dawn Age.
+export function createBuilding(type, teamHex, variant) {
   const team = teamColors(teamHex);
   const key = type + teamHex;
   const group = new THREE.Group();
   let main;
-  if (hasModel(type)) {
+  if (variant && hasModel(variant)) {
+    main = instantiate(variant, teamHex).root;
+  } else if (hasModel(type)) {
     main = instantiate(type, teamHex).root;
   } else {
     if (!gc.has('B' + key)) gc.set('B' + key, buildingBuilders[type](team).geometry());
