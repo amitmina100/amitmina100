@@ -186,6 +186,19 @@ export class Scene3D {
     const cForest = new THREE.Color(0x355a18), cSand = new THREE.Color(0xd2bf8a), cWet = new THREE.Color(0x7d6f4e);
     const cDirt = new THREE.Color(0x8a7a4c), cRock = new THREE.Color(0x837a6a);
     const c = new THREE.Color();
+    // distance (in tiles) from each tile to the nearest water, for beaches only along real shores
+    const shore = new Float32Array(S * S).fill(99);
+    const sq = [];
+    for (let i = 0; i < S * S; i++) if (map.tiles[i]) { shore[i] = 0; sq.push(i); }
+    for (let h = 0; h < sq.length; h++) {
+      const i = sq[h], x = i % S, z = (i / S) | 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, nz = z + dz;
+        if (nx < 0 || nz < 0 || nx >= S || nz >= S) continue;
+        const j = nz * S + nx, d = shore[i] + (dx && dz ? 1.41 : 1);
+        if (d < shore[j]) { shore[j] = d; sq.push(j); }
+      }
+    }
     const heights = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
@@ -208,7 +221,8 @@ export class Scene3D {
       if (sd < 7) c.lerp(cDirt, (1 - sd / 7) * 0.28 * (0.6 + n2 * 0.4));
       const slope = 1 - nrm.getY(i);
       c.lerp(cRock, Math.min(0.8, Math.max(0, slope - 0.05) * 5));
-      if (h < 0.45) c.lerp(cSand, Math.min(1, (0.45 - h) / 0.25));
+      const sh = shore[tz * S + tx];
+      if (h < 0.45 && sh < 3) c.lerp(cSand, Math.min(1, (0.45 - h) / 0.25) * Math.min(1, (3 - sh) / 1.5));
       if (h < 0.05) c.lerp(cWet, Math.min(1, (0.05 - h) / 0.4));
       const jitter = 0.97 + hash(x * 3.1, z * 2.7) * 0.05;
       colors[i * 3] = c.r * jitter; colors[i * 3 + 1] = c.g * jitter; colors[i * 3 + 2] = c.b * jitter;

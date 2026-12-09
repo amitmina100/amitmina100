@@ -49,7 +49,7 @@ function smoothstep(a, b, x) {
 }
 
 export function generateMap(seed, size = MAP_SIZE) {
-  for (let attempt = 0; attempt < 20; attempt++) {
+  for (let attempt = 0; attempt < 40; attempt++) {
     const m = tryGenerate((seed + attempt * 7919) >>> 0, size);
     if (m) { m.seed = seed; return m; }
   }
@@ -77,7 +77,7 @@ function tryGenerate(seed, size) {
       const a = raw(x, z), b = raw(S - x, S - z);
       let h = (a.h + b.h) / 2;
       const lake = (a.lake + b.lake) / 2;
-      if (lake > 0.6) h -= (lake - 0.6) * 22;
+      if (lake > 0.655) h -= (lake - 0.655) * 24;
       // flat, dry land around each start
       let d = Infinity;
       for (const s of starts) d = Math.min(d, Math.hypot(x - s.x, z - s.z));
@@ -92,17 +92,49 @@ function tryGenerate(seed, size) {
 
   const heightAt = (x, z) => sampleHeight(heights, V, x, z);
 
+  const isWet = (tx, tz) => heightAt(tx + 0.5, tz + 0.5) < WATER_LEVEL + 0.02 &&
+    Math.min(heightAt(tx + 0.25, tz + 0.25), heightAt(tx + 0.75, tz + 0.25), heightAt(tx + 0.25, tz + 0.75), heightAt(tx + 0.75, tz + 0.75)) < WATER_LEVEL + 0.06;
   // Tiles: 1 = water
   const tiles = new Uint8Array(S * S);
   for (let tz = 0; tz < S; tz++) {
     for (let tx = 0; tx < S; tx++) {
-      const h = Math.min(
-        heightAt(tx + 0.5, tz + 0.5),
-        heightAt(tx + 0.15, tz + 0.15), heightAt(tx + 0.85, tz + 0.15),
-        heightAt(tx + 0.15, tz + 0.85), heightAt(tx + 0.85, tz + 0.85),
-      );
-      if (h < WATER_LEVEL + 0.12) tiles[tz * S + tx] = 1;
+      // water where the middle of the tile is under the drawn water surface (WATER_LEVEL + 0.06),
+      // so blocked tiles always look like water and dry-looking shore is walkable
+      if (isWet(tx, tz)) tiles[tz * S + tx] = 1;
     }
+  }
+
+  // Fill in ponds that are small or so shallow that little water would show: they would block
+  // units while looking like dry land. Their ground is raised to plain grass.
+  const comp = new Int32Array(S * S).fill(-1);
+  for (let start = 0; start < S * S; start++) {
+    if (!tiles[start] || comp[start] >= 0) continue;
+    const cells = [start];
+    comp[start] = start;
+    let deepest = Infinity;
+    for (let k = 0; k < cells.length; k++) {
+      const i = cells[k], x = i % S, z = (i / S) | 0;
+      deepest = Math.min(deepest, heightAt(x + 0.5, z + 0.5));
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, nz = z + dz;
+        if (nx < 0 || nz < 0 || nx >= S || nz >= S) continue;
+        const j = nz * S + nx;
+        if (tiles[j] && comp[j] < 0) { comp[j] = start; cells.push(j); }
+      }
+    }
+    if (cells.length >= 14 && deepest < WATER_LEVEL - 0.35) continue;
+    for (const i of cells) {
+      tiles[i] = 0;
+      const x = i % S, z = (i / S) | 0;
+      for (const [vx, vz] of [[x, z], [x + 1, z], [x, z + 1], [x + 1, z + 1]]) {
+        heights[vz * V + vx] = Math.max(heights[vz * V + vx], WATER_LEVEL + 0.45);
+      }
+    }
+  }
+  // tiles beside a filled pond may have changed: recompute their water flag
+  for (let tz = 0; tz < S; tz++) for (let tx = 0; tx < S; tx++) {
+    if (!tiles[tz * S + tx]) continue;
+    if (!isWet(tx, tz)) tiles[tz * S + tx] = 0;
   }
 
   // Flood fill from player 0; land not connected to it becomes water.
@@ -214,21 +246,134 @@ function tryGenerate(seed, size) {
     for (let x = 1; x < S - 1; x++) {
       if (x + z > S - 1) continue; // other half is mirrored
       const f = (fbm(x / 9 + 50, z / 9 + 50, 3) + fbm((S - 1 - x) / 9 + 50, (S - 1 - z) / 9 + 50, 3)) / 2;
-      if (f > 0.63 && rnd() < 0.85 && startDist(x, z) > 14) place('tree', x, z);
-      else if (f > 0.56 && rnd() < 0.12 && startDist(x, z) > 14) place('tree', x, z);
+      if (f > 0.62 && startDist(x, z) > 14) place('tree', x, z);
     }
   }
-  // Scattered single trees for scenery.
-  for (let i = 0; i < 60; i++) {
-    const x = 1 + Math.floor(rnd() * (S - 2)), z = 1 + Math.floor(rnd() * (S - 2));
-    if (startDist(x, z) > 9) place('tree', x, z);
+  // A few lone trees for scenery, only out in the open where they block nothing.
+  const blockedAt = (x, z) => x < 0 || z < 0 || x >= S || z >= S || tiles[z * S + x] || used[z * S + x];
+  for (let i = 0, n = 0; i < 400 && n < 14; i++) {
+    const x = 2 + Math.floor(rnd() * (S - 4)), z = 2 + Math.floor(rnd() * (S - 4));
+    if (startDist(x, z) <= 10) continue;
+    let clear = true;
+    for (let dz = -3; dz <= 3 && clear; dz++) for (let dx = -3; dx <= 3; dx++) {
+      if (blockedAt(x + dx, z + dz) || blockedAt(S - 1 - x - dx, S - 1 - z - dz)) { clear = false; break; }
+    }
+    if (clear && place('tree', x, z)) n++;
   }
+
+  // Open roads: find three routes between the bases (straight, and around each side) that
+  // prefer open ground, then clear trees in a band around them so armies have room to move.
+  const isTree = new Uint8Array(S * S);
+  for (const r of resources) if (r.type === 'tree') isTree[r.tz * S + r.tx] = 1;
+  // how close each tile is to water (0..3), so roads keep to the middle of land gaps
+  const wet = new Uint8Array(S * S);
+  for (let z = 0; z < S; z++) for (let x = 0; x < S; x++) {
+    if (!tiles[z * S + x]) continue;
+    for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
+      const nx = x + dx, nz = z + dz;
+      if (nx < 0 || nz < 0 || nx >= S || nz >= S) continue;
+      const k = 4 - Math.max(Math.abs(dx), Math.abs(dz));
+      if (k > wet[nz * S + nx]) wet[nz * S + nx] = k;
+    }
+  }
+  const route = (via) => {
+    // A* over tiles: water is impassable, trees and other resources are costly
+    const goal = [Math.floor(starts[1].x), Math.floor(starts[1].z)];
+    const legs = [[Math.floor(starts[0].x), Math.floor(starts[0].z)], ...via, goal];
+    const path = [];
+    for (let k = 0; k + 1 < legs.length; k++) {
+      const [ax, az] = legs[k], [bx, bz] = legs[k + 1];
+      const g = new Float32Array(S * S).fill(Infinity), from = new Int32Array(S * S).fill(-1);
+      const open = [[0, az * S + ax]];
+      g[az * S + ax] = 0;
+      while (open.length) {
+        let bi = 0;
+        for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i;
+        const [, cur] = open.splice(bi, 1)[0];
+        if (cur === bz * S + bx) break;
+        const cx = cur % S, cz = (cur / S) | 0;
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = cx + dx, nz = cz + dz;
+          if (nx < 1 || nz < 1 || nx >= S - 1 || nz >= S - 1) continue;
+          const j = nz * S + nx;
+          if (tiles[j]) continue;
+          const cost = 1 + (isTree[j] ? 4 : used[j] ? 30 : 0) + wet[j] * 2;
+          if (g[cur] + cost < g[j]) {
+            g[j] = g[cur] + cost; from[j] = cur;
+            open.push([g[j] + Math.abs(nx - bx) + Math.abs(nz - bz), j]);
+          }
+        }
+      }
+      const seg = [];
+      for (let i = bz * S + bx; i >= 0 && i !== az * S + ax; i = from[i]) seg.push(i);
+      path.push(...seg.reverse());
+    }
+    return path;
+  };
+  const c2 = S / 2, side = S * 0.2;
+  for (const via of [[], [[Math.round(c2 - side), Math.round(c2 + side)]], [[Math.round(c2 + side), Math.round(c2 - side)]]]) {
+    for (const i of route(via)) {
+      const px = i % S, pz = (i / S) | 0;
+      for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
+        if (dx * dx + dz * dz > 10) continue;
+        for (const [x, z] of [[px + dx, pz + dz], [S - 1 - px - dx, S - 1 - pz - dz]]) {
+          if (x >= 0 && z >= 0 && x < S && z < S && isTree[z * S + x] && startDist(x, z) > 15) isTree[z * S + x] = 2;
+        }
+      }
+    }
+  }
+  // keep open ground round the mines out on the map, so they can be reached and fought over
+  for (const r of resources) {
+    if (r.type === 'tree' || startDist(r.tx, r.tz) <= 15) continue;
+    for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
+      const x = r.tx + dx, z = r.tz + dz;
+      if (x >= 0 && z >= 0 && x < S && z < S && isTree[z * S + x]) isTree[z * S + x] = 2;
+    }
+  }
+  for (let i = resources.length - 1; i >= 0; i--) {
+    const r = resources[i];
+    if (r.type === 'tree' && isTree[r.tz * S + r.tx] === 2) { resources.splice(i, 1); used[r.tz * S + r.tx] = 0; }
+  }
+  // Water must leave a broad way between the bases too, or this map is rejected.
+  if (!wideLandRoute(tiles, S, starts, 4)) return null;
+
+  // Final check: trees, mines and water together must leave a route at least 5 tiles wide.
+  const blockedAll = tiles.slice();
+  for (const r of resources) blockedAll[r.tz * S + r.tx] = 1;
+  if (!wideLandRoute(blockedAll, S, starts, 3)) return null;
 
   // Tree look variation (deterministic per tile).
   const variety = new Float32Array(S * S);
   for (let i = 0; i < S * S; i++) variety[i] = rnd();
 
   return { size: S, heights, tiles, resources, animals, starts, variety, heightAt };
+}
+
+// Is there a route between the two starts that keeps at least `w` tiles away from blocked tiles?
+function wideLandRoute(tiles, S, starts, w) {
+  const near = new Uint8Array(S * S);
+  for (let z = 0; z < S; z++) for (let x = 0; x < S; x++) {
+    if (!tiles[z * S + x]) continue;
+    for (let dz = -w + 1; dz < w; dz++) for (let dx = -w + 1; dx < w; dx++) {
+      const nx = x + dx, nz = z + dz;
+      if (nx >= 0 && nz >= 0 && nx < S && nz < S) near[nz * S + nx] = 1;
+    }
+  }
+  const a = Math.floor(starts[0].z) * S + Math.floor(starts[0].x), b = Math.floor(starts[1].z) * S + Math.floor(starts[1].x);
+  const seen = new Uint8Array(S * S), st = [a];
+  seen[a] = 1;
+  while (st.length) {
+    const i = st.pop();
+    if (i === b) return true;
+    const x = i % S, z = (i / S) | 0;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, nz = z + dz;
+      if (nx < 0 || nz < 0 || nx >= S || nz >= S) continue;
+      const j = nz * S + nx;
+      if (!seen[j] && !near[j]) { seen[j] = 1; st.push(j); }
+    }
+  }
+  return false;
 }
 
 export function sampleHeight(heights, V, x, z) {
