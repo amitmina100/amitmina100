@@ -17,10 +17,8 @@ function sections() {
   }
   return [
     { title: 'Villager', rows: [
-      [k('B'), 'Build economic building'],
-      ...BUILD_MENU.eco.map(([t, key]) => [k('B', key), BUILDINGS[t].name]),
-      [k('V'), 'Build military building'],
-      ...BUILD_MENU.mil.map(([t, key]) => [k('V', key), BUILDINGS[t].name]),
+      [k('B'), 'Build menu'],
+      ...[...BUILD_MENU.eco, ...BUILD_MENU.mil].map(([t, key]) => [k('B', key), BUILDINGS[t].name]),
       [k('Esc'), 'Back out of a build page'],
       [k('S'), 'Stop'],
       [k('Shift') + ' + click', 'Keep placing the same building'],

@@ -27,7 +27,8 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
 - **Right-click** to move, gather, build, repair or attack. Right-click with a building selected to set its rally point.
 - **F1** (or Menu → Hotkeys) shows the full hotkey list.
 - Hotkeys follow the classic Age of Empires II idea of a letter from the name (shown on every button):
-  - Villager: **B** build economic (**H** house, **M** mill, **L** lumber camp, **N** mining camp, **F** farm), **V** build military (**B** barracks, **A** archery range, **S** stable, **T** watch tower), **Esc** back, **S** stop.
+  - Villager: **B** opens the build menu, then **H** house, **M** mill, **Z** lumber camp, **G** mining camp, **F** farm, **B** barracks, **A** archery range, **L** stable, **T** watch tower (so **B Z** places a lumber camp). **Esc** back, **S** stop.
+  - **H** selects the Town Center, so **H C** trains a villager.
   - Production: **C** trains a building's first unit (villager, swordsman, archer, scout), **S** its second (spearman, knight); hold **Shift** to queue 5.
   - Research: **A** advance age, **W** wheelbarrow, **D** double-bit axe / deep shafts, **C** crop rotation, **F** forging / fletching.
   - Army: **A** attack-move, **S** stop, **Del** delete.

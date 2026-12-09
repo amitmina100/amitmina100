@@ -142,20 +142,20 @@ export class HUD {
       }
       if (units.some((u) => u.t === 'villager')) {
         if (this.page) {
-          for (const [type, key] of BUILD_MENU[this.page]) {
+          const list = [...BUILD_MENU.eco.map((x, i) => [...x, i]), ...BUILD_MENU.mil.map((x, i) => [...x, 5 + i])];
+          for (const [type, key, slot] of list) {
             const d = BUILDINGS[type];
             const locked = me.age < (d.age || 0);
             btns.push({
               icon: d.icon, key, label: d.name, cost: d.cost, locked, disabled: locked || !canAfford(res, d.cost),
               tip: `${d.name}${locked ? ` (requires ${AGES[d.age]})` : ''}`, desc: d.desc,
-              run: () => { this.page = null; this.g.input.startPlacing(type); },
+              run: () => { this.page = null; this.g.input.startPlacing(type); }, slot,
             });
           }
           btns.push({ icon: '↩', key: 'Escape', label: 'Back', tip: 'Back', run: () => { this.page = null; }, slot: 14 });
           return btns;
         }
-        btns.push({ icon: '🔨', key: 'B', label: 'Build', tip: 'Build economic building', desc: 'House, Mill, Lumber Camp, Mining Camp, Farm.', run: () => { this.page = 'eco'; } });
-        btns.push({ icon: '🏰', key: 'V', label: 'Build military', tip: 'Build military building', desc: 'Barracks, Archery Range, Stable, Watch Tower.', run: () => { this.page = 'mil'; } });
+        btns.push({ icon: '🔨', key: 'B', label: 'Build', tip: 'Build', desc: 'H house · M mill · Z lumber camp · G mining camp · F farm · B barracks · A archery range · L stable · T watch tower.', run: () => { this.page = 'build'; } });
         btns.push({ icon: '✋', key: 'S', label: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }), tip: 'Stop', slot: 13 });
       } else {
         btns.push({ icon: '⚔️', key: 'A', label: 'Attack-move', tip: 'Attack-move', desc: 'Move and fight anything on the way. Then click the ground.', run: () => this.g.input.startAttackMove() });
