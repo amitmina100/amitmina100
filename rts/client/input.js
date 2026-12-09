@@ -197,6 +197,12 @@ export class Input {
       }
       return;
     }
+    if (target && e.altKey && target.kind === 'building' && target.o === w.you && BUILDINGS[target.t].garrison && target.b >= 100) {
+      this.g.send({ c: 'garrison', ids: units.map((u) => u.id), target: target.id });
+      this.g.flashTarget(target, 'own');
+      this.g.sound('ack');
+      return;
+    }
     if (target && target.id !== units[0].id && (target.kind !== 'unit' || target.o !== w.you || (UNITS[target.t].animal && units.some((u) => u.t === 'villager')))) {
       this.g.send({ c: 'target', ids: units.map((u) => u.id), target: target.id });
       const enemy = target.o >= 0 && target.o !== w.you;

@@ -35,7 +35,7 @@ export class World {
     const now = performance.now();
     this.tick = s.tick;
     s.players.forEach((p, i) => {
-      Object.assign(this.players[i], { name: p.n, color: p.c, res: p.r, pop: p.p, cap: p.m, age: p.a, alive: p.al, techs: p.te, researching: p.rs, stats: p.st });
+      Object.assign(this.players[i], { name: p.n, color: p.c, res: p.r, pop: p.p, cap: p.m, age: p.a, alive: p.al, bell: !!p.bl, techs: p.te, researching: p.rs, stats: p.st });
     });
     for (const o of s.ents) {
       let e = this.ents.get(o.i);
@@ -56,9 +56,11 @@ export class World {
         this.emit('change', e);
       }
     }
+    const inside = new Set(s.gi || []);
     for (const id of s.rm) {
       const e = this.ents.get(id);
       if (!e) continue;
+      e.inside = inside.has(id); // went into a building rather than died
       if (e.kind !== 'unit') this.mark(e, T_FREE);
       this.ents.delete(id);
       this.emit('remove', e);

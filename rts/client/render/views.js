@@ -77,7 +77,7 @@ export class Views {
     this.views.delete(e.id);
     this.setRing(v, null);
     if (v.tree) { this.s3d.trees.remove(e); this.treeTiles.delete(e.tz * this.world.size + e.tx); return; }
-    if (e.kind === 'unit' && UNITS[e.t].animal) { this.s3d.scene.remove(v.group); return; } // its carcass replaces it
+    if (e.kind === 'unit' && (UNITS[e.t].animal || e.inside)) { this.s3d.scene.remove(v.group); return; } // a carcass replaces an animal; a sheltering unit just vanishes
     if (e.kind === 'unit' && v.group.visible) {
       this.dying.push({ v, t: 0, kind: 'unit' });
       return;

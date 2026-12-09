@@ -41,6 +41,8 @@ function sound(kind) {
       build: () => { tone(180, 0.1, 'triangle', 0.06, 0, 0.5); tone(240, 0.08, 'triangle', 0.04, 0.09, 0.5); },
       click: () => tone(900, 0.04, 'triangle', 0.025),
       done: () => { tone(523, 0.15, 'triangle', 0.04); tone(659, 0.15, 'triangle', 0.04, 0.1); tone(784, 0.25, 'triangle', 0.04, 0.2); },
+      bell: () => [0, 0.45, 0.9].forEach((d) => { tone(1046, 1.1, 'sine', 0.05, d); tone(1568, 0.8, 'sine', 0.02, d); tone(523, 1.2, 'triangle', 0.025, d); }),
+      allclear: () => { tone(784, 0.5, 'sine', 0.04); tone(1046, 0.7, 'sine', 0.04, 0.3); },
       alarm: () => { tone(440, 0.15, 'square', 0.03); tone(440, 0.15, 'square', 0.03, 0.25); },
       fanfare: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.3, 'triangle', 0.05, i * 0.12)),
     };
@@ -138,6 +140,10 @@ class Game {
         sound('alarm');
         this.alarmAt = { x: t.rx ?? t.x, z: t.rz ?? t.z, t: performance.now() };
       }
+    } else if (ev.e === 'bell' && ev.p === me) {
+      this.hud.notify('Town Bell! Villagers are taking shelter.', 'warn'); sound('bell');
+    } else if (ev.e === 'allclear' && ev.p === me) {
+      this.hud.notify('All clear: villagers are going back to work.', 'good'); sound('allclear');
     } else if (ev.e === 'convert' && ev.o === me) {
       if (performance.now() - (this.lastSheep || 0) > 4000) { this.hud.notify('Sheep found!', 'good'); sound('done'); }
       this.lastSheep = performance.now();

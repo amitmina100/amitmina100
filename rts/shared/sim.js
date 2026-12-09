@@ -31,6 +31,7 @@ export class Sim {
     this.tickN = 0;
     this.events = [];
     this.removed = [];
+    this.garrisoned = []; // ids that left the map this tick by going inside a building
     this.lastSig = new Map();
     this.projectiles = [];
     this.over = false;
@@ -41,7 +42,7 @@ export class Sim {
     this.players = players.slice(0, this.map.starts.length).map((p, i) => ({
       id: i, name: p.name || `Player ${i + 1}`, color: p.color || PLAYER_COLORS[i], ai: !!p.ai,
       res: { ...START_RES }, age: 0, pop: 0, cap: 0, techs: new Set(), researching: new Set(),
-      alive: true, resigned: false,
+      alive: true, resigned: false, bell: false,
       stats: { gathered: 0, trained: 0, killed: 0, lost: 0 },
     }));
 
@@ -134,7 +135,7 @@ export class Sim {
     const e = {
       id: this.nextId++, kind: 'building', type, owner, tx, tz, size: def.size,
       x: tx + def.size / 2, z: tz + def.size / 2, hp: complete ? def.hp : 1, maxHp: def.hp,
-      built: complete ? 1 : 0, queue: [], prog: 0, rally: null, cd: 0, housed: false,
+      built: complete ? 1 : 0, queue: [], prog: 0, rally: null, cd: 0, housed: false, garrison: [],
       food: def.farm ? def.food : 0, farmer: 0, farmerTick: -999,
     };
     this.ents.set(e.id, e);
@@ -294,6 +295,20 @@ export class Sim {
       case 'stop':
         for (const u of own(c.ids)) { u.order = { type: 'idle' }; u.path = null; }
         break;
+      case 'garrison': {
+        const b = this.ents.get(c.target);
+        if (!b || b.owner !== pid || !this.canHold(b)) break;
+        for (const u of own(c.ids)) { if (!isAnimal(u)) { u.order = { type: 'garrison', target: b.id }; u.path = null; u.stuck = 0; } }
+        break;
+      }
+      case 'ungarrison': {
+        const b = this.ents.get(c.id);
+        if (b && b.owner === pid && b.kind === 'building') this.eject(b, b.garrison.slice());
+        break;
+      }
+      case 'bell':
+        this.ringBell(pid, !p.bell);
+        break;
       case 'delete':
         for (const id of c.ids || []) {
           const e = this.ents.get(id);
@@ -304,6 +319,105 @@ export class Sim {
         p.resigned = true;
         for (const e of this.ents.values()) if (e.owner === pid) e.hp = 0;
         break;
+    }
+  }
+
+  // ---------- garrison and the Town Bell ----------
+  canHold(b) {
+    return b && b.kind === 'building' && b.built >= 1 && b.hp > 0 && (BUILDINGS[b.type].garrison || 0) > 0;
+  }
+  space(b, reserved) { return BUILDINGS[b.type].garrison - b.garrison.length - (reserved?.get(b.id) || 0); }
+
+  // Nearest own building with room inside, or null.
+  shelterFor(u, reserved) {
+    let best = null, bd = Infinity;
+    for (const b of this.buildings) {
+      if (b.owner !== u.owner || !this.canHold(b) || this.space(b, reserved) <= 0) continue;
+      const d = this.distToEnt(u.x, u.z, b) + (b.type === 'town_center' ? 0 : 3); // prefer the Town Center
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+
+  // Ring (on) or sound the all-clear (off). Villagers run inside the nearest Town Center or tower and
+  // go back to what they were doing afterwards.
+  ringBell(pid, on) {
+    const p = this.players[pid];
+    p.bell = on;
+    this.events.push({ e: on ? 'bell' : 'allclear', p: pid });
+    if (on) {
+      const reserved = new Map();
+      for (const u of this.units) {
+        if (u.owner !== pid || u.type !== 'villager' || u.hp <= 0 || u.order.type === 'garrison') continue;
+        const b = this.shelterFor(u, reserved);
+        if (!b) continue;
+        reserved.set(b.id, (reserved.get(b.id) || 0) + 1);
+        u.before = u.order;
+        u.order = { type: 'garrison', target: b.id, bell: true };
+        u.path = null; u.stuck = 0;
+      }
+    } else {
+      for (const b of this.buildings) if (b.owner === pid) this.eject(b, b.garrison.filter((u) => u.before));
+      for (const u of this.units) {
+        if (u.owner === pid && u.order.type === 'garrison' && u.order.bell) this.resume(u);
+      }
+    }
+  }
+
+  resume(u) {
+    const o = u.before;
+    u.before = null; u.path = null; u.stuck = 0;
+    u.order = o && o.type !== 'garrison' ? o : { type: 'idle' };
+    if (u.order.type === 'gather') { u.order.phase = null; u.order.drop = 0; }
+  }
+
+  doGarrison(u) {
+    let b = this.ents.get(u.order.target);
+    if (!this.canHold(b) || b.owner !== u.owner || this.space(b) <= 0) {
+      // full or gone: try the next shelter, else give up
+      b = this.shelterFor(u);
+      if (!b) { if (u.order.bell) this.resume(u); else u.order = { type: 'idle' }; return; }
+      u.order.target = b.id; u.path = null;
+    }
+    if (this.approach(u, b, UNITS[u.type].radius + 0.5)) this.enter(u, b);
+    else if (u.stuck >= 6) { if (u.order.bell) this.resume(u); else u.order = { type: 'idle' }; }
+  }
+
+  enter(u, b) {
+    // drop off what the villager carries if this building takes it
+    if (u.carryAmt > 0 && (BUILDINGS[b.type].drop || []).includes(u.carry)) {
+      const amt = Math.floor(u.carryAmt);
+      this.players[u.owner].res[u.carry] += amt;
+      this.players[u.owner].stats.gathered += amt;
+      u.carryAmt = 0; u.carry = '';
+    }
+    if (!u.order.bell) u.before = null;
+    u.order = { type: 'idle' };
+    u.path = null; u.anim = 'i';
+    u.inside = b.id;
+    b.garrison.push(u);
+    this.ents.delete(u.id);
+    this.removed.push(u.id);
+    this.garrisoned.push(u.id);
+    this.lastSig.delete(u.id);
+  }
+
+  // Put units back on the map next to the building.
+  eject(b, list) {
+    for (const u of list) {
+      const i = b.garrison.indexOf(u);
+      if (i < 0) continue;
+      b.garrison.splice(i, 1);
+      const [x, z] = this.exitSpot(b, u.before && u.before.lx !== undefined ? { x: u.before.lx, z: u.before.lz } : null);
+      u.x = x; u.z = z; u.px = x; u.pz = z;
+      u.inside = 0;
+      // out again before the client heard it went in: cancel the removal
+      const ri = this.removed.indexOf(u.id);
+      if (ri >= 0) { this.removed.splice(ri, 1); this.garrisoned.splice(this.garrisoned.indexOf(u.id), 1); }
+      this.ents.set(u.id, u);
+      this.units.push(u);
+      if (u.before) this.resume(u);
+      else if (b.rally) this.moveGroup([u], b.rally.x, b.rally.z, false);
     }
   }
 
@@ -595,6 +709,7 @@ export class Sim {
       case 'gather': this.doGather(u); break;
       case 'hunt': this.doHunt(u); break;
       case 'build': this.doBuild(u); break;
+      case 'garrison': this.doGarrison(u); break;
     }
   }
 
@@ -834,7 +949,20 @@ export class Sim {
 
   // ---------- buildings ----------
   spawnFrom(b, type, toward) {
-    const tgt = toward || b.rally || { x: this.size / 2, z: this.size / 2 };
+    const best = this.exitSpot(b, toward || b.rally);
+    const u = this.spawnUnit(b.owner, type, best[0], best[1]);
+    this.units.push(u);
+    if (b.rally) {
+      const rt = b.rally.target && this.ents.get(b.rally.target);
+      if (rt) this.orderTarget(u, rt);
+      else this.moveGroup([u], b.rally.x, b.rally.z, type !== 'villager');
+    }
+    return u;
+  }
+
+  // A free tile just outside a building, toward a point, avoiding crowds.
+  exitSpot(b, toward) {
+    const tgt = toward || { x: this.size / 2, z: this.size / 2 };
     let best = null, bd = Infinity;
     const x0 = b.tx - 1, z0 = b.tz - 1, x1 = b.tx + b.size, z1 = b.tz + b.size;
     for (let z = z0; z <= z1; z++)
@@ -847,18 +975,12 @@ export class Sim {
         if (d < bd) { bd = d; best = [x + 0.5, z + 0.5]; }
       }
     if (!best) best = this.nearestFree(b.x, b.z + b.size);
-    const u = this.spawnUnit(b.owner, type, best[0], best[1]);
-    this.units.push(u);
-    if (b.rally) {
-      const rt = b.rally.target && this.ents.get(b.rally.target);
-      if (rt) this.orderTarget(u, rt);
-      else this.moveGroup([u], b.rally.x, b.rally.z, type !== 'villager');
-    }
-    return u;
+    return best;
   }
 
   updateBuilding(b) {
     if (b.built < 1) return;
+    if (b.garrison.length && this.tickN % 20 === 0) for (const u of b.garrison) u.hp = Math.min(u.maxHp, u.hp + 1);
     const def = BUILDINGS[b.type];
     const p = this.players[b.owner];
     if (b.queue.length) {
@@ -892,7 +1014,14 @@ export class Sim {
         const en = this.findEnemy(b, def.attack.range + fl, false);
         if (en) {
           b.cd = def.attack.cd;
-          this.strike(b, en, def.attack.atk + fl, true, null);
+          // one arrow, plus one for every unit sheltering inside
+          const n = 1 + b.garrison.length;
+          const targets = [en];
+          if (n > 1) this.unitsNear(b.x, b.z, def.attack.range + fl + b.size / 2, (u) => {
+            if (u !== en && u.owner >= 0 && u.owner !== b.owner && u.hp > 0 && !isAnimal(u) && targets.length < 4 &&
+              this.distToEnt(u.x, u.z, b) <= def.attack.range + fl) targets.push(u);
+          });
+          for (let k = 0; k < n; k++) this.strike(b, targets[k % targets.length], def.attack.atk + fl, true, null);
         }
       }
     }
@@ -907,6 +1036,7 @@ export class Sim {
       if (e.kind === 'unit') { this.units.push(e); if (!isAnimal(e)) this.players[e.owner].pop++; }
       else if (e.kind === 'building') {
         this.buildings.push(e);
+        this.players[e.owner].pop += e.garrison.length;
         if (e.built >= 1) this.players[e.owner].cap += BUILDINGS[e.type].pop || 0;
       }
     }
@@ -946,6 +1076,7 @@ export class Sim {
         this.events.push({ e: 'die', i: e.id, t: e.type, o: e.owner, x: r2(e.x), z: r2(e.z) });
       } else {
         const p = this.players[e.owner];
+        this.eject(e, e.garrison.slice());
         for (const q of e.queue) {
           if (q.kind === 'tech') p.researching.delete(q.type);
         }
@@ -1014,7 +1145,7 @@ export class Sim {
       return {
         i: e.id, t: e.type, o: e.owner, x: e.x, z: e.z, h: Math.ceil(e.hp), b: Math.floor(e.built * 100),
         q: e.queue.map((q) => q.type), p: Math.floor((e.prog / total) * 100), hs: e.housed ? 1 : 0,
-        r: e.rally ? [r2(e.rally.x), r2(e.rally.z)] : 0, f: Math.ceil(e.food),
+        r: e.rally ? [r2(e.rally.x), r2(e.rally.z)] : 0, f: Math.ceil(e.food), g: e.garrison.length,
       };
     }
     if (e.type === 'carcass') return { i: e.id, t: e.type, o: -1, x: e.x, z: e.z, m: Math.ceil(e.amount), an: e.an, a: r2(e.angle) };
@@ -1038,11 +1169,12 @@ export class Sim {
       tick: this.tickN,
       players: this.players.map((p) => ({
         n: p.name, c: p.color, r: [p.res.food, p.res.wood, p.res.gold, p.res.stone].map(Math.floor),
-        p: p.pop, m: p.cap, a: p.age, al: p.alive, te: [...p.techs], rs: [...p.researching], st: p.stats,
+        p: p.pop, m: p.cap, a: p.age, al: p.alive, bl: p.bell ? 1 : 0, te: [...p.techs], rs: [...p.researching], st: p.stats,
       })),
-      ents, rm: this.removed, ev: this.events, over: this.over, winner: this.winner,
+      ents, rm: this.removed, gi: this.garrisoned, ev: this.events, over: this.over, winner: this.winner,
     };
     this.removed = [];
+    this.garrisoned = [];
     this.events = [];
     return snap;
   }

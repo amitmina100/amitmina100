@@ -30,6 +30,11 @@ function sections() {
       [k('Shift') + ' + key', 'Queue 5 at once (also Shift-click)'],
     ] },
     { title: 'Research', rows: techRows },
+    { title: 'Defence', rows: [
+      [k('B'), 'Ring the Town Bell (Town Center selected); again for the all clear'],
+      [k('U'), 'Ungarrison: send everyone out of the selected building'],
+      [k('Alt') + ' + right-click', 'Garrison selected units in a Town Center or Watch Tower'],
+    ] },
     { title: 'Army', rows: [
       [k('A'), 'Attack-move, then click the ground'],
       [k('S'), 'Stop'],

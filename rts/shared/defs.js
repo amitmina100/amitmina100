@@ -75,8 +75,8 @@ export const BUILDINGS = {
     name: 'Town Center', icon: '🏰', size: 4, hp: 2400, armor: [3, 8], los: 9, pop: 5,
     cost: { wood: 275, stone: 100 }, time: 120, drop: ['food', 'wood', 'gold', 'stone'],
     trains: ['villager'], research: ['iron_age', 'wheelbarrow'],
-    attack: { atk: 5, range: 7, cd: 2 }, buildable: false,
-    desc: 'Trains villagers, accepts all resources and advances your age.',
+    attack: { atk: 5, range: 7, cd: 2 }, garrison: 15, buildable: false,
+    desc: 'Trains villagers, accepts all resources and advances your age. Ring the Town Bell (B) to shelter villagers inside: each one adds an arrow.',
   },
   house: {
     name: 'House', icon: '🏠', size: 2, hp: 550, armor: [1, 7], los: 3, pop: 5,
@@ -117,8 +117,8 @@ export const BUILDINGS = {
   },
   tower: {
     name: 'Watch Tower', icon: '🗼', size: 2, hp: 900, armor: [2, 7], los: 10, age: 1,
-    cost: { wood: 50, stone: 125 }, time: 40, attack: { atk: 6, range: 8, cd: 2 },
-    desc: 'Shoots arrows at nearby enemies.',
+    cost: { wood: 50, stone: 125 }, time: 40, attack: { atk: 6, range: 8, cd: 2 }, garrison: 5,
+    desc: 'Shoots arrows at nearby enemies. Units inside add an arrow each.',
   },
 };
 

@@ -90,13 +90,14 @@ export class HUD {
           extra = `<div class="queue">${items}</div>${e.hs ? '<div class="warn-text">Need more houses!</div>' : ''}`;
         }
         if (BUILDINGS[e.t].farm && e.b >= 100) extra += `<div class="carry">Food left: ${e.f}</div>`;
-        if (BUILDINGS[e.t].attack) stats = `<span title="Attack">🏹 ${BUILDINGS[e.t].attack.atk}</span>`;
+        if (BUILDINGS[e.t].attack) stats = `<span title="Attack">🏹 ${BUILDINGS[e.t].attack.atk}</span>${e.b >= 100 && BUILDINGS[e.t].garrison ? `<span title="Arrows per volley: one, plus one per unit inside">➶ ${1 + (e.g || 0)}</span>` : ''}`;
+        if (BUILDINGS[e.t].garrison && e.b >= 100) extra += `<div class="carry" title="Units sheltering inside">🛖 Inside: ${e.g || 0} / ${BUILDINGS[e.t].garrison}</div>`;
         if (BUILDINGS[e.t].pop) stats += `<span title="Population">🏠 +${BUILDINGS[e.t].pop}</span>`;
       } else {
         extra = `<div class="carry">${RESOURCES[e.t].res}: ${e.m}</div>`;
       }
       const hp = e.kind !== 'resource' ? `<div class="hpbar"><div style="width:${Math.max(0, (e.h / (def.hp || 1)) * 100)}%"></div><span>${e.h} / ${def.hp}</span></div>` : '';
-      const sig = JSON.stringify([e.id, e.h, e.n, e.b, e.q, e.p, e.hs, e.f, e.m]);
+      const sig = JSON.stringify([e.id, e.h, e.n, e.b, e.q, e.p, e.hs, e.f, e.m, e.g]);
       if (sig === this.infoSig) return;
       this.infoSig = sig;
       el.innerHTML = `<div class="single">
@@ -182,6 +183,14 @@ export class HUD {
       const busy = me.researching.includes(t);
       const locked = me.age < (td.age || 0);
       btns.push({ icon: td.icon, key: TECH_KEYS[t], label: td.name, cost: td.cost, locked, disabled: busy || locked || !canAfford(res, td.cost), tip: td.name + (busy ? ' (researching)' : locked ? ` (requires ${AGES[td.age]})` : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
+    }
+    if (b.t === 'town_center') {
+      btns.push(me.bell
+        ? { icon: '🔕', key: 'B', label: 'All Clear', tip: 'All Clear', desc: 'Villagers leave shelter and go back to what they were doing.', run: () => this.g.send({ c: 'bell' }), slot: 10 }
+        : { icon: '🔔', key: 'B', label: 'Ring Town Bell', tip: 'Ring Town Bell', desc: 'All your villagers run into the nearest Town Center or Watch Tower. Each one inside adds an arrow. Press again for the all clear.', run: () => this.g.send({ c: 'bell' }), slot: 10 });
+    }
+    if (d.garrison && b.g > 0) {
+      btns.push({ icon: '🚪', key: 'U', label: 'Ungarrison', tip: 'Ungarrison', desc: 'Send everyone inside back out.', run: () => this.g.send({ c: 'ungarrison', id: b.id }), slot: 11 });
     }
     btns.push({ icon: '🗑️', key: 'Delete', label: 'Delete', tip: 'Delete building', run: () => { if (this.g.confirmTwice('delete' + b.id, `Press again to delete the ${d.name}`)) this.g.send({ c: 'delete', ids: [b.id] }); }, slot: 14 });
     return btns;
