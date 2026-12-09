@@ -167,7 +167,7 @@ Write one line per item, in exactly this form:
 Use one tag from the glossary per line.
 - "shown": what the conversation has clearly shown.
 - "not shown yet": what the team would want to know that hasn't come up; cover the tags the conversation hasn't touched.
-- "open thread": something they mentioned that nobody followed up (tag it [callback]).
+- "open thread": something they mentioned in an earlier topic of the interview, not the one being discussed now, that nobody followed up (tag it [callback]).
 - "doesn't fit yet": two things they said that don't match and haven't been cleared up (tag it [mismatch]); leave it out if they already explained it.
 Write 6 to 10 lines, shown first. No other text.
 
@@ -218,7 +218,7 @@ Reconcile the two. Given the live understanding and the last question and answer
 
 Both brains tag everything with the same tags, explained in the glossary below. Use them to match what the forward brain says is happening, or missing, with the options the background brain offers.
 
-If their answer only added detail or repeated, pick an option on a different topic from the last question, to fill something the forward brain marks not shown yet.
+If their answer added detail or repeated, don't pick [follow-up], [callback], [decisions] or [technical skills]: pick from the other tags, to fill something the forward brain marks not shown yet.
 
 Reply with ONLY JSON: {"pick": "option N"}
 
