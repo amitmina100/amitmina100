@@ -281,7 +281,8 @@ async function turn(req, res) {
 
   try {
     // Question pool: the interviewer chooses one of the questions its background mind suggested.
-    if (Array.isArray(body.pool) && body.pool.length && !(body.meta?.elapsedMin >= body.meta?.durationMin)) {
+    // In the last 2 minutes (and when time is up) the single prompt closes the interview instead.
+    if (Array.isArray(body.pool) && body.pool.length && !(body.meta?.elapsedMin >= (body.meta?.durationMin ?? 20) - 2)) {
       await pickTurn(body, send);
       return res.end();
     }
@@ -349,6 +350,7 @@ async function turn(req, res) {
     send("final", {
       decision, say,
       ...(move ? { planned: move.kind, followed_plan: state.followed_plan !== false } : {}),
+      ...(Array.isArray(body.pool) && body.pool.length ? { pool_skipped: "the last 2 minutes: the closing prompt decided, not the pool" } : {}),
       question_id: state.question_id || null,
       // Briefing items the interviewer used this turn (a tension, a market insight).
       used: Array.isArray(state.used) ? state.used.filter((t) => typeof t === "string").slice(0, 4) : [],

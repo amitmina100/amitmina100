@@ -163,7 +163,7 @@ function interviewerBoxes(e) {
   const mv = g.move;
   const pk = r.picked;
   const poolBox = g.pool ? `<div class="box" style="grid-column:1/-1"><h4>Question pool: ${g.pool.length} questions${pk ? ` · picked <b>${esc(pk.id)}</b> (${esc(pk.from)} · ${esc(pk.tag)})` : ""}</h4>${
-    pk?.why ? `<p class="muted small">Why: ${esc(pk.why)}</p>` : ""}${pk?.link_dropped ? `<p class="muted small">Link dropped (it rated the candidate): "${esc(pk.link_dropped)}"</p>` : ""}${
+    pk?.why ? `<p class="muted small">Why: ${esc(pk.why)}</p>` : ""}${r.pool_skipped ? `<p class="muted small">Not used: ${esc(r.pool_skipped)}</p>` : ""}${pk?.link_dropped ? `<p class="muted small">Link dropped (it rated the candidate): "${esc(pk.link_dropped)}"</p>` : ""}${
     g.pool.map((o) => `<p>${pk?.id === o.id ? `<span class="st applied">picked</span> ` : ""}<b>${esc(o.id)}</b> <span class="muted">${esc(o.from)} · ${esc(o.tag)}${(g.fresh || []).includes(o.from) ? "" : " · from before this answer"}</span> ${esc(o.q)}</p>`).join("")}${
     pk?.id === "own" ? `<p><span class="st applied">own question</span> ${esc(pk.question)}</p>` : ""}${
     g.understanding ? `<details class="msg" data-key="${e.id}:understanding" ${dOpen(`${e.id}:understanding`, false)}><summary><b>Live understanding it was given</b></summary><p class="small">${esc(g.understanding)}</p></details>` : ""}</div>` : "";

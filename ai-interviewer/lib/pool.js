@@ -65,13 +65,13 @@ Return ONLY JSON: {"questions": [{"q": "...", "tag": "another area|person", "why
   },
   plan: {
     tags: ["another area"],
-    system: `You are the part of an interviewer's mind that keeps track of what the hiring team still needs to hear about, in a live voice interview. From the plan, pick the most useful question that hasn't been asked or covered yet (prefer areas with little evidence), and write it with a short, natural bridge from the conversation. Suggest 1 question, tag "another area", and give its plan question id.
+    system: `You are the part of an interviewer's mind that keeps track of what the hiring team still needs to hear about, in a live voice interview. From the plan, pick the most useful question that hasn't been asked or covered yet (prefer areas with little evidence), and write it with a short, natural bridge from the conversation. With less than a third of the interview left, suggest the most important area the team still has no evidence on. Suggest 1 question, tag "another area", and give its plan question id.
 ${RULES}
 Return ONLY JSON: {"questions": [{"q": "...", "tag": "another area", "why": "under 10 words", "question_id": "q3"}]}`,
   },
 };
 
-export function suggestMessages({ source, profile = "", plan = {}, transcript = [], notes = {}, director = null, asked = [], coverage = [], profileMap = "", briefing = "" }) {
+export function suggestMessages({ source, profile = "", plan = {}, transcript = [], notes = {}, director = null, asked = [], coverage = [], profileMap = "", briefing = "", elapsedMin = 0, durationMin = 20 }) {
   const s = SOURCES[source];
   const parts = [`<profile>\n${str(profile, 12000) || str(plan.candidate_summary, 1500)}\n</profile>`];
   if (source === "profile") parts.push(`<background>\n${str(profileMap, 6000) || "(use the profile)"}\n</background>`);
@@ -79,6 +79,7 @@ export function suggestMessages({ source, profile = "", plan = {}, transcript = 
   if (source === "plan") {
     const askedSet = new Set(asked);
     const cov = Object.fromEntries((coverage || []).map((c) => [c.focus_area_id, c.evidence]));
+    parts.push(`<time>${Number(elapsedMin).toFixed(1)} of ${durationMin} minutes used</time>`);
     parts.push(`<plan>\nFocus areas:\n${(plan.focus_areas || []).map((f) => `- ${f.id} ${f.name}: evidence ${cov[f.id] ?? 0}/3`).join("\n")}\nQuestions:\n${(plan.questions || []).map((q) => `- ${q.id} (${q.focus_area_id}${askedSet.has(q.id) ? ", already asked" : ""}): ${q.text}`).join("\n")}\n</plan>`);
   }
   if (source === "memory") {
@@ -154,7 +155,6 @@ export function pickMessages({ pool = [], understanding = "", transcript = [], e
       content: `<live_understanding>\n${str(understanding, 3000) || "(not formed yet: the conversation has just started)"}\n</live_understanding>
 <last_question>${lastQ?.text || ""}</last_question>
 <last_answer>${lastA?.role === "candidate" ? lastA.text : ""}</last_answer>
-<time>${Number(elapsedMin).toFixed(1)} of ${durationMin} minutes</time>
 <options>\n${pool.map((o) => `${o.id} · ${o.from} · ${o.tag} · ${o.q}`).join("\n")}\n</options>`,
     },
   ];

@@ -63,7 +63,7 @@ export function createPool({ S, agents, elapsedMin, onChange = () => {} }) {
     if (P.running.has(source)) return P.running.get(source);
     const mine = P.seq;
     const p = call(`ideas:${source}`, {
-      source, profile: S.profile, plan: S.plan, transcript, notes: notes(), director: director(),
+      source, profile: S.profile, plan: S.plan, transcript, notes: notes(), director: director(), elapsedMin: elapsedMin(), durationMin: S.durationMin,
       profileMap: S.profileMap || null, briefing: source === "market" ? S.briefing || "" : "",
       asked: [...(S.asked || [])], coverage: S.coverage,
     }, phase)
