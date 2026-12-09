@@ -1,0 +1,30 @@
+{
+  "model": "amit-6e86/resume-fit-v1",
+  "n": 150,
+  "accuracy": 0.36,
+  "per_label_recall": {
+    "No Fit": 0.1,
+    "Potential Fit": 0.0,
+    "Good Fit": 0.98
+  },
+  "confusion": {
+    "No Fit": {
+      "No Fit": 5,
+      "Potential Fit": 0,
+      "Good Fit": 45,
+      "Unparsed": 0
+    },
+    "Potential Fit": {
+      "No Fit": 4,
+      "Potential Fit": 0,
+      "Good Fit": 46,
+      "Unparsed": 0
+    },
+    "Good Fit": {
+      "No Fit": 1,
+      "Potential Fit": 0,
+      "Good Fit": 49,
+      "Unparsed": 0
+    }
+  }
+}
