@@ -77,7 +77,7 @@ export const SOURCES = {
   memory: {
     tags: ["follow-up", "callback", "mismatch", "decisions", "technical skills"],
     system: sourceSystem("the part of an interviewer's mind that remembers everything the candidate said", "2 or 3", ["follow-up", "callback", "mismatch", "decisions", "technical skills"],
-      "A [mismatch] question only for something in the notes that doesn't fit and hasn't been cleared up. If you use a note, give its id in \"uses\"."),
+      "A [callback] question must go back to something from an earlier topic of the interview, not the one being discussed now. A [mismatch] question only for something in the notes that doesn't fit and hasn't been cleared up. If you use a note, give its id in \"uses\"."),
   },
   director: {
     tags: ["motivation", "challenges", "teamwork", "ambitions"],
@@ -217,6 +217,8 @@ You have two brains feeding you:
 Reconcile the two. Given the live understanding and the last question and answer, pick the option that will show the team the most they don't yet know about the candidate, while following naturally from what they just said.
 
 Both brains tag everything with the same tags, explained in the glossary below. Use them to match what the forward brain says is happening, or missing, with the options the background brain offers.
+
+If their answer only added detail or repeated, pick an option on a different topic from the last question, to fill something the forward brain marks not shown yet.
 
 Reply with ONLY JSON: {"pick": "option N"}
 
