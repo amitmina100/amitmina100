@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sampleHeight, WATER_LEVEL } from '../../shared/map.js';
+import { addGround } from './ground.js';
+import { treeGeometries } from './assets.js';
+import { Post } from './post.js';
 
 // ---------- fog of war shared by every world material ----------
 export const fogUniforms = {
@@ -37,72 +40,6 @@ export function applyFog(mat) {
 }
 
 const tmpV = new THREE.Vector3();
-
-// A tileable texture of short grass blades, drawn once in a canvas. It is a near-white
-// multiplier: the terrain's vertex colours give the hue, this gives the fine detail.
-function grassTexture() {
-  const N = 512, cv = document.createElement('canvas');
-  cv.width = cv.height = N;
-  const g = cv.getContext('2d');
-  let seed = 1234567;
-  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  g.fillStyle = 'rgb(214,220,200)';
-  g.fillRect(0, 0, N, N);
-  // soft mottling
-  for (let i = 0; i < 260; i++) {
-    const x = rnd() * N, y = rnd() * N, r = 18 + rnd() * 50, l = 150 + rnd() * 105;
-    const grd = g.createRadialGradient(x, y, 0, x, y, r);
-    grd.addColorStop(0, `rgba(${l - 8},${l},${l - 25},0.45)`);
-    grd.addColorStop(1, `rgba(${l - 8},${l},${l - 25},0)`);
-    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
-      g.save(); g.translate(ox, oy); g.fillStyle = grd; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.restore();
-    }
-  }
-  // blades: short strokes leaning roughly one way, light tips and dark roots
-  g.lineCap = 'round';
-  for (let i = 0; i < 9000; i++) {
-    const x = rnd() * N, y = rnd() * N, len = 7 + rnd() * 12, a = -1.9 + (rnd() - 0.5) * 1.2;
-    const dark = rnd() < 0.5;
-    const l = dark ? 120 + rnd() * 50 : 225 + rnd() * 30;
-    const warm = (rnd() - 0.5) * 30;
-    g.strokeStyle = `rgba(${Math.min(255, l + warm)},${Math.min(255, l + 10)},${Math.max(0, l - 30 - warm)},${dark ? 0.55 : 0.6})`;
-    g.lineWidth = 1.4 + rnd() * 1.8;
-    const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
-    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
-      if (x + ox < -12 || x + ox > N + 12 || y + oy < -12 || y + oy > N + 12) continue;
-      g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x2 + ox, y2 + oy); g.stroke();
-    }
-  }
-  const t = new THREE.CanvasTexture(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  t.generateMipmaps = true;
-  return t;
-}
-
-// Multiply the grass texture into a terrain material at two scales (so the tiling does not show),
-// fading it on slopes and shores where the ground is rock or sand.
-function addGrassDetail(mat) {
-  const tex = grassTexture();
-  const prev = mat.onBeforeCompile;
-  mat.onBeforeCompile = (sh, r) => {
-    prev(sh, r);
-    sh.uniforms.uGrass = { value: tex };
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGW;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGW;\nuniform sampler2D uGrass;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 g1 = texture2D(uGrass, vGW.xz / 4.3).rgb;
-        vec3 g2 = texture2D(uGrass, vGW.xz / 11.7 + vec2(0.37, 0.71)).rgb;
-        vec3 gd = g1 * g2 * 1.25;
-        float green = smoothstep(0.0, 0.08, diffuseColor.g - diffuseColor.r);
-        diffuseColor.rgb *= mix(vec3(0.93), gd * 1.26, 0.3 + 0.55 * green);`);
-  };
-  mat.customProgramCacheKey = () => 'fogofwar-grass';
-}
 
 export class Scene3D {
   constructor(canvas, world) {
@@ -147,12 +84,14 @@ export class Scene3D {
     this.buildWater();
     this.trees = new TreeField(this);
     this.decor = new Decor(this);
+    this.post = new Post(this.renderer, scene, this.camera);
     this.resize();
   }
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
+    if (this.post) this.post.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -165,7 +104,6 @@ export class Scene3D {
     geo.rotateX(-Math.PI / 2);
     geo.translate(S / 2, 0, S / 2);
     const pos = geo.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
     // forest density per tile for darker ground under trees
     const forest = new Float32Array(S * S);
     for (const r of map.resources) if (r.type === 'tree') {
@@ -174,6 +112,29 @@ export class Scene3D {
         if (x >= 0 && z >= 0 && x < S && z < S) forest[z * S + x] += dx === 0 && dz === 0 ? 0.5 : 0.12;
       }
     }
+    // blur the forest density so the forest floor fades out instead of stopping at a tile edge
+    {
+      const tmp = new Float32Array(S * S);
+      for (let pass = 0; pass < 2; pass++) {
+        for (let z = 0; z < S; z++) for (let x = 0; x < S; x++) {
+          let sum = 0, wsum = 0;
+          for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx, nz = z + dz;
+            if (nx < 0 || nz < 0 || nx >= S || nz >= S) continue;
+            const w = dx && dz ? 0.5 : dx || dz ? 1 : 2;
+            sum += forest[nz * S + nx] * w; wsum += w;
+          }
+          tmp[z * S + x] = sum / wsum;
+        }
+        forest.set(tmp);
+      }
+    }
+    const forestAt = (x, z) => { // bilinear between tile centres
+      const fx = Math.min(S - 1.001, Math.max(0, x - 0.5)), fz = Math.min(S - 1.001, Math.max(0, z - 0.5));
+      const x0 = Math.floor(fx), z0 = Math.floor(fz), u = fx - x0, v = fz - z0;
+      const x1 = Math.min(S - 1, x0 + 1), z1 = Math.min(S - 1, z0 + 1);
+      return (forest[z0 * S + x0] * (1 - u) + forest[z0 * S + x1] * u) * (1 - v) + (forest[z1 * S + x0] * (1 - u) + forest[z1 * S + x1] * u) * v;
+    };
     const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
     const vnoise = (x, z) => {
       const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
@@ -181,11 +142,6 @@ export class Scene3D {
       const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1);
       return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
     };
-    // lush meadow greens; the fine detail comes from the grass texture below
-    const cGrass1 = new THREE.Color(0x4c7a20), cGrass2 = new THREE.Color(0x669429), cDry = new THREE.Color(0x8a9640);
-    const cForest = new THREE.Color(0x355a18), cSand = new THREE.Color(0xd2bf8a), cWet = new THREE.Color(0x7d6f4e);
-    const cDirt = new THREE.Color(0x8a7a4c), cRock = new THREE.Color(0x837a6a);
-    const c = new THREE.Color();
     // distance (in tiles) from each tile to the nearest water, for beaches only along real shores
     const shore = new Float32Array(S * S).fill(99);
     const sq = [];
@@ -209,35 +165,102 @@ export class Scene3D {
     }
     geo.computeVertexNormals();
     const nrm = geo.attributes.normal;
+    // splat weights: A = (dry grass, dirt, forest floor, rock), B = (sand, wet, shade)
+    const A = (this.splatA = new Float32Array(pos.count * 4));
+    const B = (this.splatB = new Float32Array(pos.count * 3));
+    const clamp01 = (v) => Math.min(1, Math.max(0, v));
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), h = heights[i];
-      const n1 = vnoise(x * 0.15, z * 0.15), n2 = vnoise(x * 0.6 + 40, z * 0.6 + 40);
-      c.copy(cGrass1).lerp(cGrass2, n1);
-      c.lerp(cDry, Math.max(0, n2 - 0.7) * 1.2);
       const tx = Math.min(S - 1, Math.max(0, Math.floor(x))), tz = Math.min(S - 1, Math.max(0, Math.floor(z)));
-      c.lerp(cForest, Math.min(0.85, forest[tz * S + tx]));
-      let sd = Infinity;
-      for (const s of map.starts) sd = Math.min(sd, Math.hypot(x - s.x, z - s.z));
-      if (sd < 7) c.lerp(cDirt, (1 - sd / 7) * 0.28 * (0.6 + n2 * 0.4));
-      const slope = 1 - nrm.getY(i);
-      c.lerp(cRock, Math.min(0.8, Math.max(0, slope - 0.05) * 5));
+      const n1 = vnoise(x * 0.09 + 11, z * 0.09 + 5), n2 = vnoise(x * 0.35 + 40, z * 0.35 + 40);
       const sh = shore[tz * S + tx];
-      if (h < 0.45 && sh < 3) c.lerp(cSand, Math.min(1, (0.45 - h) / 0.25) * Math.min(1, (3 - sh) / 1.5));
-      if (h < 0.05) c.lerp(cWet, Math.min(1, (0.05 - h) / 0.4));
-      const jitter = 0.97 + hash(x * 3.1, z * 2.7) * 0.05;
-      colors[i * 3] = c.r * jitter; colors[i * 3 + 1] = c.g * jitter; colors[i * 3 + 2] = c.b * jitter;
+      const slope = 1 - nrm.getY(i);
+      // dry meadow in broad patches, mostly away from water
+      let dry = clamp01((n1 - 0.5) * 2.2) * 0.75 * clamp01((sh - 3) / 5) + clamp01((n2 - 0.78) * 3) * 0.4;
+      // bare earth: trodden ground round each starting town centre, and the odd patch
+      let sd = Infinity;
+      for (const st of map.starts) sd = Math.min(sd, Math.hypot(x - st.x, z - st.z));
+      let dirt = clamp01((7.5 - sd) / 4) * (0.55 + n2 * 0.45) + clamp01((n2 - 0.86) * 4) * 0.35;
+      const fo = forestAt(x, z);
+      let forestW = clamp01((fo * 1.9 - 0.08) * (0.75 + n2 * 0.5));
+      const rock = clamp01((slope - 0.05) * 6);
+      const sand = h < 0.5 && sh < 3.5 ? clamp01((0.5 - h) / 0.25) * clamp01((3.5 - sh) / 1.5) : 0;
+      const wet = clamp01((0.08 - h) / 0.35) * 0.7;
+      // only one hundred per cent to share out: later layers take from earlier ones
+      const total = dry + dirt + forestW + rock + sand;
+      const k = total > 1 ? 1 / total : 1;
+      A[i * 4] = dry * k; A[i * 4 + 1] = dirt * k; A[i * 4 + 2] = forestW * k; A[i * 4 + 3] = rock * k;
+      B[i * 3] = sand * k; B[i * 3 + 1] = wet;
+      B[i * 3 + 2] = Math.min(0.35, fo * 0.3); // canopy shade
     }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const mat = applyFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }));
-    addGrassDetail(mat);
+    geo.setAttribute('aSplatA', new THREE.BufferAttribute(A, 4).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('aSplatB', new THREE.BufferAttribute(B, 3).setUsage(THREE.DynamicDrawUsage));
+    this.terrainR = R;
+    const mat = addGround(applyFog(new THREE.MeshStandardMaterial({ roughness: 0.97, metalness: 0 })));
     const mesh = (this.terrain = new THREE.Mesh(geo, mat));
     mesh.receiveShadow = true;
     this.scene.add(mesh);
 
     // a skirt of dark ground around the map so the edge doesn't float in space
     const skirt = new THREE.Mesh(new THREE.PlaneGeometry(S * 3, S * 3).rotateX(-Math.PI / 2).translate(S / 2, -0.4, S / 2),
-      applyFog(new THREE.MeshStandardMaterial({ color: 0x2f4a20, roughness: 1 })));
+      applyFog(new THREE.MeshStandardMaterial({ color: 0x1f2a12, roughness: 1 })));
     this.scene.add(skirt);
+  }
+
+  // Raise one splat channel around (x, z) towards `to`, fading over `r` tiles.
+  // ch: 1 = dirt (A.y), 'shade' = darkening (B.z).
+  paint(x, z, r, to, ch = 1, soft = 0.6) {
+    const S = this.S, R = this.terrainR, N = S * R + 1;
+    const A = this.splatA, B = this.splatB;
+    const x0 = Math.max(0, Math.floor((x - r) * R)), x1 = Math.min(N - 1, Math.ceil((x + r) * R));
+    const z0 = Math.max(0, Math.floor((z - r) * R)), z1 = Math.min(N - 1, Math.ceil((z + r) * R));
+    let changed = false;
+    for (let vz = z0; vz <= z1; vz++) for (let vx = x0; vx <= x1; vx++) {
+      const d = Math.hypot(vx / R - x, vz / R - z);
+      if (d > r) continue;
+      const f = Math.min(1, (r - d) / (r * soft)) * to;
+      const i = vz * N + vx;
+      if (ch === 'shade') { if (B[i * 3 + 2] < f) { B[i * 3 + 2] = f; changed = true; } continue; }
+      const cur = A[i * 4 + ch];
+      if (cur >= f) continue;
+      // make room by scaling the other layers down
+      const add = f - cur;
+      let others = A[i * 4] + A[i * 4 + 1] + A[i * 4 + 2] + A[i * 4 + 3] + B[i * 3] - cur;
+      const room = 1 - others - cur;
+      if (add > room && others > 0) {
+        const k = Math.max(0, (1 - f) / others);
+        for (let c = 0; c < 4; c++) if (c !== ch) A[i * 4 + c] *= k;
+        B[i * 3] *= k;
+      }
+      A[i * 4 + ch] = f;
+      changed = true;
+    }
+    if (changed) this.splatDirty = true;
+  }
+
+  // a building wears the ground around it to bare earth and shades its base
+  groundUnderBuilding(x, z, size, farm) {
+    if (farm) { this.paint(x, z, size * 0.75, 0.55); return; }
+    this.paint(x, z, size * 0.5 + 1.6, 0.85, 1, 0.55);
+    this.paint(x, z, size * 0.5 + 0.5, 0.28, 'shade', 0.5);
+  }
+
+  // feet slowly trample grass into paths
+  wear(x, z, amount) {
+    const R = this.terrainR, N = this.S * R + 1;
+    const vx = Math.round(x * R), vz = Math.round(z * R);
+    if (vx < 0 || vz < 0 || vx >= N || vz >= N) return;
+    const i = vz * N + vx;
+    const cur = this.splatA[i * 4 + 1];
+    if (cur < 0.7) this.paint(x, z, 0.9, Math.min(0.7, cur + amount), 1, 1);
+  }
+
+  flushGround() {
+    if (!this.splatDirty) return;
+    this.splatDirty = false;
+    const g = this.terrain.geometry;
+    g.attributes.aSplatA.needsUpdate = true;
+    g.attributes.aSplatB.needsUpdate = true;
   }
 
   buildWater() {
@@ -378,74 +401,76 @@ export class Scene3D {
   render(time) {
     this.waterUniforms.uTime.value = time;
     this.updateCamera();
-    this.renderer.render(this.scene, this.camera);
+    this.post.render(this.scene, this.camera);
   }
 }
 
 // ---------- forests: instanced trees ----------
+// One instanced mesh per tree variant. The Blender trees (art/blender/trees.py) carry their own
+// painted, ambient-occluded vertex colours; a per-tree tint adds variety. Without them the old
+// cone and blob trees are used.
 export class TreeField {
   constructor(s3d) {
     this.s3d = s3d;
     const max = 4000;
-    const trunkGeo = new THREE.CylinderGeometry(0.05, 0.09, 0.6, 5).translate(0, 0.3, 0);
-    const pineGeo = mergeGeometries([
-      new THREE.ConeGeometry(0.48, 0.75, 7).translate(0, 0.75, 0),
-      new THREE.ConeGeometry(0.38, 0.65, 7).translate(0, 1.1, 0),
-      new THREE.ConeGeometry(0.26, 0.55, 7).translate(0, 1.42, 0),
-    ].map((g) => g.toNonIndexed()));
-    const oakGeo = mergeGeometries([
-      new THREE.IcosahedronGeometry(0.42, 0).translate(0, 0.95, 0),
-      new THREE.IcosahedronGeometry(0.3, 0).translate(0.22, 0.8, 0.1),
-      new THREE.IcosahedronGeometry(0.28, 0).translate(-0.18, 0.85, -0.12),
-      new THREE.IcosahedronGeometry(0.26, 0).translate(0, 1.25, 0.05),
-    ].map((g) => g.toNonIndexed()));
-    const stumpGeo = new THREE.CylinderGeometry(0.08, 0.1, 0.12, 6).translate(0, 0.06, 0);
-    const bark = applyFog(new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.9, flatShading: true }));
-    const leaf = applyFog(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, flatShading: true }));
-    const mk = (geo, m) => {
-      const im = new THREE.InstancedMesh(geo, m, max);
+    const blender = treeGeometries();
+    let variants;
+    if (blender && blender.pine_a) {
+      variants = {
+        pine: ['pine_a', 'pine_b', 'pine_c'].filter((n) => blender[n]).map((n) => blender[n]),
+        leaf: ['oak_a', 'oak_b', 'birch_a'].filter((n) => blender[n]).map((n) => blender[n]),
+      };
+      this.tints = { pine: [0xffffff, 0xe8f0e0, 0xf4efd8], leaf: [0xffffff, 0xf2f6e4, 0xfff0d0] };
+    } else {
+      variants = { pine: [fallbackTree(true)], leaf: [fallbackTree(false)] };
+      this.tints = { pine: [0x2f5a2c], leaf: [0x4d7a2a] };
+    }
+    const mat = leafy(applyFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 })));
+    const mk = (geo, m, n) => {
+      const im = new THREE.InstancedMesh(geo, m, n);
       im.count = 0; im.castShadow = true; im.receiveShadow = true;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       s3d.scene.add(im);
       return im;
     };
-    this.trunks = mk(trunkGeo, bark);
-    this.pines = mk(pineGeo, leaf);
-    this.oaks = mk(oakGeo, leaf);
-    this.stumps = mk(stumpGeo, bark);
+    this.meshes = { pine: variants.pine.map((g) => mk(g, mat, max)), leaf: variants.leaf.map((g) => mk(g, mat, max)) };
+    const stumpGeo = new THREE.CylinderGeometry(0.07, 0.1, 0.1, 7).translate(0, 0.05, 0);
+    this.stumps = mk(stumpGeo, applyFog(new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 0.95 })), max);
     this.stumps.castShadow = false;
-    this.slots = new Map(); // id -> { trunk, crown, mesh }
+    this.all = [...this.meshes.pine, ...this.meshes.leaf, this.stumps];
+    this.slots = new Map(); // id -> { mesh, i, x, y, z, sc, rot }
     this.m = new THREE.Matrix4();
     this.q = new THREE.Quaternion();
+    this.up = new THREE.Vector3(0, 1, 0);
     this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
   }
 
   add(e) {
     const map = this.s3d.world.map;
     const v = map.variety[e.tz * map.size + e.tx] || 0.5;
-    const pine = v < 0.6;
-    const sc = 0.85 + ((v * 7.3) % 1) * 0.45;
-    const ox = (((v * 13.1) % 1) - 0.5) * 0.3, oz = (((v * 17.7) % 1) - 0.5) * 0.3;
-    const x = e.x + ox, z = e.z + oz, y = this.s3d.heightAt(x, z) - 0.03;
-    this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), v * 40);
-    this.m.compose(new THREE.Vector3(x, y, z), this.q, new THREE.Vector3(sc, sc * (pine ? 1.1 : 1), sc));
-    const ti = this.trunks.count++;
-    this.trunks.setMatrixAt(ti, this.m);
-    const crown = pine ? this.pines : this.oaks;
-    const ci = crown.count++;
-    crown.setMatrixAt(ci, this.m);
-    const col = new THREE.Color(pine ? 0x2f5a2c : 0x4d7a2a);
-    col.offsetHSL(((v * 3.7) % 1 - 0.5) * 0.04, 0, ((v * 5.3) % 1 - 0.5) * 0.12);
-    crown.setColorAt(ci, col);
-    this.slots.set(e.id, { ti, ci, crown, x, y, z, sc });
+    const kind = v < 0.62 ? 'pine' : 'leaf';
+    const list = this.meshes[kind];
+    const mesh = list[Math.floor(((v * 31.7) % 1) * list.length)];
+    const sc = 0.82 + ((v * 7.3) % 1) * 0.4;
+    const ox = (((v * 13.1) % 1) - 0.5) * 0.35, oz = (((v * 17.7) % 1) - 0.5) * 0.35;
+    const x = e.x + ox, z = e.z + oz, y = this.s3d.heightAt(x, z) - 0.04;
+    const rot = v * 40;
+    this.q.setFromAxisAngle(this.up, rot);
+    this.m.compose(new THREE.Vector3(x, y, z), this.q, new THREE.Vector3(sc, sc * (0.92 + ((v * 3.3) % 1) * 0.2), sc));
+    const i = mesh.count++;
+    mesh.setMatrixAt(i, this.m);
+    const tints = this.tints[kind];
+    const col = new THREE.Color(tints[Math.floor(((v * 5.9) % 1) * tints.length)]);
+    col.multiplyScalar(0.88 + ((v * 5.3) % 1) * 0.24);
+    mesh.setColorAt(i, col);
+    this.slots.set(e.id, { mesh, i, x, y, z, sc, rot });
     this.dirty = true;
   }
 
   remove(e) {
     const s = this.slots.get(e.id);
     if (!s) return;
-    this.trunks.setMatrixAt(s.ti, this.zero);
-    s.crown.setMatrixAt(s.ci, this.zero);
+    s.mesh.setMatrixAt(s.i, this.zero);
     const si = this.stumps.count++;
     this.m.compose(new THREE.Vector3(s.x, s.y, s.z), this.q.identity(), new THREE.Vector3(s.sc, s.sc, s.sc));
     this.stumps.setMatrixAt(si, this.m);
@@ -457,22 +482,67 @@ export class TreeField {
   wobble(e, t) {
     const s = this.slots.get(e.id);
     if (!s) return;
-    const a = Math.sin(t * 25) * 0.04;
-    this.q.setFromEuler(new THREE.Euler(a, 0, a * 0.6));
+    const a = Math.sin(t * 25) * 0.035;
+    this.q.setFromEuler(new THREE.Euler(a, s.rot, a * 0.6));
     this.m.compose(new THREE.Vector3(s.x, s.y, s.z), this.q, new THREE.Vector3(s.sc, s.sc, s.sc));
-    s.crown.setMatrixAt(s.ci, this.m);
+    s.mesh.setMatrixAt(s.i, this.m);
     this.dirty = true;
   }
 
   flush() {
     if (!this.dirty) return;
     this.dirty = false;
-    for (const im of [this.trunks, this.pines, this.oaks, this.stumps]) {
+    for (const im of this.all) {
       im.instanceMatrix.needsUpdate = true;
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere();
     }
   }
+}
+
+// Break up smooth leaf clumps into a mass of leaves: a 3D noise (cheap value noise in the tree's
+// own space) darkens and lightens the foliage. Bark (brown vertex colours) is left alone.
+function leafy(mat) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vLocal;
+        float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float vn3(vec3 p) {
+          vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          float leaf = smoothstep(0.0, 0.03, vColor.g - vColor.r); // foliage is green, bark is not
+          float n = vn3(vLocal * 22.0) * 0.6 + vn3(vLocal * 47.0) * 0.4;
+          diffuseColor.rgb *= mix(1.0, 0.55 + n * 0.9, leaf);
+        }`);
+  };
+  mat.customProgramCacheKey = () => 'fogofwar-leafy';
+  return mat;
+}
+
+// the old procedural trees, merged with vertex colours (used if trees.json is missing)
+function fallbackTree(pine) {
+  const paint = (g, hex) => {
+    g = g.toNonIndexed();
+    const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return g;
+  };
+  const trunk = paint(new THREE.CylinderGeometry(0.05, 0.09, 0.6, 5).translate(0, 0.3, 0), 0x6b4a2f);
+  const crown = pine
+    ? [new THREE.ConeGeometry(0.48, 0.75, 7).translate(0, 0.75, 0), new THREE.ConeGeometry(0.34, 0.6, 7).translate(0, 1.15, 0)]
+    : [new THREE.IcosahedronGeometry(0.42, 1).translate(0, 0.95, 0), new THREE.IcosahedronGeometry(0.28, 1).translate(0.2, 1.15, 0)];
+  return mergeGeometries([trunk, ...crown.map((g) => paint(g, 0xffffff))]);
 }
 
 // ---------- ground clutter: grass tufts, flowers, pebbles ----------
@@ -494,7 +564,7 @@ export class Decor {
     const pebble = new THREE.DodecahedronGeometry(0.08, 0);
     const mat = applyFog(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }));
     const specs = [
-      { geo: tuft, n: 2600, cols: [0x5e8c2a, 0x6e9a30, 0x4f7c24, 0x7ea338], scale: [0.55, 1.0] },
+      { geo: tuft, n: 2600, cols: [0x46621e, 0x55702a, 0x3a5619, 0x6a7530], scale: [0.55, 1.0] },
       { geo: flower, n: 450, cols: [0xf3f0e6, 0xf2d04a, 0xe38bb8, 0x9fb8f0], scale: [0.8, 1.2] },
       { geo: pebble, n: 260, cols: [0x8f8a80, 0xa5a095, 0x7b776f], scale: [0.6, 1.6] },
     ];

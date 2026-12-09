@@ -7,6 +7,8 @@ import { Input } from './input.js';
 import { LocalConnection, NetConnection } from './net.js';
 import { renderHotkeys } from './hotkeys.js';
 import { loadAssets } from './render/assets.js';
+import { loadGround } from './render/ground.js';
+import { setGraphicsHigh } from './render/post.js';
 import { audio } from './audio.js';
 import { UNITS, BUILDINGS, TECHS, defOf } from '../shared/defs.js';
 
@@ -204,6 +206,15 @@ class Game {
     if (!this.menuOpen) this.input.update(dt);
     this.views.update(t, dt);
     this.s3d.trees.flush();
+    // well-used routes (villagers to and from their work) wear into dirt paths
+    this.wearT = (this.wearT || 0) - dt;
+    if (this.wearT <= 0) {
+      this.wearT = 0.5;
+      for (const e of this.world.ents.values()) {
+        if (e.kind === 'unit' && e.s === 'w' && !UNITS[e.t].animal) this.s3d.wear(e.rx, e.rz, e.t === 'villager' ? 0.03 : 0.012);
+      }
+    }
+    this.s3d.flushGround();
     this.fx.update(dt);
     this.s3d.render(t);
     this.drawOverlay(dt);
@@ -287,6 +298,7 @@ class Game {
     $('im-speed').classList.toggle('hidden', !this.local);
     $('im-speed').textContent = `Game speed: ${this.conn.speed || 1}x`;
     $('im-sound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`;
+    $('im-gfx').textContent = `Graphics: ${this.s3d.post.enabled ? 'high' : 'low (faster)'}`;
   }
 }
 
@@ -296,7 +308,7 @@ let conn = null, game = null;
 let pendingSnaps = [];
 async function startGame(info) {
   $('menu-msg').textContent = 'Loading models…';
-  await loadAssets();
+  await Promise.all([loadAssets(), loadGround()]);
   $('screens').classList.add('hidden');
   game = new Game(conn, info);
   window.__game = game;
@@ -382,6 +394,12 @@ function initMenu() {
     store.set('roe-sound', soundOn ? 'on' : 'off');
     $('im-sound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`;
   };
+  $('im-gfx').onclick = () => {
+    const post = game.s3d.post;
+    post.enabled = !post.enabled;
+    setGraphicsHigh(post.enabled);
+    $('im-gfx').textContent = `Graphics: ${post.enabled ? 'high' : 'low (faster)'}`;
+  };
   $('im-resign').onclick = () => {
     if ($('im-resign').dataset.armed !== '1') {
       $('im-resign').dataset.armed = '1';
@@ -422,7 +440,8 @@ export function hideHotkeys() {
 }
 
 initMenu();
-loadAssets(); // start downloading models while the player is in the menu
+loadAssets(); // start downloading models and textures while the player is in the menu
+loadGround();
 
 // Online play needs the Node server; hide it gracefully when there is none.
 (async () => {

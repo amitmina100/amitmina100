@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyFog } from './scene.js';
-import { hasModel, instantiate } from './assets.js';
+import { hasModel, instantiate, resourceModel } from './assets.js';
 
 const C = {
   skin: 0xe2b48c, pants: 0x5b4632, boot: 0x2e2620, leather: 0x7a5230, wood: 0x8a5d34, darkwood: 0x5a3b22,
@@ -71,7 +71,8 @@ const G = {
 export function teamColors(hex) {
   const base = new THREE.Color(hex);
   const dark = base.clone().lerp(new THREE.Color(0x2a1a10), 0.35);
-  const roof = base.clone().lerp(new THREE.Color(C.roofbrown), 0.45);
+  // roofs are weathered timber with just a hint of the owner's colour (banners carry the rest)
+  const roof = new THREE.Color(0x9a8670).lerp(base, 0.22);
   return { main: base.getHex(), dark: dark.getHex(), roof: roof.getHex() };
 }
 
@@ -575,6 +576,8 @@ export function createBuilding(type, teamHex, variant) {
 // ---------------- resources (non-tree) ----------------
 
 export function createResource(type, seed = 0.5) {
+  const made = resourceModel(type, seed); // the Blender mines and bushes, when loaded
+  if (made) return made;
   const p = new Parts();
   const rnd = (k) => { const s = Math.sin(seed * 999 + k * 77.7) * 43758.5; return s - Math.floor(s); };
   let mat = vcMat;

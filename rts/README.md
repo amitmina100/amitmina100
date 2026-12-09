@@ -79,13 +79,17 @@ Models are made with [Blender](https://www.blender.org) (free and open source), 
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a Python module
-.venv/bin/python art/make_textures.py        # tileable textures + normal maps -> art/textures/
+.venv/bin/python art/blender/textures.py     # bake seamless textures: building materials -> art/textures/, ground -> public/textures/
+.venv/bin/python art/blender/trees.py        # pines, oaks, birch with baked ambient occlusion -> public/models/trees.json
+.venv/bin/python art/blender/resources.py    # stone and gold mines, berry bushes -> public/models/resources.json
 .venv/bin/python art/blender/house.py        # -> public/models/house.json
 .venv/bin/python art/blender/buildings.py    # town center (Dawn Age camp + Iron Age castle), mill, camps, farm, barracks, range, stable, tower
 .venv/bin/python art/blender/units.py        # villager, swordsman, spearman, archer (rigged + animated)
 .venv/bin/python art/blender/cavalry.py      # scout and knight: horse + rider rig, gallop/attack/idle
 .venv/bin/python art/blender/preview.py public/models/house.json preview.png   # Cycles render
 ```
+
+Textures are Blender procedural node setups (noise, Voronoi, counted rows of planks, shingles and thatch) baked with Cycles. They are sampled on a 4D torus, so they tile without seams. The ground is six such layers (grass, dry grass, dirt, forest floor, rock, sand), blended per vertex in the terrain shader along their height maps. Ground wears to bare earth round buildings and along well-walked villager routes. Trees and mines carry Cycles-baked ambient occlusion in their vertex colours. On screen, ambient occlusion and a warm colour grade are added as post-processing (Menu > Graphics: low turns them off on slow machines).
 
 You can also open any model in the Blender app to edit it by hand. `rig.py` holds the shared rigging helpers (rigid skinning, vertex-colour baking, pose-based actions). The mill's sails are a separate object named `blades` that the game spins. Materials named `team_*` are tinted in the player's colour by the game. Exports are written as self-contained glTF JSON (`public/models/*.json`), which loads like a `.glb` and opens in Blender via File > Import > glTF. Any unit or building without a model file uses the built-in procedural model.
 

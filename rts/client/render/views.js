@@ -118,7 +118,7 @@ export class Views {
       group.position.set(e.x, y + 0.02, e.z);
       if (e.o === 1) group.rotation.y = Math.PI; // face the centre-ish
       scene.add(group);
-      v = { e, group, parts, built: -1, variant };
+      v = { e, group, parts, built: -1, variant, bare: false };
     } else if (e.t === 'tree') {
       this.s3d.trees.add(e);
       this.treeTiles.set(e.tz * this.world.size + e.tx, e);
@@ -230,6 +230,8 @@ export class Views {
       }
       const vis = w.isVisible(e);
       v.group.visible = vis;
+      // worn ground round a building, painted once it has been seen (no fog-of-war giveaway)
+      if (vis && v.bare === false) { v.bare = true; this.s3d.groundUnderBuilding(e.x, e.z, e.size, !!BUILDINGS[e.t].farm); }
       if (v.ring) {
         v.ring.visible = vis;
         const x = e.kind === 'unit' ? e.rx : e.x, z = e.kind === 'unit' ? e.rz : e.z;

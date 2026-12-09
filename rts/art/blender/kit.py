@@ -188,7 +188,7 @@ def join(name, objs):
     return obj
 
 
-def export(path, selection=None):
+def export(path, selection=None, **extra):
     """Export a .glb, then convert it to the .json glTF the game loads."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
@@ -198,7 +198,7 @@ def export(path, selection=None):
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=bool(selection),
         export_image_format='WEBP', export_image_quality=82, export_apply=True,
-        export_animations=True, export_animation_mode='ACTIONS', export_yup=True,
+        export_animations=True, export_animation_mode='ACTIONS', export_yup=True, **extra,
     )
     # the game loads glTF JSON (some hosts refuse .glb): convert, then drop the .glb
     import json, base64, struct

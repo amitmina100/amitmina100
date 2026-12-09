@@ -9,7 +9,7 @@ import { teamColors } from './models.js';
 
 export const MODEL_NAMES = [
   'villager', 'swordsman', 'spearman', 'archer', 'scout', 'knight', 'sheep', 'boar', 'deer',
-  'town_center', 'town_center_dawn', 'house', 'mill', 'lumber_camp', 'mining_camp', 'farm', 'barracks', 'archery_range', 'stable', 'tower',
+  'trees', 'resources', 'town_center', 'town_center_dawn', 'house', 'mill', 'lumber_camp', 'mining_camp', 'farm', 'barracks', 'archery_range', 'stable', 'tower',
 ];
 const gltfs = {};
 let loading = null;
@@ -117,4 +117,41 @@ export function instantiate(name, teamHex) {
     for (const clip of g.animations) actions[clip.name] = mixer.clipAction(clip);
   }
   return { root, mixer, actions };
+}
+
+// Tree variants (art/blender/trees.py) as plain geometries for instancing: name -> BufferGeometry.
+export function treeGeometries() {
+  const g = gltfs.trees;
+  if (!g) return null;
+  const out = {};
+  g.scene.traverse((o) => { if (o.isMesh) out[o.name] = o.geometry; });
+  return out;
+}
+
+// Mines and berry bushes (art/blender/resources.py): a copy of one of the variants for `type`.
+const resMats = {};
+export function resourceModel(type, seed) {
+  const g = gltfs.resources;
+  if (!g) return null;
+  const prefix = type === 'berry' ? 'berry_' : type === 'gold' ? 'gold_' : type === 'stone' ? 'stone_' : null;
+  if (!prefix) return null;
+  const options = [];
+  g.scene.traverse((o) => { if (o.name.startsWith(prefix) && o.parent === g.scene) options.push(o); });
+  if (!options.length) return null;
+  if (!resMats.rock) {
+    resMats.rock = applyFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }));
+    resMats.gold = applyFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.85, emissive: 0x3a2400 }));
+  }
+  const src = options[Math.floor(seed * options.length) % options.length];
+  const root = src.clone(true);
+  root.position.set(0, 0, 0);
+  root.rotation.set(0, 0, 0);
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = o.material.name === 'gold' ? resMats.gold : resMats.rock;
+    o.castShadow = true; o.receiveShadow = true;
+  });
+  const wrap = new THREE.Group();
+  wrap.add(root);
+  return wrap;
 }
