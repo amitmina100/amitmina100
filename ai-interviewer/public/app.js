@@ -1229,13 +1229,13 @@ function renderNotes() {
     P.options.length ? P.options.map((o, i) => `<div class="item">${P.choice?.pick === i ? `<span class="tag on">chosen</span>` : ""}<b>${esc(o.kind.replace("_", " "))}</b> ${esc(o.intent)}${P.choice?.pick === i && P.choice.why ? `<small>${esc(P.choice.why)}</small>` : ""}</div>`).join("")
     : `<div class="empty">Plans the next move while the candidate talks: reads the answer, lists options, chooses one.</div>`}</div>`;
   const Q = pool.state;
-  const SRC = { director: "Director", memory: "Memory", profile: "Profile", market: "Market", plan: "Plan" };
+  const SRC = { director: "Person", memory: "Memory", profile: "Profile", market: "Market", plan: "Plan" };
   const poolCard = !Q.enabled ? "" : `<div class="agent"><div class="agent-head"><b>Question pool</b><span class="muted">${Q.running.size ? "suggesting…" : `${pool.sources.reduce((n, s) => n + Q.questions[s].length, 0)} questions`}</span></div>${
     Q.lastPick ? `<div class="item"><span class="tag on">last pick</span><b>${esc(Q.lastPick.from)} · ${esc(Q.lastPick.tag)}</b> ${esc(Q.lastPick.question)}${Q.lastPick.why ? `<small>${esc(Q.lastPick.why)}</small>` : ""}</div>` : ""}${
     pool.sources.map((s) => `<div class="item"><b>${SRC[s]}</b> <span class="muted small">${Q.running.has(s) ? "suggesting…" : Q.fresh.has(s) ? "for this answer" : Q.questions[s].length ? "from the last answer" : "no questions yet"}</span>${Q.questions[s].map((q) => `<small>· <i>${esc(q.tag)}</i> ${esc(q.q)}</small>`).join("")}</div>`).join("")}${
     Q.understanding ? `<details class="item"><summary><b>Live understanding</b> <span class="muted small">(from the conversation so far)</span></summary><small style="white-space:pre-wrap">${esc(Q.understanding)}</small></details>` : ""}</div>`;
   $("notes").innerHTML = `<h3>Listening agents</h3>${poolCard}${plannerCard}
-    <div class="agent"><div class="agent-head"><b>Director</b>${status(B.runs.director)}</div>${director}</div>
+    <div class="agent"><div class="agent-head"><b>Mood</b> <span class="muted small">(how they're doing)</span>${status(B.runs.director)}</div>${director}</div>
     <div class="agent"><div class="agent-head"><b>Memory</b>${status(B.runs.memory)}</div>${memory}</div>
     <div class="agent"><div class="agent-head"><b>Scorer</b>${status(B.runs.score)}</div><div class="empty">Updates the coverage bars above after each answer${levels ? ` · provisional levels for ${levels} area${levels > 1 ? "s" : ""}` : ""}.</div></div>
     <div class="agent"><div class="agent-head"><b>Market</b>${status(B.runs.market)}</div>${market}</div>`;
@@ -1602,7 +1602,7 @@ function renderEval({ eval: ev, stats, score, saved, saveError, evalModel, secs 
     <div class="card">
       <h2 style="margin-top:0">Agents</h2>
       <div class="agent-grid">
-        ${agentCard("director", "Director", ag.director?.bad_advice?.filter((x) => String(x).trim()).length ? `<div class="muted small">Bad advice:</div><ul>${list(ag.director.bad_advice)}</ul>` : "")}
+        ${agentCard("director", "Mood", ag.director?.bad_advice?.filter((x) => String(x).trim()).length ? `<div class="muted small">Bad advice:</div><ul>${list(ag.director.bad_advice)}</ul>` : "")}
         ${agentCard("memory", "Memory", `${ag.memory?.false_tensions?.filter((x) => String(x).trim()).length ? `<div class="muted small">False contradictions:</div><ul>${list(ag.memory.false_tensions)}</ul>` : ""}${ag.memory?.missed_contradictions?.filter((x) => String(x).trim()).length ? `<div class="muted small">Missed contradictions:</div><ul>${list(ag.memory.missed_contradictions)}</ul>` : ""}`)}
         ${agentCard("market", "Market", ag.market?.misused?.filter((x) => String(x).trim()).length ? `<div class="muted small">Misused:</div><ul>${list(ag.market.misused)}</ul>` : "")}
         ${agentCard("scorer", "Scorer", "")}

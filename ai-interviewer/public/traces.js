@@ -7,7 +7,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 
 const AGENTS = {
   interviewer: { name: "Interviewer", color: "var(--int)" },
-  director: { name: "Director", color: "var(--dir)" },
+  director: { name: "Mood", color: "var(--dir)" },
   memory: { name: "Memory", color: "var(--mem)" },
   score: { name: "Scorer", color: "var(--sco)" },
   market: { name: "Market", color: "var(--mkt)" },
@@ -18,7 +18,7 @@ const AGENTS = {
   options: { name: "Options", color: "var(--pl)" },
   choose: { name: "Chooser", color: "var(--pl)" },
   check: { name: "Final check", color: "var(--pl)" },
-  "ideas:director": { name: "Ideas · director", color: "var(--dir)" },
+  "ideas:director": { name: "Ideas · person", color: "var(--dir)" },
   "ideas:memory": { name: "Ideas · memory", color: "var(--mem)" },
   "ideas:profile": { name: "Ideas · profile", color: "var(--cand)" },
   "ideas:market": { name: "Ideas · market", color: "var(--mkt)" },
@@ -195,7 +195,7 @@ function detail(e) {
 // ---------- main render
 // ---------- turns view: one card per interviewer reply, built around how the reply was chosen:
 // forward brain (live understanding + the reader's tags), background brain (the options), the pick.
-const SRCNAME = { memory: "Memory", director: "Director", profile: "Profile", market: "Market", plan: "Plan" };
+const SRCNAME = { memory: "Memory", director: "Person", profile: "Profile", market: "Market", plan: "Plan" };
 function understandingLines(text) {
   return String(text || "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
     const m = l.match(/^\[([^\]]+)\]\s*(shown|not shown yet|not asked yet|open thread|doesn't fit yet)\s*:\s*(.*)$/i);
