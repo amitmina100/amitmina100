@@ -83,7 +83,7 @@ def gender(segment: str, product_type: str, title: str, tags: list[str]) -> str:
     return {"mens-casual": "men", "womens-ethnic": "women"}.get(segment, "unisex")
 
 
-def main():
+def main(verbose: bool = True):
     db = sqlite3.connect(DB_PATH)
     cols = {r[1] for r in db.execute("PRAGMA table_info(products)")}
     for col in ("category", "gender"):
@@ -98,6 +98,8 @@ def main():
                         gender(segment or "", ptype or "", title or "", tags), brand, pid))
     db.executemany("UPDATE products SET category = ?, gender = ? WHERE brand = ? AND product_id = ?", updates)
     db.commit()
+    if not verbose:
+        return
 
     print("category counts:")
     for cat, n in db.execute("SELECT category, COUNT(*) FROM products GROUP BY 1 ORDER BY 2 DESC"):

@@ -1,11 +1,13 @@
-"""Build a cross-brand product catalog from public Shopify /products.json feeds.
+"""Build and re-sync a cross-brand product catalog from public Shopify /products.json feeds.
 
 Usage:
     python build_catalog.py                 # all brands in brands.json
     python build_catalog.py --brands snitch libas --max-pages 2
 
 Writes style-match/data/catalog.db (SQLite, one row per product).
-Re-running refreshes rows in place (upsert on brand + product id).
+Re-running is a sync: new products are added, changed ones updated (keeping their
+category and first_seen), and products missing from a complete sweep are marked
+active = 0 so search hides them. Categories are refreshed at the end.
 """
 from __future__ import annotations
 
@@ -101,6 +103,10 @@ def normalize(p: dict, brand: dict, fetched_at: str) -> dict:
     }
 
 
+class FeedCapped(Exception):
+    """Shopify refuses pages past 100 (25,000 products); the sweep is incomplete."""
+
+
 def fetch_brand(session: requests.Session, brand: dict, max_pages: int | None):
     page = 1
     while max_pages is None or page <= max_pages:
@@ -111,6 +117,8 @@ def fetch_brand(session: requests.Session, brand: dict, max_pages: int | None):
                 time.sleep(2 ** attempt * 2)
                 continue
             break
+        if r.status_code == 400 and page > 100:
+            raise FeedCapped()
         r.raise_for_status()
         products = r.json().get("products", [])
         if not products:
@@ -118,6 +126,43 @@ def fetch_brand(session: requests.Session, brand: dict, max_pages: int | None):
         yield from products
         page += 1
         time.sleep(DELAY_S)
+
+
+# Columns added after the first version; created on older databases.
+MIGRATIONS = {"currency": "TEXT", "category": "TEXT", "gender": "TEXT",
+              "active": "INTEGER DEFAULT 1", "first_seen": "TEXT", "last_seen": "TEXT"}
+# Fields whose change we report. Anything else is refreshed silently.
+WATCHED = ("price_min", "available", "image_url")
+
+
+def migrate(db: sqlite3.Connection):
+    db.executescript(SCHEMA)
+    cols = {r[1] for r in db.execute("PRAGMA table_info(products)")}
+    for col, typ in MIGRATIONS.items():
+        if col not in cols:
+            db.execute(f"ALTER TABLE products ADD COLUMN {col} {typ}")
+    db.execute("UPDATE products SET first_seen = fetched_at WHERE first_seen IS NULL")
+    db.execute("UPDATE products SET last_seen = fetched_at WHERE last_seen IS NULL")
+    db.commit()
+
+
+def upsert(db: sqlite3.Connection, row: dict, now: str) -> str:
+    """Insert or update one product. Returns 'new', 'changed' or 'same'.
+
+    Only fetched fields are overwritten, so category/gender/first_seen survive a re-sync.
+    """
+    old = db.execute(f"SELECT {','.join(WATCHED)} FROM products WHERE brand=? AND product_id=?",
+                     (row["brand"], row["product_id"])).fetchone()
+    row = {**row, "active": 1, "last_seen": now}
+    if old is None:
+        row["first_seen"] = now
+        cols = ",".join(row)
+        db.execute(f"INSERT INTO products ({cols}) VALUES ({','.join('?' * len(row))})", list(row.values()))
+        return "new"
+    sets = ",".join(f"{c}=?" for c in row if c not in ("brand", "product_id"))
+    vals = [v for c, v in row.items() if c not in ("brand", "product_id")]
+    db.execute(f"UPDATE products SET {sets} WHERE brand=? AND product_id=?", vals + [row["brand"], row["product_id"]])
+    return "changed" if tuple(old) != tuple(row[c] for c in WATCHED) else "same"
 
 
 def main():
@@ -132,32 +177,42 @@ def main():
 
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(DB_PATH)
-    db.executescript(SCHEMA)
+    migrate(db)
     session = requests.Session()
     session.headers.update(HEADERS)
-    fetched_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
+    print(f"{'brand':<12} {'seen':>6} {'new':>6} {'changed':>8} {'removed':>8}  note")
     for brand in brands:
-        n = 0
+        counts = {"new": 0, "changed": 0, "same": 0}
+        complete, note = False, ""
         try:
             meta = session.get(f"https://{brand['host']}/meta.json", timeout=30).json()
             brand["currency"] = meta.get("currency")
             for p in fetch_brand(session, brand, args.max_pages):
-                row = normalize(p, brand, fetched_at)
-                cols = ",".join(row)
-                db.execute(
-                    f"INSERT OR REPLACE INTO products ({cols}) VALUES ({','.join('?' * len(row))})",
-                    list(row.values()),
-                )
-                n += 1
-            db.commit()
-            print(f"{brand['slug']:<12} {n:>6} products")
+                counts[upsert(db, normalize(p, brand, now), now)] += 1
+            complete = args.max_pages is None
+            if not complete:
+                note = "partial run (--max-pages): nothing marked removed"
+        except FeedCapped:
+            note = "feed capped at 25,000: nothing marked removed"
         except Exception as e:  # keep going if one brand fails
-            db.commit()
-            print(f"{brand['slug']:<12} FAILED after {n} products: {e}")
+            note = f"FAILED: {e}"
 
-    total = db.execute("SELECT COUNT(*) FROM products").fetchone()[0]
-    print(f"\ncatalog: {total} products in {DB_PATH}")
+        removed = 0
+        if complete:
+            # Products not seen in a full sweep are gone (or hidden) on the brand's site.
+            removed = db.execute("UPDATE products SET active = 0 WHERE brand = ? AND active = 1 AND last_seen < ?",
+                                 (brand["slug"], now)).rowcount
+        db.commit()
+        seen = sum(counts.values())
+        print(f"{brand['slug']:<12} {seen:>6} {counts['new']:>6} {counts['changed']:>8} {removed:>8}  {note}")
+
+    import categorize  # same folder; refresh category/gender for new and changed rows
+    categorize.main(verbose=False)
+
+    total, active = db.execute("SELECT COUNT(*), SUM(active) FROM products").fetchone()
+    print(f"\ncatalog: {active} active / {total} total products in {DB_PATH}")
 
 
 if __name__ == "__main__":
