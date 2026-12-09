@@ -14,11 +14,63 @@ export const MODEL_NAMES = [
 const gltfs = {};
 let loading = null;
 
+// Some hosts (the Claude artifact viewer) forbid fetching data: URLs, which is how glTF JSON embeds
+// its buffers. So decode the buffers here and hand GLTFLoader a self-contained binary GLB instead.
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function toGlb(json) {
+  const parts = [];
+  let total = 0;
+  const offsets = (json.buffers || []).map((b) => {
+    const m = /^data:[^,]*;base64,(.*)$/.exec(b.uri || '');
+    if (!m) throw new Error('buffer is not an embedded data URL');
+    const bytes = b64ToBytes(m[1]);
+    const at = total;
+    parts.push(bytes);
+    total += Math.ceil(bytes.length / 4) * 4;
+    return at;
+  });
+  for (const v of json.bufferViews || []) {
+    v.byteOffset = (v.byteOffset || 0) + offsets[v.buffer];
+    v.buffer = 0;
+  }
+  json.buffers = total ? [{ byteLength: total }] : [];
+  const bin = new Uint8Array(total);
+  parts.forEach((p, i) => bin.set(p, offsets[i]));
+  let jsonBytes = new TextEncoder().encode(JSON.stringify(json));
+  const jsonLen = Math.ceil(jsonBytes.length / 4) * 4;
+  const glb = new Uint8Array(12 + 8 + jsonLen + (total ? 8 + total : 0));
+  const dv = new DataView(glb.buffer);
+  dv.setUint32(0, 0x46546c67, true); // 'glTF'
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, glb.length, true);
+  dv.setUint32(12, jsonLen, true);
+  dv.setUint32(16, 0x4e4f534a, true); // 'JSON'
+  glb.fill(0x20, 20, 20 + jsonLen);
+  glb.set(jsonBytes, 20);
+  if (total) {
+    const at = 20 + jsonLen;
+    dv.setUint32(at, total, true);
+    dv.setUint32(at + 4, 0x004e4942, true); // 'BIN'
+    glb.set(bin, at + 8);
+  }
+  return glb.buffer;
+}
+
 export function loadAssets() {
   if (loading) return loading;
   const loader = new GLTFLoader();
   loading = Promise.all(MODEL_NAMES.map((name) => new Promise((resolve) => {
-    loader.load(`./models/${name}.json`, (g) => {
+    const fail = (err) => { console.warn(`model ${name} not loaded, using built-in shape`, err?.message || err); resolve(); };
+    fetch(`./models/${name}.json`)
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((json) => loader.parse(toGlb(json), './models/', onLoad, fail))
+      .catch(fail);
+    function onLoad(g) {
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = true;
@@ -28,7 +80,7 @@ export function loadAssets() {
       });
       gltfs[name] = g;
       resolve();
-    }, undefined, (err) => { console.warn(`model ${name} not loaded, using built-in shape`, err?.message || err); resolve(); });
+    }
   })));
   return loading;
 }

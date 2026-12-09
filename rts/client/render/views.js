@@ -215,7 +215,7 @@ export class Views {
     const s = e.s;
     if (p.mixer) { this.animateModel(v, e, p, x, z, s, t, dt); return; }
     const ph = t * (p.horseLegs ? 11 : 9) + v.phase;
-    const lerp = (o, k, val) => { o.rotation[k] += (val - o.rotation[k]) * Math.min(1, dt * 14); };
+    const lerp = (o, k, val) => { if (o) o.rotation[k] += (val - o.rotation[k]) * Math.min(1, dt * 14); };
     let legA = 0, armL = 0, armR = 0, bob = 0, lean = 0;
     if (s === 'w') {
       legA = Math.sin(ph) * 0.65; armL = -Math.sin(ph) * 0.45; armR = Math.sin(ph) * 0.45; bob = Math.abs(Math.sin(ph)) * 0.035;
@@ -237,15 +237,14 @@ export class Views {
     } else {
       bob = Math.sin(t * 2 + v.phase) * 0.004;
     }
-    if (p.legL) { lerp(p.legL, 'x', legA); lerp(p.legR, 'x', -legA); }
+    lerp(p.legL, 'x', legA); lerp(p.legR, 'x', -legA);
     if (p.horseLegs) {
       const g = s === 'w' ? 0.7 : 0;
       p.horseLegs.forEach((l, i) => lerp(l, 'x', Math.sin(ph + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * g));
     }
     lerp(p.armL, 'x', armL);
     lerp(p.armR, 'x', armR);
-    p.root.position.y = bob;
-    lerp(p.root, 'x', lean);
+    if (p.root) { p.root.position.y = bob; lerp(p.root, 'x', lean); }
     if (p.carry) for (const r in p.carry) p.carry[r].visible = e.c === r && e.n > 0;
   }
 
