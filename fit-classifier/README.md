@@ -48,3 +48,16 @@ examples. Two causes are plausible and were not separated:
   of that is memorised resumes, not real fit.
 - The run was short. With long examples packed into long sequences, three
   passes came to only 66 training steps.
+
+### banking77 (9 Dec 2026)
+
+| Model | Accuracy on 3,076 test messages | Replies that were not a valid intent |
+|---|---|---|
+| Untuned | 72.0% | 54 |
+| Tuned (4,941 examples, 3 passes, 222 steps) | 93.4% | 0 |
+
+The free check predicted this would work: a word-count model reaches 86.5%.
+93.4% is in line with the best published results for this dataset (93-95%);
+part of the remaining error is label noise in the dataset itself. Training
+cost $4.00 (the minimum charge) and took about 20 minutes including the queue;
+scoring needed a dedicated endpoint for about 5 minutes.
