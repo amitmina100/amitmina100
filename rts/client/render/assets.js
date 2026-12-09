@@ -15,7 +15,7 @@ export function loadAssets() {
   if (loading) return loading;
   const loader = new GLTFLoader();
   loading = Promise.all(MODEL_NAMES.map((name) => new Promise((resolve) => {
-    loader.load(`./models/${name}.glb`, (g) => {
+    loader.load(`./models/${name}.json`, (g) => {
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = true;

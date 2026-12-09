@@ -66,9 +66,9 @@ Models are made with [Blender](https://www.blender.org) (free and open source), 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a Python module
 .venv/bin/python art/make_textures.py        # tileable textures + normal maps -> art/textures/
-.venv/bin/python art/blender/house.py        # -> public/models/house.glb
+.venv/bin/python art/blender/house.py        # -> public/models/house.json
 .venv/bin/python art/blender/villager.py     # rigged, with idle/walk/work/attack animations
-.venv/bin/python art/blender/preview.py public/models/house.glb preview.png   # Cycles render
+.venv/bin/python art/blender/preview.py public/models/house.json preview.png   # Cycles render
 ```
 
-You can also open any `.glb` in the Blender app to edit it by hand. Materials named `team_*` are tinted in the player's colour by the game. Any unit or building without a `.glb` uses the built-in procedural model.
+You can also open any model in the Blender app to edit it by hand. Materials named `team_*` are tinted in the player's colour by the game. Exports are written as self-contained glTF JSON (`public/models/*.json`), which loads like a `.glb` and opens in Blender via File > Import > glTF. Any unit or building without a model file uses the built-in procedural model.
