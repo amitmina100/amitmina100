@@ -99,11 +99,17 @@ export const BUILDINGS = {
   },
 };
 
-// Order in the villager build menu, with hotkeys.
-export const BUILD_MENU = [
-  ['house', 'Q'], ['mill', 'W'], ['lumber_camp', 'E'], ['mining_camp', 'R'], ['farm', 'T'],
-  ['barracks', 'A'], ['archery_range', 'S'], ['stable', 'D'], ['tower', 'F'],
-];
+// Classic (Age of Empires II style) hotkeys: a key is a letter from the name.
+// Villagers: B opens the economic build page, V the military one.
+export const BUILD_MENU = {
+  eco: [['house', 'H'], ['mill', 'M'], ['lumber_camp', 'L'], ['mining_camp', 'N'], ['farm', 'F']],
+  mil: [['barracks', 'B'], ['archery_range', 'A'], ['stable', 'S'], ['tower', 'T']],
+};
+// Train hotkeys: C for a building's first unit, S for its second (shift = 5 at once).
+export const TRAIN_KEYS = ['C', 'S', 'V', 'X'];
+export const TECH_KEYS = {
+  iron_age: 'A', wheelbarrow: 'W', double_axe: 'D', crop_rotation: 'C', gold_mining: 'D', forging: 'F', fletching: 'F',
+};
 
 export const RESOURCES = {
   tree: { name: 'Tree', icon: '🌲', res: 'wood', amount: 100 },

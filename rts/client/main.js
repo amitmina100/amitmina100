@@ -70,7 +70,7 @@ class Game {
     this.s3d.focus(start.x + 2, start.z + 2);
 
     this.world.on('remove', (e) => {
-      if (this.selection.includes(e.id)) this.select(this.selection.filter((id) => id !== e.id));
+      if (this.selection.includes(e.id)) this.select(this.selection.filter((id) => id !== e.id), true);
     });
     this.world.on('event', (ev) => this.onEvent(ev));
     window.addEventListener('resize', () => this.resize());
@@ -84,7 +84,7 @@ class Game {
   send(cmd) { this.conn.send(cmd); }
 
   selectedEnts() { return this.selection.map((id) => this.world.ents.get(id)).filter(Boolean); }
-  select(ids) {
+  select(ids, keepPage = false) {
     // don't mix own units with buildings/enemies
     const w = this.world;
     let ents = ids.map((id) => w.ents.get(id)).filter(Boolean);
@@ -92,6 +92,7 @@ class Game {
     if (ownUnits.length) ents = ownUnits;
     else if (ents.length > 1) ents = ents.slice(0, 1);
     this.selection = ents.map((e) => e.id);
+    if (this.hud && !keepPage) this.hud.page = null;
     this.views.setSelection(this.selection);
   }
   centerOnSelection() {

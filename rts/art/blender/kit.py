@@ -99,6 +99,8 @@ def finish(obj, bevel=0.0, segments=1, uv=True):
 
 
 def box(name, size, loc, mat, bevel=0.015, rot=(0, 0, 0)):
+    if min(size) < 0.09:
+        bevel = 0  # invisible at game scale, and it multiplies the vertex count
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=Vector(size), verts=bm.verts)

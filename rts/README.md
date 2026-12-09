@@ -25,11 +25,15 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
 
 - **Left-click** or **drag** to select; **double-click** a unit to select all of that type on screen.
 - **Right-click** to move, gather, build, repair or attack. Right-click with a building selected to set its rally point.
-- Villagers build from the command panel (bottom right) or with hotkeys: Q house, W mill, E lumber camp, R mining camp, T farm, A barracks, S archery range, D stable, F watch tower.
+- Hotkeys follow the classic Age of Empires II idea of a letter from the name (shown on every button):
+  - Villager: **B** build economic (**H** house, **M** mill, **L** lumber camp, **N** mining camp, **F** farm), **V** build military (**B** barracks, **A** archery range, **S** stable, **T** watch tower), **Esc** back, **S** stop.
+  - Production: **C** trains a building's first unit (villager, swordsman, archer, scout), **S** its second (spearman, knight); hold **Shift** to queue 5.
+  - Research: **A** advance age, **W** wheelbarrow, **D** double-bit axe / deep shafts, **C** crop rotation, **F** forging / fletching.
+  - Army: **A** attack-move, **S** stop, **Del** delete.
 - You start with a mounted **Scout**: right-click across the map to explore and uncover the fog of war.
 - Advance to the **Iron Age** at the Town Center to unlock archers, knights, towers and new upgrades.
-- Camera: arrow keys, screen edges or middle-drag; mouse wheel to zoom.
-- **H** town center · **.** next idle villager · **Ctrl+1–9** set a group, **1–9** recall it (twice to jump) · **Space** centre on selection · **Esc** menu.
+- Camera: move the mouse to a screen edge (it keeps scrolling if the cursor slips past the edge of the page), arrow keys or middle-drag; mouse wheel to zoom.
+- **H** town center (again to cycle) · **.** next idle villager · **,** next idle military unit · **Ctrl+1–9** set a group, **1–9** recall it (twice to jump) · **Space** centre on selection · **Esc** menu.
 - Destroy all enemy units and buildings to win.
 
 ## Architecture
@@ -67,8 +71,10 @@ Models are made with [Blender](https://www.blender.org) (free and open source), 
 python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a Python module
 .venv/bin/python art/make_textures.py        # tileable textures + normal maps -> art/textures/
 .venv/bin/python art/blender/house.py        # -> public/models/house.json
-.venv/bin/python art/blender/villager.py     # rigged, with idle/walk/work/attack animations
+.venv/bin/python art/blender/buildings.py    # town center, mill, camps, farm, barracks, range, stable, tower
+.venv/bin/python art/blender/units.py        # villager, swordsman, spearman, archer (rigged + animated)
+.venv/bin/python art/blender/cavalry.py      # scout and knight: horse + rider rig, gallop/attack/idle
 .venv/bin/python art/blender/preview.py public/models/house.json preview.png   # Cycles render
 ```
 
-You can also open any model in the Blender app to edit it by hand. Materials named `team_*` are tinted in the player's colour by the game. Exports are written as self-contained glTF JSON (`public/models/*.json`), which loads like a `.glb` and opens in Blender via File > Import > glTF. Any unit or building without a model file uses the built-in procedural model.
+You can also open any model in the Blender app to edit it by hand. `rig.py` holds the shared rigging helpers (rigid skinning, vertex-colour baking, pose-based actions). The mill's sails are a separate object named `blades` that the game spins. Materials named `team_*` are tinted in the player's colour by the game. Exports are written as self-contained glTF JSON (`public/models/*.json`), which loads like a `.glb` and opens in Blender via File > Import > glTF. Any unit or building without a model file uses the built-in procedural model.

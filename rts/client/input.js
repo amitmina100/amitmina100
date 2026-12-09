@@ -3,6 +3,9 @@
 import { UNITS, BUILDINGS, canAfford } from '../shared/defs.js';
 import { createGhost } from './render/models.js';
 
+const EDGE = 14;      // px from the window edge that scrolls the map
+const EDGE_KEEP = 40; // leaving the page this close to an edge keeps scrolling
+
 export class Input {
   constructor(game) {
     this.g = game;
@@ -23,9 +26,19 @@ export class Input {
     window.addEventListener('mousemove', (e) => this.move(e));
     window.addEventListener('mouseup', (e) => this.up(e));
     cv.addEventListener('wheel', (e) => { e.preventDefault(); this.g.s3d.cam.dist *= Math.exp(e.deltaY * 0.0012); this.g.s3d.clampCam(); }, { passive: false });
-    document.addEventListener('mouseleave', () => { this.mouse.inside = false; });
-    document.addEventListener('mouseenter', () => { this.mouse.inside = true; });
-    window.addEventListener('blur', () => { this.keys.clear(); this.mouse.inside = false; });
+    // Edge scrolling. If the cursor leaves the page through an edge (browser tab bar, the
+    // frame around an embedded game), keep scrolling that way until it comes back.
+    document.addEventListener('mouseout', (e) => {
+      if (e.relatedTarget) return;
+      const m = this.mouse, z = EDGE_KEEP;
+      const ex = m.x <= z ? -1 : m.x >= window.innerWidth - z ? 1 : 0;
+      const ey = m.y <= z ? 1 : m.y >= window.innerHeight - z ? -1 : 0;
+      m.inside = false;
+      m.out = ex || ey ? { x: ex, y: ey } : null;
+    });
+    document.addEventListener('mouseover', () => { this.mouse.inside = true; this.mouse.out = null; });
+    window.addEventListener('blur', () => { this.keys.clear(); this.mouse.inside = false; this.mouse.out = null; });
+    document.addEventListener('visibilitychange', () => { this.mouse.out = null; });
     window.addEventListener('keydown', (e) => this.keydown(e));
     window.addEventListener('keyup', (e) => this.keys.delete(e.key));
 
@@ -109,7 +122,7 @@ export class Input {
   }
 
   move(e) {
-    this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.inside = true;
+    this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.inside = true; this.mouse.out = null;
     if (this.drag) { this.drag.x1 = e.clientX; this.drag.y1 = e.clientY; }
     if (this.panDrag) {
       const dx = e.clientX - this.panDrag.x, dy = e.clientY - this.panDrag.y;
@@ -295,13 +308,19 @@ export class Input {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (this.g.hud.hotkey(k, e)) return;
     if (k === 'h' || k === 'H') {
-      const tc = [...w.ents.values()].find((x) => x.t === 'town_center' && x.o === w.you);
-      if (tc) { this.g.select([tc.id]); this.g.s3d.focus(tc.x, tc.z); }
+      // town center; press again to cycle through them
+      const tcs = [...w.ents.values()].filter((x) => x.t === 'town_center' && x.o === w.you);
+      if (!tcs.length) return;
+      const cur = tcs.findIndex((x) => x.id === this.g.selection[0]);
+      const tc = tcs[(cur + 1) % tcs.length];
+      this.g.select([tc.id]);
+      this.g.s3d.focus(tc.x, tc.z);
       return;
     }
     if (k === '.' || k === ',') {
-      const idle = [...w.ents.values()].filter((x) => x.t === 'villager' && x.o === w.you && x.s === 'i');
-      if (!idle.length) { this.g.hud.notify('No idle villagers'); return; }
+      const army = k === ',';
+      const idle = [...w.ents.values()].filter((x) => x.o === w.you && x.kind === 'unit' && x.s === 'i' && (army ? x.t !== 'villager' : x.t === 'villager'));
+      if (!idle.length) { this.g.hud.notify(army ? 'No idle military units' : 'No idle villagers'); return; }
       const v = idle[this.idleIdx++ % idle.length];
       this.g.select([v.id]);
       this.g.s3d.focus(v.rx, v.rz);
@@ -316,12 +335,14 @@ export class Input {
     if (this.keys.has('ArrowRight')) dx += 1;
     if (this.keys.has('ArrowUp')) dy += 1;
     if (this.keys.has('ArrowDown')) dy -= 1;
-    const m = this.mouse, edge = 6;
-    if (m.inside && !this.drag && document.hasFocus()) {
-      if (m.x <= edge) dx -= 1;
-      if (m.x >= window.innerWidth - edge) dx += 1;
-      if (m.y <= edge) dy += 1;
-      if (m.y >= window.innerHeight - edge) dy -= 1;
+    const m = this.mouse;
+    if (m.inside && !this.drag && !this.panDrag && !this.mmDrag && !this.g.menuOpen) {
+      if (m.x <= EDGE) dx -= 1;
+      if (m.x >= window.innerWidth - 1 - EDGE) dx += 1;
+      if (m.y <= EDGE) dy += 1;
+      if (m.y >= window.innerHeight - 1 - EDGE) dy -= 1;
+    } else if (m.out && !this.drag && !this.g.menuOpen) {
+      dx += m.out.x; dy += m.out.y;
     }
     if (dx || dy) s3d.pan(dx * dt * s3d.cam.dist * 0.9, dy * dt * s3d.cam.dist * 1.1);
 

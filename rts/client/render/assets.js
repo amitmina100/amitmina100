@@ -1,4 +1,4 @@
-// Loads the Blender-made models (public/models/*.glb). Any model that is
+// Loads the Blender-made models (public/models/*.json, glTF with embedded data). Any model that is
 // missing or fails to load falls back to the procedural one in models.js.
 
 import * as THREE from 'three';
@@ -7,7 +7,10 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { applyFog } from './scene.js';
 import { teamColors } from './models.js';
 
-export const MODEL_NAMES = ['house', 'villager'];
+export const MODEL_NAMES = [
+  'villager', 'swordsman', 'spearman', 'archer', 'scout', 'knight',
+  'town_center', 'house', 'mill', 'lumber_camp', 'mining_camp', 'farm', 'barracks', 'archery_range', 'stable', 'tower',
+];
 const gltfs = {};
 let loading = null;
 

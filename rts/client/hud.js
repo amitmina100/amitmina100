@@ -1,6 +1,6 @@
 // HTML interface: resources, selection details, command buttons, minimap.
 
-import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, MAX_QUEUE, canAfford, costText, defOf } from '../shared/defs.js';
+import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 const RES_KEYS = ['food', 'wood', 'gold', 'stone'];
@@ -65,7 +65,7 @@ export class HUD {
       const sig = 'none';
       if (this.infoSig !== sig) {
         this.infoSig = sig;
-        el.innerHTML = `<div class="hint">Left-click to select. Drag to box-select.<br>Right-click to move, gather, build or attack.<br><span class="dim">H town center · . idle villager · Ctrl+1-9 groups</span></div>`;
+        el.innerHTML = `<div class="hint">Left-click to select. Drag to box-select.<br>Right-click to move, gather, build or attack.<br><span class="dim">H town center · . idle villager · , idle army · Ctrl+1-9 groups · B/V build</span></div>`;
       }
       return;
     }
@@ -131,16 +131,22 @@ export class HUD {
     const units = own.filter((e) => e.kind === 'unit');
     if (units.length) {
       if (units.some((u) => u.t === 'villager')) {
-        for (const [type, key] of BUILD_MENU) {
-          const d = BUILDINGS[type];
-          const locked = me.age < (d.age || 0);
-          btns.push({
-            icon: d.icon, key, label: d.name, cost: d.cost, locked, disabled: locked || !canAfford(res, d.cost),
-            tip: `${d.name}${locked ? ` (requires ${AGES[d.age]})` : ''}`, desc: d.desc,
-            run: () => this.g.input.startPlacing(type),
-          });
+        if (this.page) {
+          for (const [type, key] of BUILD_MENU[this.page]) {
+            const d = BUILDINGS[type];
+            const locked = me.age < (d.age || 0);
+            btns.push({
+              icon: d.icon, key, label: d.name, cost: d.cost, locked, disabled: locked || !canAfford(res, d.cost),
+              tip: `${d.name}${locked ? ` (requires ${AGES[d.age]})` : ''}`, desc: d.desc,
+              run: () => { this.page = null; this.g.input.startPlacing(type); },
+            });
+          }
+          btns.push({ icon: '↩', key: 'Escape', label: 'Back', tip: 'Back', run: () => { this.page = null; }, slot: 14 });
+          return btns;
         }
-        btns.push({ icon: '✋', key: 'X', label: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }), tip: 'Stop', slot: 13 });
+        btns.push({ icon: '🔨', key: 'B', label: 'Build', tip: 'Build economic building', desc: 'House, Mill, Lumber Camp, Mining Camp, Farm.', run: () => { this.page = 'eco'; } });
+        btns.push({ icon: '🏰', key: 'V', label: 'Build military', tip: 'Build military building', desc: 'Barracks, Archery Range, Stable, Watch Tower.', run: () => { this.page = 'mil'; } });
+        btns.push({ icon: '✋', key: 'S', label: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }), tip: 'Stop', slot: 13 });
       } else {
         btns.push({ icon: '⚔️', key: 'A', label: 'Attack-move', tip: 'Attack-move', desc: 'Move and fight anything on the way. Then click the ground.', run: () => this.g.input.startAttackMove() });
         btns.push({ icon: '✋', key: 'S', label: 'Stop', tip: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }) });
@@ -154,22 +160,19 @@ export class HUD {
       btns.push({ icon: '✖', key: 'Escape', label: 'Cancel', tip: 'Cancel construction (full refund)', run: () => this.g.send({ c: 'cancel', id: b.id }), slot: 14 });
       return btns;
     }
-    const keys = ['Q', 'W', 'E', 'R', 'T'];
     let ki = 0;
     for (const t of d.trains || []) {
       const u = UNITS[t];
       const qfull = (b.q || []).length >= MAX_QUEUE;
-      btns.push({ icon: u.icon, key: keys[ki++], label: u.name, cost: u.cost, disabled: qfull || !canAfford(res, u.cost), tip: `Train ${u.name}`, desc: u.desc + ' Shift-click to queue 5.', run: (ev) => this.g.send({ c: 'train', id: b.id, type: t, n: ev?.shiftKey ? 5 : 1 }), count: (b.q || []).filter((q) => q === t).length });
+      btns.push({ icon: u.icon, key: TRAIN_KEYS[ki++], label: u.name, cost: u.cost, disabled: qfull || !canAfford(res, u.cost), tip: `Train ${u.name}`, desc: u.desc + ' Shift-click (or Shift + key) to queue 5.', run: (ev) => this.g.send({ c: 'train', id: b.id, type: t, n: ev?.shiftKey ? 5 : 1 }), count: (b.q || []).filter((q) => q === t).length });
     }
-    ki = 5;
-    const rkeys = ['A', 'S', 'D', 'F', 'G'];
     let ri = 0;
     for (const t of d.research || []) {
       const td = TECHS[t];
       if (me.techs.includes(t)) continue;
       const busy = me.researching.includes(t);
       const locked = me.age < (td.age || 0);
-      btns.push({ icon: td.icon, key: rkeys[ri++], label: td.name, cost: td.cost, locked, disabled: busy || locked || !canAfford(res, td.cost), tip: td.name + (busy ? ' (researching)' : locked ? ` (requires ${AGES[td.age]})` : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri - 1 });
+      btns.push({ icon: td.icon, key: TECH_KEYS[t], label: td.name, cost: td.cost, locked, disabled: busy || locked || !canAfford(res, td.cost), tip: td.name + (busy ? ' (researching)' : locked ? ` (requires ${AGES[td.age]})` : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
     }
     btns.push({ icon: '🗑️', key: 'Delete', label: 'Delete', tip: 'Delete building', run: () => { if (this.g.confirmTwice('delete' + b.id, `Press again to delete the ${d.name}`)) this.g.send({ c: 'delete', ids: [b.id] }); }, slot: 14 });
     return btns;
@@ -178,7 +181,7 @@ export class HUD {
   updateCommands() {
     const sel = this.selection();
     const btns = this.commandsFor(sel);
-    const sig = btns.map((b) => [b.icon, b.key, b.disabled, b.locked, b.count, b.slot].join('|')).join(';') + this.g.input.mode?.type;
+    const sig = btns.map((b) => [b.icon, b.key, b.disabled, b.locked, b.count, b.slot].join('|')).join(';') + this.g.input.mode?.type + this.page;
     this.buttons = btns;
     if (sig === this.sig) return;
     this.sig = sig;
@@ -217,6 +220,7 @@ export class HUD {
   // returns true if a hotkey matched a button
   hotkey(key, ev) {
     const k = key.length === 1 ? key.toUpperCase() : key;
+    this.buttons = this.commandsFor(this.selection());
     const b = this.buttons.find((x) => x.key === k);
     if (!b) return false;
     this.press(b, ev);

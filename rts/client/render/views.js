@@ -244,9 +244,16 @@ export class Views {
 
   // Units made in Blender: pick the animation clip for the unit's state.
   animateModel(v, e, p, x, z, s, t, dt) {
-    const want = s === 'w' ? 'walk' : s === 'g' || s === 'b' ? 'work' : s === 'a' ? 'attack' : 'idle';
+    let want = s === 'w' ? 'walk' : s === 'g' || s === 'b' ? 'work' : s === 'a' ? 'attack' : 'idle';
+    if (!p.actions[want]) want = want === 'work' ? 'attack' : 'idle';
     if (p.current !== want && p.actions[want]) {
       const next = p.actions[want];
+      const def = UNITS[e.t];
+      const dur = next.getClip().duration;
+      // one swing per attack cooldown; stride matched to the unit's speed
+      if (want === 'attack') next.timeScale = dur / def.cd;
+      else if (want === 'walk') next.timeScale = def.speed / (def.cls.includes('cavalry') ? 3.8 : 2.4);
+      else next.timeScale = 1;
       next.reset().play();
       if (p.current) p.actions[p.current].crossFadeTo(next, 0.18, false);
       p.current = want;

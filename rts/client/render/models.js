@@ -488,7 +488,9 @@ export function createBuilding(type, teamHex) {
   }
   group.add(main);
   const parts = { main };
-  if (type === 'mill') {
+  if (type === 'mill' && hasModel('mill')) {
+    parts.blades = main.getObjectByName('blades');
+  } else if (type === 'mill') {
     const blades = new Parts();
     blades.add(G.cyl(0.05, 0.05, 0.2, 6), C.darkwood, 0, 0, 0, Math.PI / 2, 0, 0);
     for (let i = 0; i < 4; i++) {
