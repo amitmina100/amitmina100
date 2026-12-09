@@ -22,7 +22,7 @@ const AGENTS = {
   "ideas:memory": { name: "Ideas · memory", color: "var(--mem)" },
   "ideas:profile": { name: "Ideas · profile", color: "var(--cand)" },
   "ideas:market": { name: "Ideas · industry insights", color: "var(--mkt)" },
-  "ideas:plan": { name: "Ideas · plan", color: "var(--sco)" },
+  "ideas:plan": { name: "Ideas · scorer", color: "var(--sco)" },
   understand: { name: "Live understanding", color: "var(--pl)" },
 };
 
@@ -195,7 +195,7 @@ function detail(e) {
 // ---------- main render
 // ---------- turns view: one card per interviewer reply, built around how the reply was chosen:
 // forward brain (live understanding + the reader's tags), background brain (the options), the pick.
-const SRCNAME = { memory: "Memory", director: "Mood", profile: "Profile", market: "Industry insights", plan: "Plan" };
+const SRCNAME = { memory: "Memory", director: "Mood", profile: "Profile", market: "Industry insights", plan: "Scorer" };
 function understandingLines(text) {
   return String(text || "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
     const m = l.match(/^\[([^\]]+)\]\s*(shown|not shown yet|not asked yet|open thread|doesn't fit yet)\s*:\s*(.*)$/i);

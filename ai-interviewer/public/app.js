@@ -1229,7 +1229,7 @@ function renderNotes() {
     P.options.length ? P.options.map((o, i) => `<div class="item">${P.choice?.pick === i ? `<span class="tag on">chosen</span>` : ""}<b>${esc(o.kind.replace("_", " "))}</b> ${esc(o.intent)}${P.choice?.pick === i && P.choice.why ? `<small>${esc(P.choice.why)}</small>` : ""}</div>`).join("")
     : `<div class="empty">Plans the next move while the candidate talks: reads the answer, lists options, chooses one.</div>`}</div>`;
   const Q = pool.state;
-  const SRC = { director: "Mood", memory: "Memory", profile: "Profile", market: "Industry insights", plan: "Plan" };
+  const SRC = { director: "Mood", memory: "Memory", profile: "Profile", market: "Industry insights", plan: "Scorer" };
   const poolCard = !Q.enabled ? "" : `<div class="agent"><div class="agent-head"><b>Question pool</b><span class="muted">${Q.running.size ? "suggesting…" : `${pool.sources.reduce((n, s) => n + Q.questions[s].length, 0)} questions`}</span></div>${
     Q.lastPick ? `<div class="item"><span class="tag on">last pick</span><b>${esc(Q.lastPick.from)} · ${esc(Q.lastPick.tag)}</b> ${esc(Q.lastPick.question)}${Q.lastPick.why ? `<small>${esc(Q.lastPick.why)}</small>` : ""}</div>` : ""}${
     pool.sources.map((s) => `<div class="item"><b>${SRC[s]}</b> <span class="muted small">${Q.running.has(s) ? "suggesting…" : Q.fresh.has(s) ? "for this answer" : Q.questions[s].length ? "from the last answer" : "no questions yet"}</span>${Q.questions[s].map((q) => `<small>· <i>${esc(q.tag)}</i> ${esc(q.q)}</small>`).join("")}</div>`).join("")}${
