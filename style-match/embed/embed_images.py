@@ -30,7 +30,7 @@ import torch
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-DB_PATH = ROOT / "data" / "catalog.db"
+DB_PATH = Path(os.environ.get("STYLE_MATCH_DB", ROOT / "data" / "catalog.db"))
 MODEL_ID = "hf-hub:Marqo/marqo-fashionSigLIP"
 MODEL_NAME = "marqo-fashionSigLIP"
 IMAGE_WIDTH = 384          # Shopify's CDN resizes on the fly; the model needs 224px

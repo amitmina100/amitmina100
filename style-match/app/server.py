@@ -6,18 +6,32 @@
 from __future__ import annotations
 
 import io
+import json
+import os
 import sys
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
-from PIL import Image
-
 ROOT = Path(__file__).resolve().parent.parent
+
+# Hosted mode: fetch the slim catalog + fingerprints from a (private) Hugging Face dataset.
+#   STYLE_MATCH_DATA_REPO=<user>/style-match-data  and  HF_TOKEN=<read token>
+if os.environ.get("STYLE_MATCH_DATA_REPO") and not os.environ.get("STYLE_MATCH_DB"):
+    from huggingface_hub import hf_hub_download
+    os.environ["STYLE_MATCH_DB"] = hf_hub_download(
+        os.environ["STYLE_MATCH_DATA_REPO"], "catalog.db", repo_type="dataset")
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import FileResponse, Response  # noqa: E402
+from PIL import Image  # noqa: E402
+
 sys.path.insert(0, str(ROOT / "search"))
 from engine import CATEGORY_PROMPTS, Engine, Query  # noqa: E402
 
 app = FastAPI(title="style-match")
+# The web page may be served from elsewhere (e.g. Vercel); ALLOWED_ORIGINS is a comma-separated list.
+app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("ALLOWED_ORIGINS", "*").split(","),
+                   allow_methods=["GET", "POST"], allow_headers=["*"])
 engine: Engine | None = None
 
 
@@ -30,6 +44,18 @@ def load():
 @app.get("/")
 def index():
     return FileResponse(Path(__file__).with_name("index.html"))
+
+
+@app.get("/config.js")
+def config():
+    """Same-origin API when the page is served by this server. The Vercel copy overrides this file."""
+    return Response(f"window.STYLE_MATCH_API = {json.dumps(os.environ.get('PUBLIC_API', ''))};",
+                    media_type="application/javascript")
+
+
+@app.get("/health")
+def health():
+    return {"ok": engine is not None, "products": len(engine.items) if engine else 0}
 
 
 @app.get("/api/info")

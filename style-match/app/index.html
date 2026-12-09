@@ -68,16 +68,33 @@
   <div id="status"></div>
   <div id="out"></div>
 </main>
+<script src="config.js"></script>
 <script>
+const API = (window.STYLE_MATCH_API || "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const thumb = u => u ? u + (u.includes("?") ? "&" : "?") + "width=400" : "";
 const money = (v, cur) => v == null ? "" : (cur === "INR" ? "₹" : cur + " ") + Math.round(v).toLocaleString("en-IN");
 
-fetch("/api/info").then(r => r.json()).then(d => {
-  $("sub").textContent = `Like something on one brand's site? Find similar pieces from other brands — ${d.products.toLocaleString("en-IN")} products from ${d.brands.length} Indian brands.`;
-  for (const c of d.categories) $("category").insertAdjacentHTML("beforeend", `<option value="${c}">${c.replace(/-/g, " ")}</option>`);
-});
+// The hosted search API sleeps when unused; keep trying for a few minutes while it wakes up.
+(async function loadInfo(tries = 0) {
+  try {
+    const r = await fetch(API + "/api/info");
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    $("sub").textContent = `Like something on one brand's site? Find similar pieces from other brands — ${d.products.toLocaleString("en-IN")} products from ${d.brands.length} Indian brands.`;
+    for (const c of d.categories) $("category").insertAdjacentHTML("beforeend", `<option value="${c}">${c.replace(/-/g, " ")}</option>`);
+    $("go").disabled = false; $("status").textContent = "";
+  } catch (err) {
+    $("go").disabled = true;
+    if (tries < 36) {
+      $("status").textContent = "Waking up the search engine — this can take a minute or two after a quiet period…";
+      setTimeout(() => loadInfo(tries + 1), 5000);
+    } else {
+      $("status").className = "err"; $("status").textContent = "The search engine isn't responding. Please try again later.";
+    }
+  }
+})();
 $("url").addEventListener("input", () => { if ($("url").value) $("image").value = ""; });
 $("image").addEventListener("change", () => { if ($("image").files.length) $("url").value = ""; });
 
@@ -91,7 +108,7 @@ $("f").addEventListener("submit", async e => {
   $("go").disabled = true; $("status").className = ""; $("status").textContent = "Searching…"; $("out").innerHTML = "";
   const t = performance.now();
   try {
-    const r = await fetch("/api/search", { method: "POST", body: fd });
+    const r = await fetch(API + "/api/search", { method: "POST", body: fd });
     const d = await r.json();
     if (!r.ok) throw new Error(d.detail || r.statusText);
     const q = d.query;

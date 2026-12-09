@@ -1,0 +1,12 @@
+open_clip_torch==4.3.0
+transformers==5.27.0
+timm==1.0.32
+tokenizers==0.23.3
+protobuf==7.36.1
+huggingface_hub==2.6.0
+fastapi==0.166.0
+uvicorn==0.54.0
+python-multipart==0.0.32
+numpy==2.5.3
+pillow==13.0.0.post1
+requests==2.34.2

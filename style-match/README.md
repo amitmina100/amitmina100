@@ -70,6 +70,22 @@ Paste a product link (any of our brands, any Shopify product page, or any page w
 or upload a photo/screenshot. Optional: max price, category and gender overrides. Results link
 straight to the product page. `POST /api/reload` picks up new fingerprints without a restart.
 
+## Hosting
+
+- **Web page**: Vercel (static `index.html` + `config.js` pointing at the API).
+- **Search API**: Hugging Face Docker Space `amitmina/style-match` (`deploy/space/`), needs HF PRO.
+- **Data**: private HF dataset `amitmina/style-match-data` holding the slim `catalog.db`
+  (active clothing products with fingerprints, ~150-210 MB), downloaded by the Space at startup.
+  The Space needs a read token as the secret `HF_TOKEN`.
+
+```bash
+python deploy/deploy.py data     # export + upload data (after a sync/embed run)
+python deploy/deploy.py space    # upload API code; the Space rebuilds
+python deploy/deploy.py web      # deploy the page to Vercel (VERCEL_TEAM_ID optional)
+python deploy/deploy.py status
+```
+Tokens come from `HF_TOKEN` / `VERCEL_TOKEN`.
+
 ## Next steps
 5. Quality check on ~30 hand-picked products.
-6. Hosting so others can try it; scheduled daily sync + embed.
+6. Scheduled daily sync + embed + `deploy.py data`.
