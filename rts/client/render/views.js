@@ -206,6 +206,7 @@ export class Views {
     v.group.position.set(x, this.s3d.heightAt(x, z), z);
     v.group.rotation.y = e.ra;
     const s = e.s;
+    if (p.mixer) { this.animateModel(v, e, p, x, z, s, t, dt); return; }
     const ph = t * (p.horseLegs ? 11 : 9) + v.phase;
     const lerp = (o, k, val) => { o.rotation[k] += (val - o.rotation[k]) * Math.min(1, dt * 14); };
     let legA = 0, armL = 0, armR = 0, bob = 0, lean = 0;
@@ -239,6 +240,32 @@ export class Views {
     p.root.position.y = bob;
     lerp(p.root, 'x', lean);
     if (p.carry) for (const r in p.carry) p.carry[r].visible = e.c === r && e.n > 0;
+  }
+
+  // Units made in Blender: pick the animation clip for the unit's state.
+  animateModel(v, e, p, x, z, s, t, dt) {
+    const want = s === 'w' ? 'walk' : s === 'g' || s === 'b' ? 'work' : s === 'a' ? 'attack' : 'idle';
+    if (p.current !== want && p.actions[want]) {
+      const next = p.actions[want];
+      next.reset().play();
+      if (p.current) p.actions[p.current].crossFadeTo(next, 0.18, false);
+      p.current = want;
+    }
+    p.mixer.update(dt);
+    if (p.carry) for (const r in p.carry) p.carry[r].visible = e.c === r && e.n > 0;
+    // chips when the tool lands
+    if (want === 'work') {
+      const a = p.actions.work;
+      const k = (a.time / a.getClip().duration) % 1;
+      if (k > 0.88 && !v.chip) {
+        v.chip = true;
+        const fx = x + Math.sin(e.ra) * 0.45, fz = z + Math.cos(e.ra) * 0.45;
+        const col = s === 'b' ? 0xc8b896 : e.c === 'wood' ? 0xb08050 : e.c === 'gold' ? 0xf2c440 : e.c === 'stone' ? 0xbbbbbb : 0x7dbb4a;
+        this.fx.burst(fx, this.s3d.heightAt(fx, fz) + 0.35, fz, { count: 3, color: col, size: 0.07, speed: 1, up: 1.2, gravity: 4, life: 0.5, alpha: 1, grow: 0 });
+        if (e.c === 'wood' && s === 'g') this.wobbleTreeNear(fx, fz, t);
+      }
+      if (k < 0.5) v.chip = false;
+    }
   }
 
   wobbleTreeNear(x, z, t) {

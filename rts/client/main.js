@@ -5,6 +5,7 @@ import { Views } from './render/views.js';
 import { HUD, escapeHtml } from './hud.js';
 import { Input } from './input.js';
 import { LocalConnection, NetConnection } from './net.js';
+import { loadAssets } from './render/assets.js';
 import { UNITS, BUILDINGS, TECHS, defOf } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -246,15 +247,20 @@ class Game {
 // ---------- menus ----------
 let conn = null, game = null;
 
-function startGame(info) {
+let pendingSnaps = [];
+async function startGame(info) {
+  $('menu-msg').textContent = 'Loading models…';
+  await loadAssets();
   $('screens').classList.add('hidden');
   game = new Game(conn, info);
   window.__game = game;
+  for (const s of pendingSnaps) game.world.apply(s);
+  pendingSnaps = [];
 }
 
 const handlers = {
   onStart: (info) => startGame(info),
-  onSnap: (s) => game && game.world.apply(s),
+  onSnap: (s) => (game ? game.world.apply(s) : pendingSnaps.push(s)),
   onLobby: (m) => showLobby(m),
   onError: (msg) => {
     if (game) game.hud.notify(msg, 'warn');
@@ -339,6 +345,7 @@ function initMenu() {
 }
 
 initMenu();
+loadAssets(); // start downloading models while the player is in the menu
 
 // Online play needs the Node server; hide it gracefully when there is none.
 (async () => {

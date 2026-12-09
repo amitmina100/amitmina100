@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyFog } from './scene.js';
+import { hasModel, instantiate } from './assets.js';
 
 const C = {
   skin: 0xe2b48c, pants: 0x5b4632, boot: 0x2e2620, leather: 0x7a5230, wood: 0x8a5d34, darkwood: 0x5a3b22,
@@ -241,6 +242,7 @@ function carryMesh(type) {
 
 const unitCache = new Map();
 export function createUnit(type, teamHex) {
+  if (hasModel(type)) return createModelUnit(type, teamHex);
   const team = teamColors(teamHex);
   const key = type + teamHex;
   // geometry is cached per type+team by building once and cloning meshes
@@ -451,13 +453,39 @@ const buildingBuilders = {
   },
 };
 
+// Animated unit from a Blender model.
+function createModelUnit(type, teamHex) {
+  const { root: model, mixer, actions } = instantiate(type, teamHex);
+  const group = new THREE.Group();
+  const root = new THREE.Group();
+  group.add(root);
+  root.add(model);
+  const parts = { root, mixer, actions, current: null };
+  if (type === 'villager') {
+    parts.carry = {};
+    for (const r of ['wood', 'food', 'gold', 'stone']) {
+      const m = carryMesh(r);
+      m.position.set(0, 0.6, 0.14);
+      m.visible = false;
+      root.add(m);
+      parts.carry[r] = m;
+    }
+  }
+  return { group, parts };
+}
+
 export function createBuilding(type, teamHex) {
   const team = teamColors(teamHex);
   const key = type + teamHex;
-  if (!gc.has('B' + key)) gc.set('B' + key, buildingBuilders[type](team).geometry());
   const group = new THREE.Group();
-  const main = new THREE.Mesh(gc.get('B' + key), vcMat);
-  main.castShadow = true; main.receiveShadow = true;
+  let main;
+  if (hasModel(type)) {
+    main = instantiate(type, teamHex).root;
+  } else {
+    if (!gc.has('B' + key)) gc.set('B' + key, buildingBuilders[type](team).geometry());
+    main = new THREE.Mesh(gc.get('B' + key), vcMat);
+    main.castShadow = true; main.receiveShadow = true;
+  }
   group.add(main);
   const parts = { main };
   if (type === 'mill') {
