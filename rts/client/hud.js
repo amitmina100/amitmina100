@@ -11,6 +11,14 @@ export function lacking(res, cost) {
   return short.length ? 'Need ' + short.join(' and ') : null;
 }
 
+// A rendered picture for a unit (icons/units), a unit-line upgrade (icons/up) or a building
+// (icons), falling back to the emoji if the file is missing.
+const PICS = { unit: './icons/units/', up: './icons/up/', building: './icons/' };
+function picture(kind, name, emoji) {
+  if (!PICS[kind]) return emoji || '';
+  return `<img class="pic" src="${PICS[kind]}${name}.png" alt="${emoji || ''}" draggable="false" onerror="this.replaceWith(this.alt)">`;
+}
+
 export class HUD {
   constructor(game) {
     this.g = game;
@@ -127,7 +135,8 @@ export class HUD {
       } else if (e.kind === 'building') {
         if (e.b < 100) extra = `<div class="prog"><div style="width:${e.b}%"></div><span>Building ${e.b}%</span></div>`;
         else if (e.q && e.q.length) {
-          const items = e.q.map((t, i) => `<div class="qitem" data-idx="${i}" title="Click to cancel">${UNITS[t] ? UNITS[currentType(t, (x) => this.world.players[e.o]?.techs?.includes(x))].icon : TECHS[t]?.icon}${i === 0 ? `<i style="height:${e.p}%"></i>` : ''}</div>`).join('');
+          const has = (x) => this.world.players[e.o]?.techs?.includes(x);
+          const items = e.q.map((t, i) => `<div class="qitem" data-idx="${i}" title="Click to cancel">${UNITS[t] ? picture('unit', currentType(t, has), UNITS[currentType(t, has)].icon) : picture(TECHS[t]?.upgrade ? 'up' : '', t, TECHS[t]?.icon)}${i === 0 ? `<i style="height:${e.p}%"></i>` : ''}</div>`).join('');
           extra = `<div class="queue">${items}</div>${e.hs ? '<div class="warn-text">Need more houses!</div>' : ''}`;
         }
         if (BUILDINGS[e.t].farm && e.b >= 100) {
@@ -158,7 +167,7 @@ export class HUD {
       if (sig === this.infoSig) return;
       this.infoSig = sig;
       el.innerHTML = `<div class="single">
-        <div class="portrait" style="border-color:${owner ? owner.color : '#aa9'}">${def.icon}</div>
+        <div class="portrait" style="border-color:${owner ? owner.color : '#aa9'}">${picture(e.kind === 'unit' ? 'unit' : e.kind === 'building' ? 'building' : '', e.t, def.icon)}</div>
         <div class="details">
           <div class="name">${def.name}${owner ? ` <span class="owner" style="color:${owner.color}">${escapeHtml(owner.name)}</span>` : ''}</div>
           ${hp}<div class="stats">${stats}</div>${extra}
@@ -173,7 +182,7 @@ export class HUD {
     el.innerHTML = `<div class="multi">${sel.slice(0, 40).map((e) => {
       const def = defOf(e.t);
       const f = e.h / this.world.maxHp(e);
-      return `<div class="mini" data-id="${e.id}" title="${def.name}">${def.icon}<i style="width:${f * 100}%;background:${f > 0.5 ? '#6c6' : f > 0.25 ? '#dc4' : '#d44'}"></i></div>`;
+      return `<div class="mini" data-id="${e.id}" title="${def.name}">${picture(e.kind === 'unit' ? 'unit' : '', e.t, def.icon)}<i style="width:${f * 100}%;background:${f > 0.5 ? '#6c6' : f > 0.25 ? '#dc4' : '#d44'}"></i></div>`;
     }).join('')}</div>`;
     el.querySelectorAll('.mini').forEach((m) => m.addEventListener('click', (ev) => {
       const id = +m.dataset.id;
@@ -239,7 +248,7 @@ export class HUD {
       const u = UNITS[currentType(t, has)], ucost = unitCost(currentType(t, has), has);
       const qfull = (b.q || []).length >= MAX_QUEUE;
       const uLocked = me.age < (UNITS[t].age || 0);
-      btns.push({ icon: u.icon, key: TRAIN_KEYS[ki++], label: u.name, cost: ucost, locked: uLocked, disabled: qfull || uLocked || !canAfford(res, ucost), why: qfull ? `The queue is full (${MAX_QUEUE} at a time)` : lacking(res, ucost), tip: `Train ${u.name}${uLocked ? ` (requires ${AGES[u.age]})` : ''}`, desc: u.desc + ' Shift-click (or Shift + key) to queue 5.', run: (ev) => this.g.send({ c: 'train', id: b.id, type: t, n: ev?.shiftKey ? 5 : 1 }), count: (b.q || []).filter((q) => q === t).length });
+      btns.push({ icon: u.icon, img: `./icons/units/${currentType(t, has)}.png`, key: TRAIN_KEYS[ki++], label: u.name, cost: ucost, locked: uLocked, disabled: qfull || uLocked || !canAfford(res, ucost), why: qfull ? `The queue is full (${MAX_QUEUE} at a time)` : lacking(res, ucost), tip: `Train ${u.name}${uLocked ? ` (requires ${AGES[u.age]})` : ''}`, desc: u.desc + ' Shift-click (or Shift + key) to queue 5.', run: (ev) => this.g.send({ c: 'train', id: b.id, type: t, n: ev?.shiftKey ? 5 : 1 }), count: (b.q || []).filter((q) => q === t).length });
     }
     let ri = 0;
     for (const t of d.research || []) {
@@ -252,7 +261,7 @@ export class HUD {
       // research from a later age stays hidden until you reach it
       if (me.age < (td.age || 0)) continue;
       const busy = me.researching.includes(t);
-      btns.push({ icon: td.icon, key: TECH_KEYS[t], label: td.name, cost: td.cost, disabled: busy || !canAfford(res, td.cost), why: busy ? `${td.name} is already being researched` : lacking(res, td.cost), tip: td.name + (busy ? ' (researching)' : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
+      btns.push({ icon: td.icon, img: td.upgrade ? `./icons/up/${t}.png` : undefined, upgrade: !!td.upgrade, key: TECH_KEYS[t], label: td.name, cost: td.cost, disabled: busy || !canAfford(res, td.cost), why: busy ? `${td.name} is already being researched` : lacking(res, td.cost), tip: td.name + (busy ? ' (researching)' : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
     }
     if (d.farmQueue) {
       // AoE2 farm queue: each reseed is paid now; an exhausted farm is replanted by its farmer
