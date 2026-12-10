@@ -26,6 +26,16 @@
   .search { flex:1; display:flex; align-items:center; gap:12px; background:#fff; border-radius:2px; padding:0 18px; height:64px; min-width:0; border:1.5px solid var(--ink); box-shadow:0 2px 10px rgba(0,0,0,.05); }
   .search:focus-within { box-shadow:0 0 0 3px rgba(25,25,25,.12); }
   .search input { border:0; background:none; flex:1; outline:none; min-width:0; font-size:17px; }
+  .paste { display:flex; align-items:center; gap:6px; border:1px solid #cfcfcf; background:var(--soft); border-radius:2px; height:38px; padding:0 12px; font-size:13px; font-weight:500; cursor:pointer; white-space:nowrap; }
+  .paste:hover { border-color:var(--ink); }
+  .preview { display:flex; align-items:center; gap:16px; max-width:860px; margin:16px auto 0; padding:12px; border:1px solid var(--line); border-radius:2px; text-align:left; animation:rise .3s ease both; }
+  .preview[hidden] { display:none; }
+  .preview img { width:84px; height:112px; object-fit:cover; background:#f4f4f4; border-radius:2px; }
+  .preview div { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; font-size:13px; }
+  .preview span { color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .preview button { border:1px solid var(--line); background:#fff; width:34px; height:34px; border-radius:50%; cursor:pointer; font-size:14px; }
+  .preview button:hover { border-color:var(--ink); }
+  kbd { font:500 12px Inter, sans-serif; border:1px solid #cfcfcf; border-bottom-width:2px; border-radius:3px; padding:1px 5px; background:#fff; }
   .upload { display:flex; align-items:center; gap:8px; border:1px solid var(--ink); border-radius:2px; height:64px; padding:0 18px; font-weight:500; font-size:14px; cursor:pointer; background:#fff; white-space:nowrap; }
   .upload .thumb { width:26px; height:26px; display:flex; align-items:center; justify-content:center; background-size:cover; background-position:center; border-radius:2px; }
   .upload .thumb.has svg { display:none; }
@@ -148,7 +158,9 @@
   <form id="f">
     <label class="search">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-      <input type="url" id="url" placeholder="Paste a product link from any brand" autocomplete="off">
+      <input type="url" id="url" placeholder="Paste a link or picture" autocomplete="off">
+      <button type="button" class="paste" id="paste" title="Paste a copied picture or link">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>Paste</button>
     </label>
     <label class="upload" for="image" title="or drop a screenshot onto the search box">
       <span class="thumb" id="thumb"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/></svg></span>
@@ -157,7 +169,12 @@
     <input type="file" id="image" accept="image/*">
     <button id="go" type="submit">Find similar</button>
   </form>
-  <p class="count" id="status">You can also drop a screenshot onto the search box.</p>
+  <div class="preview" id="preview" hidden>
+    <img id="previewimg" alt="Your picture">
+    <div><b>Your picture</b><span id="previewname"></span></div>
+    <button type="button" id="clearimg" title="Remove picture">✕</button>
+  </div>
+  <p class="count" id="status">Copied a picture? Press <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>⌘</kbd>+<kbd>V</kbd> on Mac) or click Paste.</p>
 </section>
 
 <main class="wrap">
@@ -181,7 +198,7 @@ const thumb = u => u ? u + (u.includes("?") ? "&" : "?") + "width=500" : "";
 const money = (v, cur) => v == null ? "" : (cur === "INR" ? "₹" : cur + " ") + Math.round(v).toLocaleString("en-IN");
 const nice = c => (c || "").replace(/-/g, " ");
 const cap = c => nice(c).replace(/^./, m => m.toUpperCase());
-const INTRO = $("status").textContent;
+const INTRO = $("status").innerHTML;
 let labelCount = 0;
 
 // The hosted search API sleeps when unused; keep trying for a few minutes while it wakes up.
@@ -196,7 +213,7 @@ let labelCount = 0;
     $("labels").hidden = false;
     $("live").classList.add("on"); $("livetxt").textContent = "Engine live";
     $("go").disabled = false;
-    if ($("status").dataset.waking) { $("status").textContent = INTRO; delete $("status").dataset.waking; }
+    if ($("status").dataset.waking) { $("status").innerHTML = INTRO; delete $("status").dataset.waking; }
   } catch (err) {
     $("go").disabled = true;
     if (tries < 36) {
@@ -214,9 +231,12 @@ let labelCount = 0;
 
 function showFile(file) {
   const t = $("thumb");
+  $("preview").hidden = !file;
   if (file) {
+    $("previewimg").src = URL.createObjectURL(file);
+    $("previewname").textContent = file.name && !/^(pasted-)?image\.\w+$/.test(file.name) ? file.name : "Pasted from clipboard";
     t.style.backgroundImage = `url(${URL.createObjectURL(file)})`; t.classList.add("has");
-    $("upname").textContent = file.name.length > 14 ? file.name.slice(0, 12) + "…" : file.name;
+    $("upname").textContent = "Change photo";
   } else {
     t.style.backgroundImage = ""; t.classList.remove("has");
     $("upname").textContent = "Upload photo";
@@ -225,6 +245,43 @@ function showFile(file) {
 $("url").addEventListener("input", () => { if ($("url").value) { $("image").value = ""; showFile(null); } });
 $("image").addEventListener("change", () => { const f = $("image").files[0]; if (f) $("url").value = ""; showFile(f); });
 
+// Put a picture into the form, show it in the preview box and start the search.
+function setImage(file, autoSearch = true) {
+  if (!file.name || file.name === "image.png") file = new File([file], "pasted-image." + (file.type.split("/")[1] || "png"), { type: file.type });
+  const dt = new DataTransfer(); dt.items.add(file); $("image").files = dt.files;
+  $("url").value = ""; showFile(file);
+  if (autoSearch && !$("go").disabled) form.requestSubmit();
+}
+$("clearimg").addEventListener("click", () => { $("image").value = ""; showFile(null); $("url").focus(); });
+
+// Ctrl/Cmd+V anywhere on the page: a copied picture searches straight away; a copied link goes in the box.
+document.addEventListener("paste", e => {
+  const img = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith("image/"));
+  if (img) { e.preventDefault(); setImage(img); return; }
+  if (document.activeElement === $("url")) return;          // normal text paste into the box
+  const text = (e.clipboardData?.getData("text") || "").trim();
+  if (/^https?:\/\//i.test(text)) { e.preventDefault(); $("url").value = text; $("image").value = ""; showFile(null); if (!$("go").disabled) form.requestSubmit(); }
+});
+
+// The Paste button reads the clipboard directly (the browser may ask for permission the first time).
+$("paste").addEventListener("click", async () => {
+  try {
+    if (navigator.clipboard?.read) {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find(t => t.startsWith("image/"));
+        if (type) { setImage(new File([await item.getType(type)], "pasted-image." + type.split("/")[1], { type })); return; }
+      }
+    }
+    const text = (await navigator.clipboard.readText()).trim();
+    if (/^https?:\/\//i.test(text)) { $("url").value = text; $("image").value = ""; showFile(null); if (!$("go").disabled) form.requestSubmit(); return; }
+    $("status").className = "count err";
+    $("status").textContent = "Nothing to paste. Copy a picture (right-click it → Copy image) or a product link first.";
+  } catch {
+    $("status").className = "count err";
+    $("status").innerHTML = "Your browser didn't allow the Paste button. Press <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>⌘</kbd>+<kbd>V</kbd> on Mac) instead.";
+  }
+});
+
 // Drag a photo onto the search form.
 const form = $("f");
 ["dragenter", "dragover"].forEach(ev => form.addEventListener(ev, e => { e.preventDefault(); form.classList.add("drag"); }));
@@ -232,8 +289,7 @@ const form = $("f");
 form.addEventListener("drop", e => {
   const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith("image/"));
   if (!f) return;
-  const dt = new DataTransfer(); dt.items.add(f); $("image").files = dt.files;
-  $("url").value = ""; showFile(f);
+  setImage(f);
 });
 
 const skeleton = () => `<div class="grid"><div class="card pick skel"><div class="img"></div><div class="body"><div class="ln"></div><div class="ln"></div></div></div>
