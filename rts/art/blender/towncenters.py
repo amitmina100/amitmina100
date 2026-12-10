@@ -429,14 +429,12 @@ def triangles(objs):
     return n
 
 
-def build(age, source=False):
-    reset()
-    m = mats()
-    P = AGES[age](m)
+def export_model(name, P, src_dir=None, foot=3.9):
+    """Join parts into one object named `name` and export public/models/<name>.json for the game.
+    With src_dir, also write <name>.glb, two decimated LODs, a collision box and an editable .blend
+    there. Shared by every age-by-age building script (towncenters.py, barracks.py)."""
     P = [o for o in P if o is not None]
-    name = f'town_center_{age}'
     obj = join(name, P)
-    # merge materials by name so each building is one primitive per material
     bpy.context.view_layer.update()
     tris = triangles([obj])
     lo = [min(v.co[i] for v in obj.data.vertices) for i in range(3)]
@@ -444,14 +442,14 @@ def build(age, source=False):
     print(f'{name}: {tris} triangles, {len(obj.data.materials)} materials, extent x {lo[0]:.2f}..{hi[0]:.2f} '
           f'y {lo[1]:.2f}..{hi[1]:.2f} z {lo[2]:.2f}..{hi[2]:.2f}')
     export(os.path.join(OUT, name + '.glb'), selection=[obj])
-    if source:
-        os.makedirs(SRC, exist_ok=True)
-        col = collision_box(name + '_collision', 3.9, 3.9, hi[2] * 0.8)
+    if src_dir:
+        os.makedirs(src_dir, exist_ok=True)
+        collision_box(name + '_collision', foot, foot, hi[2] * 0.8)
         glb = dict(export_format='GLB', export_image_format='WEBP', export_image_quality=82, export_apply=True, export_yup=True,
                    use_selection=True)
         bpy.ops.object.select_all(action='DESELECT')
         obj.select_set(True)
-        bpy.ops.export_scene.gltf(filepath=os.path.join(SRC, name + '.glb'), **glb)
+        bpy.ops.export_scene.gltf(filepath=os.path.join(src_dir, name + '.glb'), **glb)
         for lod, ratio in ((1, 0.45), (2, 0.15)):
             low = obj.copy()
             low.data = obj.data.copy()
@@ -465,11 +463,17 @@ def build(age, source=False):
             bpy.context.view_layer.objects.active = low
             bpy.ops.object.modifier_apply(modifier=mod.name)
             print(f'  lod{lod}: {triangles([low])} triangles')
-            bpy.ops.export_scene.gltf(filepath=os.path.join(SRC, f'{name}_lod{lod}.glb'), **glb)
+            bpy.ops.export_scene.gltf(filepath=os.path.join(src_dir, f'{name}_lod{lod}.glb'), **glb)
             low.hide_set(True)
             low.hide_render = True
         bpy.ops.file.make_paths_relative()
-        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(SRC, name + '.blend'), compress=True)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(src_dir, name + '.blend'), compress=True)
+
+
+def build(age, source=False):
+    reset()
+    m = mats()
+    export_model(f'town_center_{age}', AGES[age](m), SRC if source else None)
 
 
 if __name__ == '__main__':

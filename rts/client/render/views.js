@@ -199,10 +199,13 @@ export class Views {
     return Math.atan2(ax, az);
   }
 
-  // The Town Center has its own model for each age (art/blender/towncenters.py).
+  // Buildings redesigned age by age (art/blender/towncenters.py, barracks.py) have a model per age;
+  // an age not designed yet falls back to the building's own model.
   variantOf(e) {
-    if (e.t !== 'town_center') return null;
-    return 'town_center_' + TC_AGES[Math.min(3, this.world.players[e.o]?.age || 0)];
+    const age = Math.min(3, this.world.players[e.o]?.age || 0);
+    if (e.t === 'town_center') return 'town_center_' + TC_AGES[age];
+    if (e.t === 'barracks' && age === 0) return 'barracks_dark';
+    return null;
   }
 
   remove(e) {

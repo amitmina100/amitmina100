@@ -74,7 +74,7 @@ def scene_setup():
 def load(age, at):
     tmp = tempfile.mkdtemp()
     src = os.path.join(tmp, f'tc_{age}.gltf')
-    shutil.copy(os.path.join(MODELS, f'town_center_{age}.json'), src)
+    shutil.copy(os.path.join(MODELS, (age if '_' in age else f'town_center_{age}') + '.json'), src)
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=src)
     for o in set(bpy.data.objects) - before:
