@@ -1,7 +1,7 @@
 // The hotkey reference panel. Built from the same tables the HUD uses, so it always
 // matches the keys shown on the command buttons.
 
-import { BUILDINGS, UNITS, TECHS, BUILD_MENU, BUILD_PAGES, TRAIN_KEYS, TECH_KEYS } from '../shared/defs.js';
+import { BUILDINGS, UNITS, TECHS, BUILD_KEY, BUILD_LIST, TRAIN_KEYS, TECH_KEYS } from '../shared/defs.js';
 
 const k = (...keys) => keys.map((x) => `<kbd>${x}</kbd>`).join(' ');
 
@@ -17,9 +17,8 @@ function sections() {
   }
   return [
     { title: 'Villager', rows: [
-      [k('B'), 'Build economic buildings'],
-      [k('V'), 'Build military buildings'],
-      ...Object.entries(BUILD_PAGES).flatMap(([pg, bp]) => BUILD_MENU[pg].map(([t, key]) => [k(bp.key, key), BUILDINGS[t].name])),
+      [k(BUILD_KEY), 'Build (economic and military buildings on one page)'],
+      ...BUILD_LIST.map(([t, key]) => [k(BUILD_KEY, key), BUILDINGS[t].name]),
       [k('Esc'), 'Back out of a build page'],
       [k('S'), 'Stop'],
       [k('Shift') + ' + click', 'Keep placing the same building'],

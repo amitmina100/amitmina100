@@ -1,6 +1,6 @@
 // HTML interface: resources, selection details, command buttons, minimap.
 
-import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_PAGES, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf, currentType, unitCost } from '../shared/defs.js';
+import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_KEY, BUILD_LIST, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf, currentType, unitCost } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 const RES_KEYS = ['food', 'wood', 'gold', 'stone'];
@@ -156,7 +156,7 @@ export class HUD {
       }
       if (units.some((u) => u.t === 'villager')) {
         if (this.page) {
-          const list = BUILD_MENU[this.page].map((x, i) => [...x, i]);
+          const list = BUILD_LIST.map((x, i) => [...x, i]);
           for (const [type, key, slot] of list) {
             const d = BUILDINGS[type];
             const locked = me.age < (d.age || 0);
@@ -166,12 +166,11 @@ export class HUD {
               run: () => { this.page = null; this.g.input.startPlacing(type); }, slot,
             });
           }
-          btns.push({ icon: '↩', key: 'Escape', label: 'Back', tip: 'Back', run: () => { this.page = null; }, slot: 14 });
+          btns.push({ icon: '↩', key: 'Escape', label: 'Back', tip: 'Back', run: () => { this.page = null; }, slot: 20 }); // no room on the grid: Esc only
           return btns;
         }
-        for (const [pg, bp] of Object.entries(BUILD_PAGES)) {
-          btns.push({ icon: bp.icon, key: bp.key, label: bp.name, tip: bp.name, desc: BUILD_MENU[pg].map(([t, k]) => `${k} ${BUILDINGS[t].name.toLowerCase()}`).join(' · ') + '.', run: () => { this.page = pg; } });
-        }
+        const bdesc = (pg) => BUILD_MENU[pg].map(([t, k]) => `${k} ${BUILDINGS[t].name.toLowerCase()}`).join(' · ');
+        btns.push({ icon: '🔨', key: BUILD_KEY, label: 'Build', tip: 'Build', desc: `Economic: ${bdesc('eco')}. Military: ${bdesc('mil')}.`, run: () => { this.page = 'build'; } });
         btns.push({ icon: '✋', key: 'S', label: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }), tip: 'Stop', slot: 13 });
       } else if (units.every((u) => !UNITS[u.t].atk)) {
         btns.push({ icon: '✋', key: 'S', label: 'Stop', tip: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }) });

@@ -247,15 +247,16 @@ export const BUILDINGS = {
 };
 
 // Classic (Age of Empires II style) hotkeys: a key is a letter from the name.
-// Villagers: B opens the economic build page, V the military one; the second key picks it (B Z = lumber camp).
+// Villagers: B opens the build page and the second key picks the building (B Z = lumber camp, B B = barracks).
+// Every building has its own letter, so economic and military share one page (economic on top).
 export const BUILD_MENU = {
   eco: [['house', 'H'], ['mill', 'M'], ['lumber_camp', 'Z'], ['mining_camp', 'G'], ['farm', 'F'],
     ['dock', 'D'], ['blacksmith', 'S'], ['market', 'R'], ['university', 'U'], ['town_center', 'N']],
   mil: [['barracks', 'B'], ['archery_range', 'A'], ['stable', 'L'], ['siege_workshop', 'K'], ['monastery', 'Y'],
     ['tower', 'T'], ['castle', 'C'], ['outpost', 'O'], ['palisade_wall', 'W'], ['palisade_gate', 'E']],
 };
-// the two build pages: B economic, V military
-export const BUILD_PAGES = { eco: { key: 'B', name: 'Build Economic', icon: '🔨' }, mil: { key: 'V', name: 'Build Military', icon: '⚔️' } };
+export const BUILD_KEY = 'B';
+export const BUILD_LIST = [...BUILD_MENU.eco, ...BUILD_MENU.mil];
 // Train hotkeys: C for a building's first unit, S for its second (shift = 5 at once).
 export const TRAIN_KEYS = ['C', 'S', 'V', 'X'];
 export const TECH_KEYS = {
