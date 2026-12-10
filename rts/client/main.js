@@ -89,6 +89,14 @@ class Game {
     window.addEventListener('resize', () => this.resize());
     this.resize();
     $('menu-btn').onclick = () => this.toggleMenu(true);
+    $('fs-btn').onclick = () => this.toggleFullscreen();
+    const fsLabel = () => {
+      const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      $('fs-btn').title = on ? 'Leave full screen (F11 or Esc)' : 'Full screen (F11)';
+      $('im-fs').textContent = on ? 'Leave full screen' : 'Full screen';
+    };
+    document.addEventListener('fullscreenchange', fsLabel);
+    document.addEventListener('webkitfullscreenchange', fsLabel);
     this.last = performance.now();
     this.fogT = 0;
     requestAnimationFrame((t) => this.frame(t));
@@ -288,6 +296,22 @@ class Game {
     }
   }
 
+  // Must run from a click or key press. The artifact viewer allows it; some embeds may not.
+  toggleFullscreen() {
+    const d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) {
+      (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+      return;
+    }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const refused = () => this.hud.notify("Full screen isn't allowed here. Open the game in its own browser tab, then try again.", 'warn');
+    if (!req) { refused(); return; }
+    try {
+      const p = req.call(el, { navigationUI: 'hide' });
+      if (p && p.catch) p.catch(refused);
+    } catch { refused(); }
+  }
+
   toggleMenu(open) {
     this.menuOpen = open;
     const el = $('ingame-menu');
@@ -394,6 +418,7 @@ function initMenu() {
     store.set('roe-sound', soundOn ? 'on' : 'off');
     $('im-sound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`;
   };
+  $('im-fs').onclick = () => { game.toggleMenu(false); game.toggleFullscreen(); };
   $('im-gfx').onclick = () => {
     const post = game.s3d.post;
     post.enabled = !post.enabled;

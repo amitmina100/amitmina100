@@ -287,6 +287,7 @@ export class Input {
     if (e.target.tagName === 'INPUT') return;
     if (hotkeysOpen()) { if (e.key === 'Escape' || e.key === 'F1') { e.preventDefault(); hideHotkeys(); } return; }
     if (e.key === 'F1') { e.preventDefault(); showHotkeys(); return; }
+    if (e.key === 'F11') { e.preventDefault(); this.g.toggleFullscreen(); return; }
     if (this.g.menuOpen) { if (e.key === 'Escape' || e.key === 'F10') this.g.toggleMenu(false); return; }
     this.keys.add(e.key);
     const w = this.g.world;

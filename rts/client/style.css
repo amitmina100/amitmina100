@@ -36,7 +36,8 @@ body.amove canvas#gl { cursor: crosshair; }
 #topbar .spacer { flex: 1; }
 #age { font-family: var(--serif); color: var(--gold); font-size: 17px; letter-spacing: .5px; }
 #clock { font-variant-numeric: tabular-nums; color: var(--dim); min-width: 48px; text-align: right; }
-#menu-btn { background: rgba(0,0,0,.4); border: 1px solid var(--panel-edge); border-radius: 4px; padding: 2px 10px; font-size: 16px; }
+#fs-btn { margin-right: 6px; }
+#menu-btn, #fs-btn { background: rgba(0,0,0,.4); border: 1px solid var(--panel-edge); border-radius: 4px; padding: 2px 10px; font-size: 16px; }
 
 /* ---------- notices ---------- */
 #notices { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }

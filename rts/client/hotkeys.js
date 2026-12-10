@@ -58,6 +58,7 @@ function sections() {
       [k('Space'), 'Centre on selection'],
       [k('F1'), 'This hotkey list'],
       [k('Esc') + ' / ' + k('F10'), 'Menu'],
+      [k('F11'), 'Full screen (or the ⛶ button, top right)'],
     ] },
   ];
 }
