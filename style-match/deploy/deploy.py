@@ -84,7 +84,7 @@ def cmd_web(args):
     api_base = args.api or space_url(hf_user(hf()))
     files = [
         {"file": name, "data": (ROOT / "app" / name).read_text()}
-        for name in ("index.html", "technology.html")
+        for name in args.pages.split(",")
     ] + [
         {"file": "config.js", "data": f"window.STYLE_MATCH_API = {json.dumps(api_base)};"},
         {"file": "vercel.json", "data": json.dumps({"cleanUrls": True})},
@@ -114,6 +114,7 @@ def main():
     sub.add_parser("status")
     w = sub.add_parser("web")
     w.add_argument("--api", help="API base URL (default: the Space URL)")
+    w.add_argument("--pages", default="index.html,technology.html", help="comma-separated pages from app/ to ship")
     args = ap.parse_args()
     {"data": cmd_data, "space": cmd_space, "status": cmd_status, "web": cmd_web}[args.cmd](args)
 
