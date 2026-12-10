@@ -321,5 +321,5 @@ export function canAfford(res, cost) {
 
 export function costText(cost) {
   const icons = { food: '🍖', wood: '🪵', gold: '🪙', stone: '🪨' };
-  return Object.entries(cost).map(([k, v]) => `${icons[k]} ${v}`).join('  ');
+  return Object.entries(cost).map(([k, v]) => `${icons[k]} ${v} ${k}`).join(' · ');
 }
