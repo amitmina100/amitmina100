@@ -204,7 +204,7 @@ def build(name):
     r.measure(up_bones=('weapon', 'offhand'))
     r.bake(name)
     r.actions(FPS, anims(armoured))
-    export(os.path.join(OUT, name + '.glb'))
+    export(os.path.join(OUT, name + '.glb'), export_vertex_color='ACTIVE')
 
 
 if __name__ == '__main__':

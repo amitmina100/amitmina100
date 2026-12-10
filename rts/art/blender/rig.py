@@ -1,9 +1,15 @@
 """Shared helpers for rigged units: bones, rigid skinning, vertex-color baking and
 pose-based actions. Units face Blender -Y (game +Z)."""
 import math
+import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Vector, noise
 from kit import material
+
+# shading kinds baked into the vertex colours (see Rig.bake)
+CLOTH = ('team_cloth', 'pants', 'hose', 'linen', 'green', 'feather', 'apron')
+LEATHER = ('leather', 'dleather')
+MAIL = ('steel',)
 
 
 class Rig:
@@ -75,9 +81,10 @@ class Rig:
             return m
         body = vc_mat('body', 0.8, 0.0)
         metal = vc_mat('metal', 0.38, 0.75)
+        kinds = []
         for o in self.parts:
             m = o.data.materials[0]
-            col = o.data.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
+            col = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
             while o.data.uv_layers:
                 o.data.uv_layers.remove(o.data.uv_layers[0])
             if m.name.startswith('team'):
@@ -87,7 +94,14 @@ class Rig:
                 o.data.materials[0] = metal if m.name in metal_names else body
             for d in col.data:
                 d.color = (*rgb, 1)
+            # remember what each face is made of; an integer face attribute survives the join
+            if m.name not in kinds:
+                kinds.append(m.name)
+            k = o.data.attributes.new('kind', 'INT', 'FACE')
+            for d in k.data:
+                d.value = kinds.index(m.name)
         mesh = join_parts(name, self.parts)
+        shade(mesh, kinds)
         mesh.parent = self.obj
         mod = mesh.modifiers.new('rig', 'ARMATURE')
         mod.object = self.obj
@@ -150,3 +164,101 @@ def smooth(o):
 
 def flat(name, color, rough=0.85):
     return material(name, color=color, rough=rough)
+
+
+def bake_ao(mesh, distance=0.14):
+    """Cycles ambient occlusion into a float colour layer 'ao' (rest pose, with a ground plane)."""
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples = 96
+    sc.cycles.device = 'CPU'
+    sc.render.bake.target = 'VERTEX_COLORS'
+    me = mesh.data
+    keep = me.color_attributes.active_color_name
+    ao = me.color_attributes.new('ao', 'FLOAT_COLOR', 'CORNER')
+    me.color_attributes.active_color = ao
+    bpy.ops.mesh.primitive_plane_add(size=4)
+    ground = bpy.context.active_object
+    others = [o for o in sc.objects if o not in (mesh, ground) and not o.hide_render]
+    for o in others:
+        o.hide_render = True
+    bpy.ops.object.select_all(action='DESELECT')
+    mesh.select_set(True)
+    bpy.context.view_layer.objects.active = mesh
+    sc.world = sc.world or bpy.data.worlds.new('w')
+    sc.world.light_settings.distance = distance
+    bpy.ops.object.bake(type='AO')
+    bpy.data.objects.remove(ground)
+    for o in others:
+        o.hide_render = False
+    me.color_attributes.active_color = me.color_attributes[keep]
+    return ao
+
+
+def shade(mesh, kinds):
+    """Bake the material colours into something that reads as cloth, leather, mail and skin:
+    ambient occlusion, a little weave or mottling, dust on hems and boots."""
+    me = mesh.data
+    ao = bake_ao(mesh)
+    col = me.color_attributes['Col']
+    kind = me.attributes['kind']
+    for poly in me.polygons:
+        kname = kinds[kind.data[poly.index].value]
+        for li in poly.loop_indices:
+            v = me.vertices[me.loops[li].vertex_index]
+            p = v.co
+            a = 0.35 + 0.65 * min(1.0, ao.data[li].color[0] * 1.08)
+            n1 = noise.noise(p * 9.0)
+            n2 = noise.noise(p * 31.0 + Vector((2, 5, 1)))
+            if kname in CLOTH or kname.startswith('team'):
+                f = 0.93 + 0.06 * n1 + 0.05 * n2
+            elif kname in LEATHER:
+                f = 0.88 + 0.12 * n1 + 0.08 * n2 + 0.08 * max(0.0, v.normal.z)  # worn, lighter on top
+            elif kname in MAIL:
+                f = 0.8 + 0.25 * (noise.noise(p * 90.0) * 0.5 + 0.5)
+            elif kname == 'skin':
+                f = 0.97 + 0.04 * n1
+            else:
+                f = 0.95 + 0.05 * n1
+            # dust: road dirt on boots and hems
+            if p.z < 0.2 and kname not in MAIL:
+                f *= 0.82 + 0.18 * (p.z / 0.2)
+            c = col.data[li].color
+            col.data[li].color = (c[0] * f * a, c[1] * f * a, c[2] * f * a, 1.0)
+    me.color_attributes.remove(ao)
+    me.attributes.remove(kind)
+    col_b = me.color_attributes.active_color
+    me.color_attributes.render_color_index = me.color_attributes.find('Col')
+
+
+def loft(name, rings, mat, x=0.0, seg=14, cap_top=True, cap_bottom=True, folds=0):
+    """A smooth body built through rings, bottom to top: (z, rx, ry[, y][, fold]) per ring.
+    fold: depth of `folds` vertical pleats at that ring (cloth hanging in folds)."""
+    bm = bmesh.new()
+    loops = []
+    for r in rings:
+        z, rx, ry = r[0], r[1], r[2]
+        cy = r[3] if len(r) > 3 else 0.0
+        fd = r[4] if len(r) > 4 else 0.0
+        ring = []
+        for i in range(seg):
+            a = i / seg * math.tau
+            k = 1 + fd * math.sin(a * folds) if folds else 1
+            ring.append(bm.verts.new((x + math.cos(a) * rx * k, cy + math.sin(a) * ry * k, z)))
+        loops.append(ring)
+    for lo, hi in zip(loops, loops[1:]):
+        for i in range(seg):
+            j = (i + 1) % seg
+            bm.faces.new([lo[i], lo[j], hi[j], hi[i]])
+    if cap_bottom:
+        bm.faces.new(list(reversed(loops[0])))
+    if cap_top:
+        bm.faces.new(loops[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    o.data.materials.append(mat)
+    return smooth(o)

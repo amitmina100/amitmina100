@@ -6,7 +6,7 @@ import os
 import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from kit import *  # noqa
-from rig import Rig, smooth, flat
+from rig import Rig, smooth, flat, loft
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'public', 'models')
 FPS = 24
@@ -28,6 +28,7 @@ def mats():
         wood=flat('wood', (0.42, 0.27, 0.15)),
         dwood=flat('dwood', (0.26, 0.16, 0.08)),
         linen=flat('linen', (0.82, 0.76, 0.62)),
+        apron=flat('apron', (0.3, 0.24, 0.16)),
         green=flat('green', (0.22, 0.3, 0.14)),
         mail=flat('steel', (0.5, 0.52, 0.55)),
         iron=flat('iron', (0.62, 0.63, 0.66)),
@@ -50,25 +51,51 @@ def skeleton(r):
     r.done_bones()
 
 
-def body(r, M, tunic='team', sleeve='team', legs='pants', boots='leather', bare_head=True):
+def body(r, M, tunic='team', sleeve='team', legs='pants', boots='leather', bare_head=True, skirt=True):
+    """A person about 0.9 tall: tapered limbs, a fitted torso, a tunic skirt hanging in folds,
+    turned-down boots, collar and cuffs. Every piece is skinned to one bone (rigid parts)."""
     P = r.part
     for s, side in ((1, 'L'), (-1, 'R')):
-        P(smooth(cyl('thigh', 0.048, 0.042, 0.3, (s * 0.06, 0, 0.25), M[legs], seg=8)), f'leg.{side}')
-        P(box('boot', (0.08, 0.13, 0.1), (s * 0.06, -0.02, 0.06), M[boots], bevel=0.02), f'leg.{side}')
-        P(smooth(cyl('sleeve', 0.044, 0.038, 0.14, (s * 0.15, 0, 0.58), M[sleeve], seg=8)), f'arm.{side}')
-        P(smooth(cyl('forearm', 0.034, 0.03, 0.11, (s * 0.15, 0, 0.46), M['skin'], seg=8)), f'arm.{side}')
-        P(sphere('hand', 0.036, (s * 0.15, 0, 0.385), M['skin'], seg=8, rings=6), f'arm.{side}')
-    P(smooth(cyl('tunic', 0.155, 0.115, 0.3, (0, 0, 0.5), M[tunic], seg=12)), 'spine')
-    P(smooth(cyl('chest', 0.118, 0.1, 0.1, (0, 0, 0.66), M[tunic], seg=12)), 'spine')
-    P(smooth(cyl('belt', 0.137, 0.137, 0.035, (0, 0, 0.45), M['leather'], seg=12)), 'hips')
-    P(box('buckle', (0.04, 0.02, 0.03), (0, -0.137, 0.45), M['gold'], bevel=0.005), 'hips')
-    P(smooth(cyl('neck', 0.035, 0.035, 0.05, (0, 0, 0.72), M['skin'], seg=8)), 'head')
-    P(sphere('skull', 0.082, (0, 0, 0.8), M['skin'], scale=(1, 0.95, 1.08)), 'head')
-    P(sphere('nose', 0.017, (0, -0.08, 0.79), M['skin'], seg=6, rings=4), 'head')
+        x = s * 0.06
+        # leg: thigh to ankle, slightly bent forward at the knee
+        P(loft('leg', [(0.13, 0.034, 0.036, -0.004), (0.2, 0.037, 0.04, -0.008), (0.27, 0.043, 0.046),
+                       (0.36, 0.05, 0.052), (0.42, 0.052, 0.054)], M[legs], x=x, seg=10), f'leg.{side}')
+        # boot: sole and toe, ankle, turned-down cuff
+        P(loft('boot', [(0.0, 0.038, 0.066, -0.022), (0.03, 0.041, 0.07, -0.024), (0.07, 0.037, 0.048, -0.01),
+                        (0.13, 0.037, 0.039), (0.15, 0.043, 0.045), (0.17, 0.044, 0.046)], M[boots], x=x, seg=10), f'leg.{side}')
+        ax = s * 0.15
+        # upper arm in the sleeve, widening a little to the cuff
+        P(loft('sleeve', [(0.5, 0.045, 0.045), (0.56, 0.044, 0.044), (0.62, 0.047, 0.047), (0.665, 0.05, 0.05)],
+               M[sleeve], x=ax, seg=10), f'arm.{side}')
+        P(loft('cuff', [(0.495, 0.047, 0.047), (0.52, 0.048, 0.048)], M[sleeve], x=ax, seg=10), f'arm.{side}')
+        P(loft('forearm', [(0.405, 0.027, 0.029), (0.45, 0.031, 0.033), (0.505, 0.035, 0.037)], M['skin'], x=ax, seg=8), f'arm.{side}')
+        P(sphere('hand', 0.034, (ax, -0.004, 0.383), M['skin'], seg=10, rings=7, scale=(0.8, 1, 1.15)), f'arm.{side}')
+        P(sphere('thumb', 0.014, (ax - s * 0.02, -0.025, 0.392), M['skin'], seg=6, rings=4), f'arm.{side}')
+        # rounded shoulder cap
+        P(sphere('shoulder', 0.047, (s * 0.137, 0, 0.648), M[sleeve], seg=12, rings=8, scale=(1, 1, 0.75)), f'arm.{side}')
+    # torso: waist to shoulders, fuller at the chest
+    P(loft('torso', [(0.42, 0.118, 0.092), (0.47, 0.115, 0.088), (0.55, 0.126, 0.096, -0.004),
+                     (0.62, 0.134, 0.098, -0.006), (0.675, 0.118, 0.085), (0.7, 0.06, 0.055)], M[tunic], seg=16), 'spine')
+    if skirt:
+        # tunic skirt hanging from the belt in folds, open below
+        P(loft('skirt', [(0.29, 0.168, 0.14, 0, 0.07), (0.36, 0.15, 0.123, 0, 0.04), (0.43, 0.128, 0.102, 0, 0.0),
+                         (0.46, 0.122, 0.096)], M[tunic], seg=24, folds=7, cap_bottom=False, cap_top=False), 'hips')
+    P(loft('collar', [(0.675, 0.075, 0.068, 0.004), (0.705, 0.068, 0.062, 0.004)], M[tunic], seg=14), 'spine')
+    P(loft('belt', [(0.435, 0.128, 0.102), (0.47, 0.127, 0.101)], M['leather'], seg=16), 'hips')
+    P(box('buckle', (0.035, 0.016, 0.03), (0, -0.103, 0.452), M['gold'], bevel=0.004), 'hips')
+    P(box('belt_end', (0.016, 0.01, 0.07), (0.022, -0.104, 0.42), M['leather'], bevel=0), 'hips')
+    # head: neck, skull, jaw, ears, nose, brows and eyes
+    P(loft('neck', [(0.69, 0.034, 0.034), (0.75, 0.032, 0.032)], M['skin'], seg=10), 'head')
+    P(sphere('skull', 0.08, (0, 0.004, 0.805), M['skin'], seg=16, rings=12, scale=(0.94, 0.98, 1.08)), 'head')
+    P(sphere('jaw', 0.06, (0, -0.022, 0.765), M['skin'], seg=12, rings=8, scale=(0.95, 0.95, 0.8)), 'head')
+    P(sphere('nose', 0.015, (0, -0.078, 0.795), M['skin'], seg=6, rings=4, scale=(0.8, 1, 1.3)), 'head')
     for s in (1, -1):
-        P(sphere('eye', 0.011, (s * 0.03, -0.074, 0.81), M['eyes'], seg=6, rings=4), 'head')
+        P(sphere('ear', 0.017, (s * 0.075, 0.005, 0.8), M['skin'], seg=6, rings=4, scale=(0.5, 1, 1.3)), 'head')
+        P(sphere('eye', 0.01, (s * 0.028, -0.07, 0.812), M['eyes'], seg=6, rings=4), 'head')
+        P(box('brow', (0.03, 0.008, 0.008), (s * 0.03, -0.072, 0.83), M['hair'], bevel=0, rot=(0, s * -0.15, 0)), 'head')
     if bare_head:
-        P(sphere('hair', 0.086, (0, 0.012, 0.815), M['hair'], scale=(1.02, 1, 0.95)), 'head')
+        P(sphere('hair', 0.084, (0, 0.012, 0.82), M['hair'], seg=14, rings=10, scale=(1.0, 1.0, 0.95)), 'head')
+        P(sphere('fringe', 0.05, (0, -0.045, 0.86), M['hair'], seg=10, rings=6, scale=(1.3, 0.6, 0.5)), 'head')
 
 
 def walk_base(k, arms=22):
@@ -93,7 +120,7 @@ def merge(*ds):
 def villager(r, M):
     body(r, M, legs='pants')
     P = r.part
-    P(box('apron', (0.2, 0.02, 0.2), (0, -0.135, 0.43), M['linen'], bevel=0.005), 'spine')
+    P(box('apron', (0.13, 0.012, 0.15), (0, -0.138, 0.37), M['apron'], bevel=0.003, rot=(-0.14, 0, 0)), 'hips')
     P(box('pouch', (0.06, 0.04, 0.06), (0.12, -0.07, 0.42), M['leather'], bevel=0.01), 'hips')
     P(smooth(cyl('brim', 0.17, 0.17, 0.018, (0, 0, 0.865), M['straw'], seg=16)), 'head')
     P(smooth(cyl('crown', 0.03, 0.09, 0.09, (0, 0, 0.91), M['straw'], seg=12)), 'head')
@@ -140,8 +167,7 @@ def swordsman(r, M):
     body(r, M, tunic='team', sleeve='mail', legs='hose', boots='dleather', bare_head=False)
     P = r.part
     # mail hauberk skirt under the surcoat, and mail sleeves already via sleeve
-    P(smooth(cyl('hauberk', 0.165, 0.15, 0.08, (0, 0, 0.36), M['mail'], seg=12)), 'hips')
-    P(smooth(cyl('surcoat_hem', 0.16, 0.16, 0.012, (0, 0, 0.355), M['team'], seg=12)), 'hips')
+    P(loft('hauberk', [(0.24, 0.158, 0.132), (0.3, 0.145, 0.12), (0.4, 0.118, 0.094)], M['mail'], seg=20, cap_top=False, cap_bottom=False), 'hips')
     P(smooth(cyl('coif', 0.09, 0.09, 0.1, (0, 0, 0.76), M['mail'], seg=12)), 'head')
     P(sphere('helm', 0.092, (0, 0, 0.83), M['iron'], scale=(1, 1, 1.15)), 'head')
     P(cyl('helmtip', 0.035, 0.0, 0.07, (0, 0, 0.93), M['iron'], seg=8), 'head')
@@ -192,8 +218,8 @@ def spearman(r, M):
     body(r, M, tunic='team', sleeve='linen', legs='hose', boots='leather', bare_head=False)
     P = r.part
     # quilted gambeson bands and a kettle hat
-    for z in (0.43, 0.52, 0.61):
-        P(smooth(cyl('quilt', 0.14 - (z - 0.43) * 0.15, 0.14 - (z - 0.43) * 0.15, 0.012, (0, 0, z), M['linen'], seg=12)), 'spine')
+    for z, rx, ry in ((0.52, 0.128, 0.099), (0.585, 0.136, 0.104)):
+        P(loft('quilt', [(z - 0.008, rx, ry, -0.005), (z + 0.008, rx, ry, -0.005)], M['linen'], seg=16), 'spine')
     P(sphere('cap', 0.088, (0, 0, 0.84), M['iron'], scale=(1, 1, 0.85)), 'head')
     P(smooth(cyl('kettle_brim', 0.16, 0.13, 0.03, (0, 0, 0.84), M['iron'], seg=16)), 'head')
     P(sphere('beard', 0.06, (0, -0.05, 0.75), M['beard'], scale=(1, 0.7, 0.8)), 'head')
@@ -298,7 +324,7 @@ def build(name):
         bpy.context.view_layer.update()
         tool.matrix_world = mw
     r.actions(FPS, spec)
-    export(os.path.join(OUT, name + '.glb'))
+    export(os.path.join(OUT, name + '.glb'), export_vertex_color='ACTIVE')
 
 
 if __name__ == '__main__':
