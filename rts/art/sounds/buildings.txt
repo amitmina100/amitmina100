@@ -1,0 +1,20 @@
+bld_town_center|2.2|medieval village square ambience, chatter of townsfolk, a cart rolling past, one distant church bell toll, no music
+bld_house|1.4|strong hand knocks a wooden post deep into the earth, solid wood and soil thud, warm and grounded, no music
+bld_mill|2.0|old wooden windmill sails creaking as they turn, heavy millstone grinding grain, no music
+bld_lumber_camp|1.6|axe thunks into a log then a heavy timber log is dropped onto a pile, no music
+bld_mining_camp|1.4|heavy rocks crushed and grinding together, stone cracking and crumbling into gravel, deep and crunchy, no music
+bld_farm|1.8|one long swoosh of wind passing over a field of crops, breathy and calm, swelling then dying away, no music
+bld_dock|2.0|small waves lapping against wooden pier posts, rope creaking, a seagull calls, no music
+bld_blacksmith|1.6|hammer striking red hot iron on an anvil twice, then a sharp hiss of quenching in water, no music
+bld_market|2.0|busy medieval marketplace, merchants calling, coins clinking in a purse, no music
+bld_university|1.8|pages of an old book turning and a quill pen scratching on parchment in a quiet stone library, no music
+bld_barracks|1.8|two powerful booming medieval battle drum hits in quick succession, ceremonial announcement, deep low thunderous, short reverb tail
+bld_archery_range|1.8|volley of many arrows loosed at once, sharp bowstring snaps and a fast whistling rush of arrows overhead, intense, no music
+bld_stable|1.8|a horse whinnies and snorts, hooves stamp on straw, no music
+bld_siege_workshop|2.2|heavy battering ram smashes into a wooden gate with a deep booming crash, timber splintering, forceful, no music
+bld_monastery|2.2|a few monks chanting a short low plainsong phrase in a stone hall, soft reverb, no music instruments
+bld_tower|1.8|wind whistling around a stone watchtower, a guard's footsteps on wooden boards, a short distant horn, no music
+bld_castle|2.4|massive castle portcullis chains rattling and a heavy wooden gate slamming shut, distant war horn, no music
+bld_outpost|1.4|wooden lookout post creaks in the wind, a torch flame flickers, no music
+bld_palisade_wall|1.3|a heavy wooden mallet pounds a thick log stake into the ground twice, deep solid wooden thunk, no music
+bld_palisade_gate|1.6|large wooden gate swings open on creaking hinges and its bar thuds into place, no music

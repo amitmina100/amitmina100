@@ -73,7 +73,8 @@ class Game {
     this.audio = audio;
     audio.startAmbient();
     this.selection = [];
-    this.sound = sound;
+    // the plain selection click is left out when a building has just played its own sound
+    this.sound = (kind) => { if (kind === 'select' && performance.now() - (this.bldSoundAt || 0) < 80) return; sound(kind); };
     this.hud = new HUD(this);
     this.input = new Input(this);
     this.vilDebug = new VilDebug(this);
@@ -124,7 +125,14 @@ class Game {
     const ownUnits = ents.filter((e) => e.o === w.you && e.kind === 'unit');
     if (ownUnits.length) ents = ownUnits;
     else if (ents.length > 1) ents = ents.slice(0, 1);
+    const before = this.selection;
     this.selection = ents.map((e) => e.id);
+    // a building announces itself with its own sound when it becomes the selection
+    const b = ents.length === 1 && ents[0].kind === 'building' ? ents[0] : null;
+    if (b && b.b >= 100 && !(before.length === 1 && before[0] === b.id)) {
+      audio.play(`bld_${b.t}`);
+      this.bldSoundAt = performance.now();
+    }
     if (this.hud && !keepPage) this.hud.page = null;
     this.views.setSelection(this.selection);
   }

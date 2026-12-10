@@ -3,11 +3,14 @@
 // panned left/right, silent off screen, and rate-limited so a big battle does not turn to noise.
 
 import * as THREE from 'three';
+import { BUILDINGS } from '../shared/defs.js';
 
 const FILES = [
   'chop1', 'chop2', 'mine1', 'mine2', 'farm', 'forage', 'build1', 'build2',
   'sword1', 'sword2', 'sword3', 'spear', 'bow', 'arrowhit', 'die1', 'die2',
   'horse', 'sheep', 'boar', 'collapse', 'bell', 'horn', 'fanfare', 'complete', 'ambient',
+  // one per building, played when it is selected (bld_barracks.mp3 and so on)
+  ...Object.keys(BUILDINGS).map((t) => `bld_${t}`),
 ];
 // Each sound name may pick one of several files.
 const GROUPS = {
@@ -20,6 +23,7 @@ const MIX = {
   sword: [0.4, 3], spear: [0.45, 2], bow: [0.3, 3], arrowhit: [0.25, 2], die: [0.45, 2],
   horse: [0.4, 1], sheep: [0.45, 1], boar: [0.5, 1], collapse: [0.6, 1],
   bell: [0.7, 1], horn: [0.55, 1], fanfare: [0.55, 1], complete: [0.45, 1],
+  ...Object.fromEntries(Object.keys(BUILDINGS).map((t) => [`bld_${t}`, [0.5, 1]])),
 };
 
 const v3 = new THREE.Vector3();
