@@ -59,6 +59,7 @@ function sections() {
       [k('F1'), 'This hotkey list'],
       [k('Esc') + ' / ' + k('F10'), 'Menu'],
       [k('F11'), 'Full screen (or the ⛶ button, top right)'],
+      ['🖱 button', 'Keep the mouse in the game, so it cannot slide onto another monitor (Esc releases it)'],
     ] },
   ];
 }

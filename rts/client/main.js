@@ -9,6 +9,7 @@ import { renderHotkeys } from './hotkeys.js';
 import { loadAssets } from './render/assets.js';
 import { loadGround } from './render/ground.js';
 import { setGraphicsHigh } from './render/post.js';
+import { MouseLock } from './mouselock.js';
 import { audio } from './audio.js';
 import { UNITS, BUILDINGS, TECHS, defOf } from '../shared/defs.js';
 
@@ -90,6 +91,10 @@ class Game {
     this.resize();
     $('menu-btn').onclick = () => this.toggleMenu(true);
     $('fs-btn').onclick = () => this.toggleFullscreen();
+    this.mouselock = new MouseLock(this);
+    // on: lock now; already locked: turn the option off
+    $('lock-btn').onclick = () => this.mouselock.setWanted(!this.mouselock.locked);
+    this.mouselock.label();
     const fsLabel = () => {
       const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
       $('fs-btn').title = on ? 'Leave full screen (F11 or Esc)' : 'Full screen (F11)';
@@ -325,6 +330,7 @@ class Game {
     if (!req) { refused(); return; }
     try {
       const p = req.call(el, { navigationUI: 'hide' });
+      if (this.mouselock.want && !this.mouselock.locked) this.mouselock.lock(this.input.mouse.x, this.input.mouse.y);
       if (p && p.catch) p.catch(refused);
     } catch { refused(); }
   }
@@ -436,6 +442,7 @@ function initMenu() {
     $('im-sound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`;
   };
   $('im-fs').onclick = () => { game.toggleMenu(false); game.toggleFullscreen(); };
+  $('im-lock').onclick = () => { game.toggleMenu(false); game.mouselock.setWanted(!game.mouselock.want); };
   $('im-gfx').onclick = () => {
     const post = game.s3d.post;
     post.enabled = !post.enabled;
