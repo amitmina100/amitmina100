@@ -53,14 +53,16 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
 shared/   game rules and simulation, used by both server and browser
   defs.js     units, buildings, resources, technologies
   map.js      deterministic, mirrored map generation from a seed
-  path.js     A* pathfinding on the tile grid
+  path.js     A* pathfinding on the tile grid, region map of what can reach what
   sim.js      authoritative simulation (20 ticks/s), commands in, snapshots out
   ai.js       computer opponent (plays through the same command API)
 server/   Node HTTP + WebSocket server: lobbies, one Sim per match
 client/   browser: rendering (Three.js), HUD, input
 ```
 
-The simulation is **server-authoritative**: clients only send commands (`move`, `target`, `build`, `train`, ...) and receive delta-compressed snapshots 10 times a second (about 3 KB each); unit motion is interpolated between snapshots. Games against the computer run the very same simulation inside the browser, so single-player needs no server.
+The simulation is **server-authoritative**: clients only send commands (`move`, `target`, `build`, `train`, ...) and receive delta-compressed snapshots 10 times a second (about 3 KB each). The client draws units about 130 ms in the past from a short buffer of snapshots, on a playback clock that follows the game speed and widens its delay when snapshots arrive unevenly, so motion stays smooth; units turn at a natural rate instead of snapping round.
+
+Movement: A* paths are straightened by line of sight, and units round corners and skip turning points they can already see past. A region map (which tiles can reach which) means a move to an unreachable spot heads for the nearest reachable tile, and villagers never pick a tree they cannot get to. A unit walking into a standing one makes it step aside off its line; villagers at work slip past each other instead of jamming at drop sites. Games against the computer run the very same simulation inside the browser, so single-player needs no server.
 
 Graphics are fully procedural — no image or model files. Units and buildings are built from low-poly primitives merged into a few vertex-coloured meshes each; trees and ground clutter are instanced; the fog of war is a texture sampled by every world material; the water shader shows depth, foam and sun glints.
 
@@ -83,6 +85,8 @@ python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a
 .venv/bin/python art/blender/textures.py     # bake seamless textures: building materials -> art/textures/, ground -> public/textures/
 .venv/bin/python art/blender/trees.py        # pines, oaks, birch with baked ambient occlusion -> public/models/trees.json
 .venv/bin/python art/blender/resources.py    # stone and gold mines, berry bushes -> public/models/resources.json
+.venv/bin/python art/blender/props.py        # prop library: crates, barrels, carts, logs, rocks, bushes, ferns, reeds... -> public/models/props.json
+.venv/bin/python art/blender/catalog.py public/models/props.json props.png   # labelled catalogue sheet of a library
 .venv/bin/python art/blender/house.py        # -> public/models/house.json
 .venv/bin/python art/blender/buildings.py    # town center (Dawn Age camp + Iron Age castle), mill, camps, farm, barracks, range, stable, tower
 .venv/bin/python art/blender/units.py        # villager, swordsman, spearman, archer (rigged + animated)
@@ -90,7 +94,7 @@ python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a
 .venv/bin/python art/blender/preview.py public/models/house.json preview.png   # Cycles render
 ```
 
-Textures are Blender procedural node setups (noise, Voronoi, counted rows of planks, shingles and thatch) baked with Cycles. They are sampled on a 4D torus, so they tile without seams. The ground is six such layers (grass, dry grass, dirt, forest floor, rock, sand), blended per vertex in the terrain shader along their height maps. Ground wears to bare earth round buildings and along well-walked villager routes. Trees and mines carry Cycles-baked ambient occlusion in their vertex colours. On screen, ambient occlusion and a warm colour grade are added as post-processing (Menu > Graphics: low turns them off on slow machines).
+Textures are Blender procedural node setups (noise, Voronoi, counted rows of planks, shingles and thatch) baked with Cycles. They are sampled on a 4D torus, so they tile without seams. The ground is six such layers (grass, dry grass, dirt, forest floor, rock, sand), blended per vertex in the terrain shader along their height maps. Ground wears to bare earth round buildings and along well-walked villager routes. Trees, mines and props carry Cycles-baked ambient occlusion in their vertex colours. The prop library is scattered over the map by terrain (ferns, bushes, stumps and fallen logs at forest edges, reeds on shores, rocks and flowers in the open), instanced, and hidden under any building placed on top. On screen, ambient occlusion and a warm colour grade are added as post-processing (Menu > Graphics: low turns them off on slow machines).
 
 You can also open any model in the Blender app to edit it by hand. `rig.py` holds the shared rigging helpers (rigid skinning, vertex-colour baking, pose-based actions). The mill's sails are a separate object named `blades` that the game spins. Materials named `team_*` are tinted in the player's colour by the game. Exports are written as self-contained glTF JSON (`public/models/*.json`), which loads like a `.glb` and opens in Blender via File > Import > glTF. Any unit or building without a model file uses the built-in procedural model.
 

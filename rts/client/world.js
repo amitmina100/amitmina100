@@ -1,11 +1,13 @@
 // Client-side copy of the game state, rebuilt from snapshots.
-// Unit positions are interpolated between snapshots for smooth motion.
+// Units are drawn a little in the past (about 130 ms) from a short buffer of snapshot positions, so
+// they glide smoothly even when snapshots arrive unevenly (busy frames, network jitter, game speed).
 
 import { generateMap } from '../shared/map.js';
-import { typeKind, defOf, BUILDINGS } from '../shared/defs.js';
+import { typeKind, defOf, BUILDINGS, TICK_RATE, SNAP_EVERY } from '../shared/defs.js';
 import { T_FREE, T_WATER, T_RES, T_BUILD, T_FARM } from '../shared/sim.js';
 
-const SNAP_MS = 100;
+const DELAY = SNAP_EVERY + 0.6; // ticks behind the newest snapshot that we draw (plus jitter)
+const TURN = 11; // radians per second a unit can turn on screen
 
 export class World {
   constructor({ seed, you, players }) {
@@ -24,6 +26,13 @@ export class World {
     // fog of war: 0 unexplored, 1 explored, 2 visible
     this.fog = new Uint8Array(this.size * this.size);
     this.revealAll = false;
+    // playback clock, in (fractional) ticks
+    this.latest = 0;
+    this.rt = null;
+    this.rate = TICK_RATE / 1000; // ticks per ms, re-estimated from snapshot arrivals
+    this.lastArrival = 0; this.lastArrivalTick = 0;
+    this.lastFrame = 0;
+    this.jitter = 0; // typical snapshot lateness in ticks; the playback delay grows to cover it
   }
 
   on(name, fn) { this.listeners[name].push(fn); }
@@ -34,13 +43,27 @@ export class World {
   apply(s) {
     const now = performance.now();
     this.tick = s.tick;
+    // learn how fast ticks arrive (changes with game speed); ignore pauses and stalls
+    if (this.lastArrival && s.tick > this.lastArrivalTick) {
+      const dt = now - this.lastArrival;
+      if (dt > 0 && dt < 1000) {
+        // how late or early this snapshot came compared with a steady stream, in ticks
+        const late = Math.abs(dt * this.rate - (s.tick - this.lastArrivalTick));
+        this.jitter += (Math.min(late, 6) - this.jitter) * (late > this.jitter ? 0.2 : 0.02);
+        const r = (s.tick - this.lastArrivalTick) / dt;
+        if (r > 0.002 && r < 0.5) this.rate += (r - this.rate) * 0.1;
+      }
+    }
+    this.lastArrival = now; this.lastArrivalTick = s.tick;
+    this.latest = s.tick;
     s.players.forEach((p, i) => {
       Object.assign(this.players[i], { name: p.n, color: p.c, res: p.r, pop: p.p, cap: p.m, age: p.a, alive: p.al, bell: !!p.bl, techs: p.te, researching: p.rs, stats: p.st });
     });
     for (const o of s.ents) {
       let e = this.ents.get(o.i);
       if (!e) {
-        e = { id: o.i, kind: typeKind(o.t), ...o, rx: o.x, rz: o.z, fx: o.x, fz: o.z, t0: now, ra: o.a || 0, fa: o.a || 0 };
+        e = { id: o.i, kind: typeKind(o.t), ...o, rx: o.x, rz: o.z, ra: o.a || 0 };
+        if (e.kind === 'unit') e.hist = [[s.tick, o.x, o.z, o.a || 0]];
         if (e.kind !== 'unit') {
           const size = e.kind === 'building' ? BUILDINGS[e.t].size : 1;
           e.size = size; e.tx = Math.round(e.x - size / 2); e.tz = Math.round(e.z - size / 2);
@@ -50,7 +73,12 @@ export class World {
         this.emit('add', e);
       } else {
         if (e.kind === 'unit' && (o.x !== e.x || o.z !== e.z || o.a !== e.a)) {
-          e.fx = e.rx; e.fz = e.rz; e.fa = e.ra; e.t0 = now;
+          const h = e.hist, last = h[h.length - 1];
+          if (Math.hypot(o.x - last[1], o.z - last[2]) > 3) h.length = 0; // a jump (left a building): no glide
+          // it stood still since `last`: it started moving one snapshot ago, not back then
+          else if (last[0] < s.tick - SNAP_EVERY) h.push([s.tick - SNAP_EVERY, last[1], last[2], last[3]]);
+          h.push([s.tick, o.x, o.z, o.a ?? last[3]]);
+          if (h.length > 8) h.splice(0, h.length - 8);
         }
         Object.assign(e, o);
         if (e.kind === 'unit') { e.q = o.q || null; e.ex = o.ex || 0; } // absent = cleared
@@ -77,17 +105,41 @@ export class World {
       }
   }
 
-  // Interpolate unit positions; call once per frame.
+  // Move the playback clock and place every unit along its buffered path; call once per frame.
   update(now) {
+    const dt = this.lastFrame ? Math.min(100, now - this.lastFrame) : 0;
+    this.lastFrame = now;
+    // where the server clock is now (extrapolated since the last snapshot), minus the delay
+    const target = this.latest + Math.min(SNAP_EVERY * 2, (now - this.lastArrival) * this.rate) - DELAY - Math.min(4, this.jitter * 1.5);
+    if (this.rt === null || Math.abs(target - this.rt) > 20) this.rt = target;
+    else {
+      this.rt += dt * this.rate;
+      this.rt += (target - this.rt) * Math.min(1, dt * 0.0015); // drift back toward the target delay
+      this.rt = Math.min(this.rt, this.latest);
+    }
+    const t = this.rt, turn = TURN * dt / 1000;
     for (const e of this.ents.values()) {
       if (e.kind !== 'unit') continue;
-      const k = Math.min(1, (now - e.t0) / SNAP_MS);
-      e.rx = e.fx + (e.x - e.fx) * k;
-      e.rz = e.fz + (e.z - e.fz) * k;
-      let da = e.a - e.fa;
+      const h = e.hist;
+      let x, z, a;
+      if (!h.length) { x = e.x; z = e.z; a = e.a; h.push([this.latest, x, z, a]); }
+      else if (t <= h[0][0]) [, x, z, a] = h[0];
+      else if (t >= h[h.length - 1][0]) [, x, z, a] = h[h.length - 1];
+      else {
+        let i = 1;
+        while (h[i][0] < t) i++;
+        const p = h[i - 1], n = h[i], k = (t - p[0]) / (n[0] - p[0]);
+        x = p[1] + (n[1] - p[1]) * k;
+        z = p[2] + (n[2] - p[2]) * k;
+        a = k < 0.5 ? p[3] : n[3];
+        if (i > 2) h.splice(0, i - 2); // drop samples we are past
+      }
+      e.rx = x; e.rz = z;
+      // turn toward the facing at a natural speed instead of snapping round
+      let da = a - e.ra;
       while (da > Math.PI) da -= Math.PI * 2;
       while (da < -Math.PI) da += Math.PI * 2;
-      e.ra = e.fa + da * Math.min(1, k * 1.5);
+      e.ra += Math.abs(da) <= turn ? da : Math.sign(da) * turn;
     }
   }
 

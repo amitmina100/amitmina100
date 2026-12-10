@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sampleHeight, WATER_LEVEL } from '../../shared/map.js';
 import { addGround } from './ground.js';
-import { treeGeometries } from './assets.js';
+import { treeGeometries, propGeometries } from './assets.js';
 import { Post } from './post.js';
 
 // ---------- fog of war shared by every world material ----------
@@ -608,6 +608,102 @@ export class Decor {
     });
     this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
     this.S = S;
+    this.scatterProps(s3d, rnd, blocked);
+  }
+
+  // Countryside props from the Blender library, placed by terrain: ferns, stumps and logs by the
+  // woods, reeds along the shore, rocks and flowers in the open.
+  scatterProps(s3d, rnd, blocked) {
+    const geos = propGeometries();
+    if (!geos) return;
+    const map = s3d.world.map, S = map.size;
+    // distance to the nearest tree, and whether a tile touches water
+    const tree = new Float32Array(S * S).fill(99), q = [];
+    for (const r of map.resources) if (r.type === 'tree') { tree[r.tz * S + r.tx] = 0; q.push(r.tz * S + r.tx); }
+    for (let h = 0; h < q.length; h++) {
+      const i = q[h], x = i % S, z = (i / S) | 0;
+      if (tree[i] >= 4) continue;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, nz = z + dz;
+        if (nx < 0 || nz < 0 || nx >= S || nz >= S) continue;
+        const j = nz * S + nx;
+        if (tree[j] > tree[i] + 1) { tree[j] = tree[i] + 1; q.push(j); }
+      }
+    }
+    const wetNear = (tx, tz) => {
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const x = tx + dx, z = tz + dz;
+        if (x >= 0 && z >= 0 && x < S && z < S && map.tiles[z * S + x]) return true;
+      }
+      return false;
+    };
+    const k = (S * S) / (96 * 96); // counts are tuned for a 96-tile map
+    // where: 'edge' = just outside a wood, 'wood' = among the trees, 'open' = meadow, 'shore'
+    const specs = [
+      { names: ['fern'], n: 420, where: 'edge', scale: [1.1, 1.7], shadow: false },
+      { names: ['bush_a', 'bush_b'], n: 260, where: 'edge', scale: [1.2, 1.9], shadow: true },
+      { names: ['stump'], n: 70, where: 'edge', scale: [1.1, 1.5], shadow: true },
+      { names: ['fallen_log'], n: 30, where: 'edge', scale: [1.0, 1.3], shadow: true },
+      { names: ['mushrooms'], n: 80, where: 'wood', scale: [1.3, 1.8], shadow: false },
+      { names: ['rock_a', 'rock_b', 'rock_c'], n: 190, where: 'any', scale: [0.9, 1.7], shadow: true },
+      { names: ['flowers_a', 'flowers_b', 'flowers_c'], n: 380, where: 'open', scale: [1.2, 1.8], shadow: false },
+      { names: ['reeds'], n: 260, where: 'shore', scale: [1.0, 1.5], shadow: false },
+    ];
+    const mat = applyFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }));
+    const m = new THREE.Matrix4(), q4 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    this.props = [];
+    for (const sp of specs) {
+      const want = Math.round(sp.n * k);
+      // place first, then split by variant
+      const spots = [];
+      let guard = 0;
+      while (spots.length < want && guard++ < want * 40) {
+        const x = 0.5 + rnd() * (S - 1), z = 0.5 + rnd() * (S - 1);
+        const tx = Math.floor(x), tz = Math.floor(z), i = tz * S + tx;
+        if (map.tiles[i] || blocked[i]) continue;
+        const d = tree[i];
+        if (sp.where === 'edge' && !(d >= 1 && d <= 2)) continue;
+        if (sp.where === 'wood' && d !== 1) continue;
+        if (sp.where === 'open' && d < 3) continue;
+        if (sp.where === 'shore' && !wetNear(tx, tz)) continue;
+        if (sp.where !== 'shore' && wetNear(tx, tz)) continue;
+        let near = Infinity;
+        for (const st of map.starts) near = Math.min(near, Math.hypot(x - st.x, z - st.z));
+        if (near < (sp.where === 'open' ? 6 : 5)) continue;
+        const h = s3d.heightAt(x, z);
+        if (sp.where !== 'shore' && h < 0.4) continue;
+        spots.push([x, z, h, i]);
+      }
+      const groups = sp.names.map(() => []);
+      spots.forEach((p, j) => groups[j % sp.names.length].push(p));
+      sp.names.forEach((name, gi) => {
+        const geo = geos[name];
+        const list = groups[gi];
+        if (!geo || !list.length) return;
+        const im = new THREE.InstancedMesh(geo, mat, list.length);
+        im.castShadow = sp.shadow;
+        im.receiveShadow = true;
+        list.forEach(([x, z, h, i], j) => {
+          const s = sp.scale[0] + rnd() * (sp.scale[1] - sp.scale[0]);
+          q4.setFromAxisAngle(up, rnd() * 6.283);
+          m.compose(v.set(x, h - 0.03, z), q4, sc.set(s, s * (0.85 + rnd() * 0.3), s));
+          im.setMatrixAt(j, m);
+          // register on every tile it covers, so a building placed later hides it
+          const r = name === 'fallen_log' ? 0.55 * s : 0.25 * s;
+          for (let tz = Math.floor(z - r); tz <= Math.floor(z + r); tz++)
+            for (let tx = Math.floor(x - r); tx <= Math.floor(x + r); tx++) {
+              if (tx < 0 || tz < 0 || tx >= S || tz >= S) continue;
+              const key = tz * S + tx;
+              let l = this.byTile.get(key);
+              if (!l) this.byTile.set(key, (l = []));
+              l.push([im, j]);
+            }
+        });
+        im.computeBoundingSphere();
+        s3d.scene.add(im);
+        this.props.push(im);
+      });
+    }
   }
 
   // hide clutter under a new building

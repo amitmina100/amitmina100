@@ -9,7 +9,7 @@ import { teamColors } from './models.js';
 
 export const MODEL_NAMES = [
   'villager', 'swordsman', 'spearman', 'archer', 'scout', 'knight', 'sheep', 'boar', 'deer',
-  'trees', 'resources', 'town_center', 'town_center_dawn', 'house', 'mill', 'lumber_camp', 'mining_camp', 'farm', 'barracks', 'archery_range', 'stable', 'tower',
+  'trees', 'resources', 'props', 'town_center', 'town_center_dawn', 'house', 'mill', 'lumber_camp', 'mining_camp', 'farm', 'barracks', 'archery_range', 'stable', 'tower',
 ];
 const gltfs = {};
 let loading = null;
@@ -154,4 +154,13 @@ export function resourceModel(type, seed) {
   const wrap = new THREE.Group();
   wrap.add(root);
   return wrap;
+}
+
+// The prop library (art/blender/props.py): name -> BufferGeometry, all sharing one vertex-coloured material.
+export function propGeometries() {
+  const g = gltfs.props;
+  if (!g) return null;
+  const out = {};
+  g.scene.traverse((o) => { if (o.isMesh && o.parent === g.scene) out[o.name] = o.geometry; });
+  return out;
 }

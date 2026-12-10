@@ -131,6 +131,7 @@ export class Sim {
     this.resources.set(e.id, e);
     const i = tz * this.size + tx;
     this.grid[i] = T_RES; this.occ[i] = e.id;
+    this.pf.invalidate();
     return e;
   }
 
@@ -149,6 +150,7 @@ export class Sim {
         const i = z * this.size + x;
         this.grid[i] = code; this.occ[i] = e.id;
       }
+    this.pf.invalidate();
     if (!def.farm) {
       // push any units standing on the footprint out of the way
       for (const u of this.ents.values()) {
@@ -186,6 +188,7 @@ export class Sim {
           const i = z * this.size + x;
           if (this.occ[i] === e.id) { this.grid[i] = T_FREE; this.occ[i] = 0; }
         }
+      this.pf.invalidate();
     }
   }
 
@@ -582,9 +585,16 @@ export class Sim {
 
   // ---------- movement ----------
   pathToPoint(u, x, z) {
-    const tx = Math.floor(x), tz = Math.floor(z);
     u.pi = 0; u.pathTick = this.tickN;
     if (Math.hypot(x - u.x, z - u.z) < 14 && this.pf.lineClear(u.x, u.z, x, z)) { u.path = [[x, z]]; return; }
+    // a spot we cannot reach (an island, inside a wood, a walled-in corner): head for the
+    // nearest reachable tile instead of searching the whole map for it
+    const home = this.pf.region(Math.floor(u.x), Math.floor(u.z));
+    if (home > 0 && this.pf.region(Math.floor(x), Math.floor(z)) !== home) {
+      const alt = this.pf.nearestIn(home, x, z);
+      if (alt) { x = alt[0]; z = alt[1]; }
+    }
+    const tx = Math.floor(x), tz = Math.floor(z);
     const r = this.pf.find(u.x, u.z, (cx, cz) => cx === tx && cz === tz, x, z);
     const p = this.pf.smooth(u.x, u.z, r.path);
     if (r.complete) { if (p.length) p[p.length - 1] = [x, z]; else p.push([x, z]); }
@@ -594,8 +604,28 @@ export class Sim {
   pathToEnt(u, t, reach) {
     u.pi = 0; u.pathTick = this.tickN; u.gx = t.x; u.gz = t.z;
     const goal = (cx, cz) => this.distToEnt(cx + 0.5, cz + 0.5, t) <= reach + 0.55;
+    if (!this.reachable(u, t, reach)) {
+      // nothing round the target can be reached: don't search, let the order give up or retarget
+      u.path = []; u.stuck++;
+      return;
+    }
     const r = this.pf.find(u.x, u.z, goal, t.x, t.z);
     u.path = this.pf.smooth(u.x, u.z, r.path);
+  }
+
+  // Is any tile within reach of t in the same region as u?
+  reachable(u, t, reach) {
+    const home = this.pf.region(Math.floor(u.x), Math.floor(u.z));
+    if (home <= 0) return true; // standing somewhere odd: let the search sort it out
+    const r = Math.ceil(reach + 0.6);
+    const x0 = t.kind === 'unit' ? Math.floor(t.x) : t.tx, z0 = t.kind === 'unit' ? Math.floor(t.z) : t.tz;
+    const sz = t.kind === 'unit' ? 1 : t.size;
+    for (let z = z0 - r; z < z0 + sz + r; z++)
+      for (let x = x0 - r; x < x0 + sz + r; x++) {
+        if (this.pf.region(x, z) !== home) continue;
+        if (this.distToEnt(x + 0.5, z + 0.5, t) <= reach + 0.55) return true;
+      }
+    return false;
   }
 
   tryMove(u, nx, nz) {
@@ -616,7 +646,15 @@ export class Sim {
 
   moveAlong(u, speed) {
     if (!u.path || u.pi >= u.path.length) return true;
+    const last = u.pi === u.path.length - 1;
+    // look ahead: if the corner after this one is already in plain view, skip this one
+    if (!last && (this.tickN + u.id) % 5 === 0) {
+      const [nx, nz] = u.path[u.pi + 1];
+      if (this.pf.lineClear(u.x, u.z, nx, nz)) u.pi++;
+    }
     const [wx, wz] = u.path[u.pi];
+    // round the corners: move on to the next leg a little before reaching a turning point
+    if (!last && Math.hypot(wx - u.x, wz - u.z) < 0.35) { u.pi++; return this.moveAlong(u, speed); }
     if (this.moveToward(u, wx, wz, speed)) u.pi++;
     return u.pi >= u.path.length;
   }
@@ -707,7 +745,7 @@ export class Sim {
     for (const r of this.resources.values()) {
       if (RESOURCES[r.type].res !== res || skip.includes(r.id)) continue;
       const d = Math.hypot(r.x - x, r.z - z);
-      if (d <= radius && d < bd) { bd = d; best = r; }
+      if (d <= radius && d < bd && this.reachable(u, r, 0.75)) { bd = d; best = r; }
     }
     return best;
   }
@@ -1206,11 +1244,30 @@ export class Sim {
         const min = (ra + rb) * 0.85;
         if (d >= min) return;
         if (d < 1e-4) { dx = Math.sin(a.id); dz = Math.cos(a.id); d = 1; }
-        const push = (min - d) * 0.5;
-        const wa = a.anim === 'i' || a.anim === 'w' ? 1 : 0.15;
-        const wb = b.anim === 'i' || b.anim === 'w' ? 1 : 0.15;
-        const tot = wa + wb;
         const nx = dx / d, nz = dz / d;
+        const aw = a.anim === 'w', bw = b.anim === 'w';
+        if (aw !== bw) {
+          // one walking into one standing: the walker keeps going and the other steps aside,
+          // off the walker's line (pushing it straight ahead would bulldoze both at half speed)
+          const w = aw ? a : b, o = aw ? b : a, s = aw ? 1 : -1; // s: direction from w to o is s*(nx,nz)
+          const hx = Math.sin(w.angle), hz = Math.cos(w.angle);
+          let px = s * nx, pz = s * nz;
+          const ahead = px * hx + pz * hz;
+          if (ahead > 0) {
+            const side = px * hz - pz * hx >= 0 ? 1 : -1; // which side of the line it is on
+            px += hz * side * 1.5; pz += -hx * side * 1.5;
+            const l = Math.hypot(px, pz); px /= l; pz /= l;
+          }
+          const k = (min - d) * (o.anim === 'i' ? 0.6 : 0.15);
+          this.tryMove(o, o.x + px * k, o.z + pz * k);
+          return;
+        }
+        // villagers about their work slip past one another instead of jamming at drop sites
+        const soft = a.type === 'villager' && b.type === 'villager' && (aw || bw);
+        const push = (min - d) * (soft ? 0.12 : 0.5);
+        const wa = a.anim === 'i' || aw ? 1 : 0.15;
+        const wb = b.anim === 'i' || bw ? 1 : 0.15;
+        const tot = wa + wb;
         this.tryMove(a, a.x - nx * push * (wa / tot) * 2, a.z - nz * push * (wa / tot) * 2);
         this.tryMove(b, b.x + nx * push * (wb / tot) * 2, b.z + nz * push * (wb / tot) * 2);
       });

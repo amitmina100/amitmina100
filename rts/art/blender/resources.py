@@ -20,10 +20,10 @@ from trees import obj_from_bm, clump, bake_ao  # noqa: E402
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'public', 'models')
 
 
-def boulder(name, centre, r, seed, squash=0.75, cuts=4, kind='rock'):
+def boulder(name, centre, r, seed, squash=0.75, cuts=4, kind='rock', subdiv=3):
     rnd = random.Random(seed)
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0)
+    bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=1.0)
     off = Vector((seed * 1.7, seed * 2.3, seed * 0.9))
     for v in bm.verts:
         n = v.co.normalized()

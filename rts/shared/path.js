@@ -1,4 +1,5 @@
-// A* pathfinding on the tile grid (8 directions, no corner cutting).
+// A* pathfinding on the tile grid (8 directions, no corner cutting), plus a region map: tiles that
+// can reach each other share a region id, so a search for an unreachable spot is never started.
 
 const SQRT2 = Math.SQRT2;
 const DIRS = [
@@ -18,6 +19,67 @@ export class PathFinder {
     this.gen = 0;
     this.heap = new Int32Array(n * 4);
     this.f = new Float32Array(n);
+    this.regions = new Int32Array(n);
+    this.regionsDirty = true;
+  }
+
+  // Call whenever passability changes (a building, tree or mine appears or goes).
+  invalidate() { this.regionsDirty = true; }
+
+  // Region id of a tile, or -1 if it is blocked. 4-connected fill: with no corner cutting that is
+  // exactly what 8-direction movement can reach.
+  region(x, z) {
+    const S = this.size;
+    if (x < 0 || z < 0 || x >= S || z >= S) return -1;
+    if (this.regionsDirty) this.buildRegions();
+    return this.regions[z * S + x];
+  }
+
+  buildRegions() {
+    const S = this.size, R = this.regions, stack = this.heap;
+    R.fill(0);
+    let id = 0;
+    for (let i = 0; i < S * S; i++) {
+      if (R[i] !== 0) continue;
+      if (!this.passable(i % S, (i / S) | 0)) { R[i] = -1; continue; }
+      id++;
+      let sp = 0;
+      stack[sp++] = i; R[i] = id;
+      while (sp > 0) {
+        const c = stack[--sp], x = c % S, z = (c / S) | 0;
+        if (x > 0) this.fill(c - 1, x - 1, z, id, stack, sp) && sp++;
+        if (x < S - 1) this.fill(c + 1, x + 1, z, id, stack, sp) && sp++;
+        if (z > 0) this.fill(c - S, x, z - 1, id, stack, sp) && sp++;
+        if (z < S - 1) this.fill(c + S, x, z + 1, id, stack, sp) && sp++;
+      }
+    }
+    this.regionsDirty = false;
+  }
+
+  fill(j, x, z, id, stack, sp) {
+    const R = this.regions;
+    if (R[j] !== 0) return false;
+    if (!this.passable(x, z)) { R[j] = -1; return false; }
+    R[j] = id; stack[sp] = j;
+    return true;
+  }
+
+  // The tile nearest to (x, z) inside region `reg`, searching outwards up to maxR tiles; or null.
+  nearestIn(reg, x, z, maxR = 16) {
+    const S = this.size, tx = Math.floor(x), tz = Math.floor(z);
+    let best = null, bd = Infinity;
+    for (let r = 0; r <= maxR; r++) {
+      for (let dz = -r; dz <= r; dz++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+          const nx = tx + dx, nz = tz + dz;
+          if (this.region(nx, nz) !== reg) continue;
+          const d = Math.hypot(nx + 0.5 - x, nz + 0.5 - z);
+          if (d < bd) { bd = d; best = [nx + 0.5, nz + 0.5]; }
+        }
+      if (best && r * 1 >= bd) break; // nothing in a further ring can be closer
+    }
+    return best;
   }
 
   // goal(tx, tz) -> bool. (hx, hz) is the heuristic target in tiles.
