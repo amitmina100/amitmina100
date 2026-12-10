@@ -3,7 +3,7 @@
 // commands and receive snapshots.
 
 import {
-  UNITS, BUILDINGS, RESOURCES, TECHS, DT, START_RES, PLAYER_COLORS, MAX_POP, MAX_QUEUE, MAX_FARM_QUEUE,
+  UNITS, BUILDINGS, RESOURCES, TECHS, DT, START_RES, PLAYER_COLORS, MAX_POP, MAX_QUEUE,
   GATHER_RATE, WORK_SPEED, BUILD_RATE, HUNT, canAfford, defOf, currentType, baseType, unitCost,
 } from './defs.js';
 import { generateMap } from './map.js';
@@ -278,6 +278,27 @@ export class Sim {
     t.dead = true;
     if (t.owner === 0 || p) this.events.push({ e: 'farmdead', i: t.id, o: t.owner, x: t.x, z: t.z });
   }
+  // Farms that are already exhausted when reseeds are queued (or that ran out with the queue empty)
+  // are replanted from the queue too: their last farmer if idle, else the nearest idle villager.
+  reseedFromQueue() {
+    for (const b of this.buildings) {
+      if (!b.dead || b.hp <= 0) continue;
+      const p = this.players[b.owner];
+      if (!p || p.farmQueue <= 0) continue;
+      p.farmQueue--;
+      const last = this.ents.get(b.farmer);
+      let best = last && last.kind === 'unit' && last.owner === b.owner && last.type === 'villager' && last.order.type === 'idle' ? last : null;
+      if (!best) {
+        let bd = 20;
+        for (const u of this.units) {
+          if (u.owner !== b.owner || u.type !== 'villager' || u.order.type !== 'idle') continue;
+          const d = Math.hypot(u.x - b.x, u.z - b.z);
+          if (d < bd) { bd = d; best = u; }
+        }
+      }
+      this.reseed(b, best);
+    }
+  }
   // Replant a farm: it becomes a foundation with a full field; the farmer (if any) builds it and
   // goes back to farming (afterBuild). The order is given at the start of the next tick, outside
   // the gathering code that noticed the farm running out.
@@ -342,12 +363,13 @@ export class Sim {
         break;
       }
       case 'farmq': {
-        // queue (n > 0) or unqueue (n < 0) farm reseeds at a Mill; paid up front, refunded on unqueue
+        // queue (n > 0) or unqueue (n < 0) farm reseeds at a Mill: no limit but the wood, paid up
+        // front and refunded on unqueue
         const b = this.ents.get(c.id);
         if (!b || b.owner !== pid || b.kind !== 'building' || !BUILDINGS[b.type].farmQueue || b.built < 1) break;
-        const n = Math.max(-MAX_FARM_QUEUE, Math.min(MAX_FARM_QUEUE, Math.trunc(Number(c.n) || 0)));
+        const n = Math.max(-1000, Math.min(1000, Math.trunc(Number(c.n) || 0)));
         const cost = BUILDINGS.farm.cost;
-        for (let i = 0; i < n && p.farmQueue < MAX_FARM_QUEUE && canAfford(p.res, cost); i++) { this.pay(p, cost); p.farmQueue++; }
+        for (let i = 0; i < n && canAfford(p.res, cost); i++) { this.pay(p, cost); p.farmQueue++; }
         for (let i = 0; i > n && p.farmQueue > 0; i--) { this.refund(p, cost, 1); p.farmQueue--; }
         break;
       }
@@ -1649,6 +1671,7 @@ export class Sim {
     }
 
     if (this.tickN % 20 === 0) {
+      this.reseedFromQueue();
       // carcasses rot slowly once nobody has gathered them for 10 seconds
       for (const r of [...this.resources.values()]) {
         if (r.type !== 'carcass' || this.tickN - r.lastG < 200) continue;

@@ -1,6 +1,6 @@
 // HTML interface: resources, selection details, command buttons, minimap.
 
-import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_KEY, BUILD_LIST, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, MAX_FARM_QUEUE, canAfford, costText, defOf, currentType, unitCost } from '../shared/defs.js';
+import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_KEY, BUILD_LIST, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf, currentType, unitCost } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 const RES_KEYS = ['food', 'wood', 'gold', 'stone'];
@@ -109,7 +109,10 @@ export class HUD {
             : `<div class="carry">Food left: ${e.f}</div>`;
         }
         if (BUILDINGS[e.t].farmQueue && e.b >= 100 && e.o === this.world.you) {
-          extra += `<div class="carry">Farm reseeds queued: ${this.world.players[e.o]?.farmQueue || 0}</div>`;
+          // the queued reseeds as farm icons, as in AoE2; a click takes one off and refunds it
+          const n = this.world.players[e.o]?.farmQueue || 0, shown = Math.min(n, 24);
+          extra += `<div class="carry">Farms queued: ${n}</div>`;
+          if (n) extra += `<div class="queue">${Array.from({ length: shown }, () => `<div class="qitem farmq" title="Click to unqueue (refund ${BUILDINGS.farm.cost.wood} wood)">🌱</div>`).join('')}${n > shown ? `<div class="qmore">+${n - shown}</div>` : ''}</div>`;
         }
         const pr = this.world.players[e.o]?.prices;
         if (BUILDINGS[e.t].market && e.b >= 100 && e.o === this.world.you && pr) {
@@ -133,7 +136,8 @@ export class HUD {
           <div class="name">${def.name}${owner ? ` <span class="owner" style="color:${owner.color}">${escapeHtml(owner.name)}</span>` : ''}</div>
           ${hp}<div class="stats">${stats}</div>${extra}
         </div></div>`;
-      el.querySelectorAll('.qitem').forEach((q) => q.addEventListener('click', () => this.g.send({ c: 'cancel', id: e.id, idx: +q.dataset.idx })));
+      el.querySelectorAll('.qitem:not(.farmq)').forEach((q) => q.addEventListener('click', () => this.g.send({ c: 'cancel', id: e.id, idx: +q.dataset.idx })));
+      el.querySelectorAll('.qitem.farmq').forEach((q) => q.addEventListener('click', () => this.g.send({ c: 'farmq', id: e.id, n: -1 })));
       return;
     }
     const sig = 'multi' + sel.map((e) => e.id + ':' + e.h).join(',');
@@ -225,9 +229,9 @@ export class HUD {
     }
     if (d.farmQueue) {
       // AoE2 farm queue: each reseed is paid now; an exhausted farm is replanted by its farmer
-      const fc = BUILDINGS.farm.cost, n = me.farmQueue || 0, full = n >= MAX_FARM_QUEUE;
-      btns.push({ icon: '🌱', key: 'F', label: 'Queue farm reseed', cost: fc, count: n, disabled: full || !canAfford(res, fc), why: full ? `At most ${MAX_FARM_QUEUE} reseeds can be queued` : lacking(res, fc),
-        tip: 'Queue farm reseed', desc: `Pays ${costText(fc)} now. When one of your farms runs out of food, its farmer replants it automatically. Shift-click (or Shift + F) to queue 5.`,
+      const fc = BUILDINGS.farm.cost, n = me.farmQueue || 0;
+      btns.push({ icon: '🌱', key: 'F', label: 'Queue farm reseed', cost: fc, count: n, disabled: !canAfford(res, fc), why: lacking(res, fc),
+        tip: 'Queue farm reseed', desc: `Pays ${costText(fc)} now; queue as many as your wood allows. Whichever farm runs out next is replanted automatically by its farmer. Shift-click (or Shift + F) to queue 5. Click a queued farm in the Mill's panel to take it off.`,
         run: (ev) => this.g.send({ c: 'farmq', id: b.id, n: ev?.shiftKey ? 5 : 1 }), slot: 10 });
       if (n > 0) btns.push({ icon: '↩️', key: 'X', label: 'Unqueue farm reseed', tip: 'Unqueue farm reseed', desc: 'Takes one reseed off the queue and refunds its wood.', run: () => this.g.send({ c: 'farmq', id: b.id, n: -1 }), slot: 11 });
     }

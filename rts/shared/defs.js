@@ -279,9 +279,6 @@ export const RESOURCES = {
   fish: { name: 'Fish', icon: '🐟', res: 'food', amount: 225, water: true },
 };
 
-// Farm reseeds a player can queue at the Mill (AoE2's limit)
-export const MAX_FARM_QUEUE = 40;
-
 export const GATHER_RATE = { wood: 0.65, food: 0.7, farm: 0.6, hunt: 0.9, fish: 0.45, gold: 0.55, stone: 0.55 };
 // Every worker gathers, builds and repairs this much faster than the base rates above and the
 // building times (one villager at 1x would take time / WORK_SPEED).

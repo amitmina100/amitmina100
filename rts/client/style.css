@@ -72,6 +72,7 @@ body.amove canvas#gl { cursor: crosshair; }
 .qitem { position: relative; width: 34px; height: 34px; display: grid; place-items: center; font-size: 20px; background: #2b2216; border: 1px solid var(--panel-edge); border-radius: 4px; cursor: pointer; overflow: hidden; }
 .qitem i { position: absolute; left: 0; bottom: 0; width: 100%; background: rgba(232,196,106,.35); }
 .qitem:hover { border-color: #c0392b; }
+.qmore { align-self: center; color: #e8d9a8; font-size: 14px; padding: 0 4px; }
 #info .multi { display: flex; flex-wrap: wrap; gap: 4px; }
 #info .mini { position: relative; width: 36px; height: 36px; display: grid; place-items: center; font-size: 20px; background: #2b2216; border: 1px solid var(--panel-edge); border-radius: 4px; cursor: pointer; }
 #info .mini i { position: absolute; left: 0; bottom: 0; height: 3px; }
