@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { BUILDINGS } from '../shared/defs.js';
 
 const FILES = [
-  'chop1', 'chop2', 'mine1', 'mine2', 'farm', 'forage', 'build1', 'build2',
+  'chop1', 'chop2', 'mine1', 'mine2', 'farm1', 'farm2', 'farm3', 'farm4', 'butcher1', 'butcher2', 'butcher3', 'butcher4', 'forage', 'build1', 'build2',
   'sword1', 'sword2', 'sword3', 'spear', 'bow', 'arrowhit', 'die1', 'die2',
   'horse', 'sheep', 'boar', 'collapse', 'bell', 'horn', 'fanfare', 'complete', 'ambient',
   // one per building, played when it is selected (bld_barracks.mp3 and so on)
@@ -17,7 +17,8 @@ const FILES = [
 ];
 // Each sound name may pick one of several files.
 const GROUPS = {
-  chop: ['chop1', 'chop2'], mine: ['mine1', 'mine2'], build: ['build1', 'build2'],
+  chop: ['chop1', 'chop2'], mine: ['mine1', 'mine2'], farm: ['farm1', 'farm2', 'farm3', 'farm4'],
+  butcher: ['butcher1', 'butcher2', 'butcher3', 'butcher4'], build: ['build1', 'build2'],
   sword: ['sword1', 'sword2', 'sword3'], die: ['die1', 'die2'],
   sel_horse: ['sel_horse_a', 'sel_horse_b', 'sel_horse_c'], sel_sheep: ['sel_sheep_a', 'sel_sheep_b'],
   sel_deer: ['sel_deer_a', 'sel_deer_b'], sel_boar: ['sel_boar_a', 'sel_boar_b'],
@@ -25,7 +26,7 @@ const GROUPS = {
 };
 // per-sound volume and the most of it that may start within 120 ms
 const MIX = {
-  chop: [0.45, 2], mine: [0.4, 2], farm: [0.35, 2], forage: [0.3, 1], build: [0.4, 2],
+  chop: [0.45, 2], mine: [0.4, 2], farm: [0.3, 1], butcher: [0.3, 1], forage: [0.3, 1], build: [0.4, 2],
   sword: [0.4, 3], spear: [0.45, 2], bow: [0.3, 3], arrowhit: [0.25, 2], die: [0.45, 2],
   horse: [0.4, 1], sheep: [0.45, 1], boar: [0.5, 1], collapse: [0.6, 1],
   bell: [0.7, 1], horn: [0.55, 1], fanfare: [0.55, 1], complete: [0.45, 1],

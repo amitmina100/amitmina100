@@ -178,6 +178,8 @@ class Game {
       audio.play('build', { x: tx, z: tz, vol: 0.8, rate: 0.8 });
     } else if (a && UNITS[a.t]?.line === 'spearman') {
       audio.play('spear', { x: tx, z: tz });
+    } else if (a && a.t === 'villager' && UNITS[t.t]?.animal) {
+      audio.play('butcher', { x: tx, z: tz, vol: 0.9 }); // a hunter's knife, not a spear thrust
     } else if (a && (a.t === 'villager' || a.t === 'boar')) {
       audio.play(a.t === 'boar' ? 'boar' : 'spear', { x: tx, z: tz, vol: 0.7 });
     } else {
@@ -219,7 +221,11 @@ class Game {
         this.alarmAt = { x: t.rx ?? t.x, z: t.rz ?? t.z, t: performance.now() };
       }
     } else if (ev.e === 'die') {
-      if (w.revealAll || ev.o === me || w.fogAt(ev.x, ev.z) === 2) audio.play('die', { x: ev.x, z: ev.z, rate: ev.t === 'villager' ? 1.1 : 0.95 });
+      if (w.revealAll || ev.o === me || w.fogAt(ev.x, ev.z) === 2) {
+        // animals give a short soft cry of their own, not a soldier's death groan
+        if (UNITS[ev.t]?.animal) audio.play(`sel_${ev.t}`, { x: ev.x, z: ev.z, vol: 0.55 });
+        else audio.play('die', { x: ev.x, z: ev.z, rate: ev.t === 'villager' ? 1.1 : 0.95 });
+      }
     } else if (ev.e === 'collapse') {
       if (w.revealAll || w.fogAt(ev.x, ev.z) > 0) audio.play('collapse', { x: ev.x, z: ev.z, vol: ev.farm ? 0 : 1 });
     } else if (ev.e === 'bell' && ev.p === me) {

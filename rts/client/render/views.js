@@ -484,10 +484,10 @@ export class Views {
     }
   }
 
-  // The sound of a tool landing: axe, pick, hoe, hands in a bush or a hammer.
+  // The sound of a tool landing: axe, pick, hoe, a knife in meat, hands in a bush or a hammer.
   workSound(e, s, x, z) {
     if (!this.world.isVisible(e)) return;
-    const kind = s === 'b' ? 'build' : ({ wood: 'chop', gold: 'mine', stone: 'mine', farm: 'farm', berry: 'forage', meat: 'farm', fish: 'forage' })[e.w || e.c];
+    const kind = s === 'b' ? 'build' : ({ wood: 'chop', gold: 'mine', stone: 'mine', farm: 'farm', berry: 'forage', meat: 'butcher', fish: 'forage' })[e.w || e.c];
     if (kind) audio.play(kind, { x, z, vol: kind === 'forage' ? 0.8 : 1 });
   }
 

@@ -2,7 +2,6 @@ chop1|0.7|single sharp axe chop into a tree trunk, wood impact, close, dry, no m
 chop2|0.7|one axe blow biting into hardwood log, solid thunk with wood crack, no music
 mine1|0.7|single iron pickaxe strike on rock, metallic clink and stone chip, no music
 mine2|0.7|pickaxe hitting a stone boulder once, sharp clank, small gravel falling, no music
-farm|0.8|a farming hoe digging into soft soil once, earthy scrape, no music
 forage|0.9|hands rustling a leafy bush picking berries, soft leaves rustle, no music
 build1|0.6|single wooden mallet hammer hitting a wooden beam, carpentry knock, no music
 build2|0.6|hammer striking a nail into timber once, carpentry, no music
@@ -23,3 +22,11 @@ horn|2.0|medieval war horn blown once as an alarm, low brass call, no music
 fanfare|3.0|short medieval trumpet fanfare, royal celebration, brass
 complete|1.0|wooden structure finished, final hammer knock and creak, satisfying, no music
 ambient|22|peaceful medieval countryside ambience, gentle wind over meadow, distant birds chirping, seamless loop, no music, no voices
+farm1|0.7|a wooden hoe gently tilling soft moist earth, soft muffled thud and crumble of soil, no music
+farm2|0.7|a spade pushing softly into loose garden soil, gentle earthy crunch, no music
+farm3|1|close-up foley: a farmer's hoe chops once into soft soil, a soft earthy thud with crumbling dirt, no music
+farm4|1|close-up foley: a sickle cuts a bundle of wheat stalks once, a soft crisp swish and rustle, no music
+butcher1|0.8|a butcher's knife slicing gently through raw meat, soft wet cut, muffled and close, no music
+butcher2|1|close-up foley: a cleaver chops once into a raw meat joint on a wooden board, a soft heavy wet thunk, no music
+butcher3|1|close-up foley: a knife cuts a slice of raw meat, a soft squelchy slice, clearly audible, no music
+butcher4|0.8|a hunter skinning a deer hide with a knife, soft tearing and gentle cut, muffled, no music

@@ -31,6 +31,11 @@ while IFS='|' read -r name secs text; do
     ffmpeg -nostdin -loglevel error -y -i "$tmp/$name.mp3" -ac 1 -ar 44100 \
       -af "silenceremove=start_periods=1:start_threshold=-60dB,loudnorm=I=-16:TP=-1.5,areverse,silenceremove=start_periods=1:start_threshold=-65dB,afade=t=in:d=0.05,areverse" \
       -b:a 64k "$out/$name.mp3"
+  elif [ "${name#farm}" != "$name" ] || [ "${name#butcher}" != "$name" ]; then
+    # heard over and over while villagers farm or butcher: dull the top end and hold the peaks down
+    ffmpeg -nostdin -loglevel error -y -i "$tmp/$name.mp3" -ac 1 -ar 44100 \
+      -af "silenceremove=start_periods=1:start_threshold=-50dB,lowpass=f=4500,highpass=f=70,equalizer=f=3000:t=q:w=1.2:g=-4,afade=t=in:d=0.012,loudnorm=I=-19:TP=-3,alimiter=limit=0.5:attack=1:release=40:level=false,areverse,silenceremove=start_periods=1:start_threshold=-58dB,afade=t=in:d=0.08,areverse" \
+      -b:a 64k "$out/$name.mp3"
   elif [ "$name" = ambient ]; then
     ffmpeg -nostdin -loglevel error -y -i "$tmp/$name.mp3" -ac 1 -ar 44100 \
       -af "loudnorm=I=-24,afade=t=in:d=1,areverse,afade=t=in:d=1,areverse" -b:a 56k "$out/$name.mp3"
