@@ -42,7 +42,7 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
 - **Auto-explore**: select a Scout (or any soldier) and press **X**. It keeps riding to land you haven't seen, working outwards from home and keeping clear of enemy towers and Town Centers, then rides back when the map is fully explored.
 - **Town Bell**: select the Town Center and press **B**. Every villager runs into the nearest Town Center (room for 15) or Watch Tower (room for 5), dropping off what they carry. Each unit inside adds an arrow to the building's volley and slowly heals. Press **B** again for the all clear: they come out and go back to the job they left. **U** empties a building; **Alt + right-click** a Town Center or tower garrisons the selected units.
 - Advance to the **Iron Age** at the Town Center to unlock archers, knights, towers and new upgrades.
-- Camera: move the mouse to a screen edge (it keeps scrolling if the cursor slips past the edge of the page), arrow keys or middle-drag; mouse wheel to zoom.
+- Camera: move the mouse to a screen edge (scrolling eases in and out, and goes faster the closer the cursor is to the edge; it keeps going if the cursor slips past the edge of the page), arrow keys or middle-drag; mouse wheel to zoom (glides smoothly). On a slow machine the game turns the extra lighting off by itself to keep scrolling smooth.
 - **H** town center (again to cycle) · **.** next idle villager · **,** next idle military unit · **Ctrl+1–9** set a group, **1–9** recall it (twice to jump) · **Space** centre on selection · **Esc** menu.
 - Destroy all enemy units and buildings to win.
 

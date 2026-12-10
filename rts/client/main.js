@@ -225,6 +225,7 @@ class Game {
     this.s3d.flushGround();
     this.fx.update(dt);
     this.s3d.render(t);
+    this.watchFrameRate(dt);
     this.drawOverlay(dt);
     this.hud.update(now);
     if (this.world.over && !this.ended) {
@@ -293,6 +294,22 @@ class Game {
       const x = Math.min(d.x0, d.x1), y = Math.min(d.y0, d.y1);
       c.fillRect(x, y, Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
       c.strokeRect(x + 0.5, y + 0.5, Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
+    }
+  }
+
+  // If the machine can't keep up with the full lighting (below ~25 fps for a few seconds once
+  // the game has settled), turn the post-processing off for this session so scrolling stays
+  // smooth. The menu can turn it back on.
+  watchFrameRate(dt) {
+    const post = this.s3d.post;
+    this.fpsAge = (this.fpsAge || 0) + dt;
+    this.avgDt = this.avgDt === undefined ? dt : this.avgDt + (dt - this.avgDt) * 0.05;
+    if (!post.enabled || this.autoLowered || this.fpsAge < 6 || document.hidden) { this.slowFor = 0; return; }
+    this.slowFor = this.avgDt > 0.04 ? (this.slowFor || 0) + dt : 0;
+    if (this.slowFor > 4) {
+      post.enabled = false;
+      this.autoLowered = true;
+      this.hud.notify('Graphics lowered for smoother play (Menu > Graphics to change)', 'warn');
     }
   }
 

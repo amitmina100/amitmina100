@@ -4,8 +4,10 @@ import { UNITS, BUILDINGS, canAfford } from '../shared/defs.js';
 import { createGhost } from './render/models.js';
 import { showHotkeys, hideHotkeys, hotkeysOpen } from './main.js';
 
-const EDGE = 14;      // px from the window edge that scrolls the map
+const EDGE = 26;      // px from the window edge that scrolls the map (faster the closer you get)
 const EDGE_KEEP = 40; // leaving the page this close to an edge keeps scrolling
+const PAN_ACCEL = 9;  // how quickly scrolling eases in (per second; higher = snappier)
+const PAN_DECEL = 13; // and eases out when the cursor leaves the edge
 
 export class Input {
   constructor(game) {
@@ -26,7 +28,13 @@ export class Input {
     cv.addEventListener('mousedown', (e) => this.down(e));
     window.addEventListener('mousemove', (e) => this.move(e));
     window.addEventListener('mouseup', (e) => this.up(e));
-    cv.addEventListener('wheel', (e) => { e.preventDefault(); this.g.s3d.cam.dist *= Math.exp(e.deltaY * 0.0012); this.g.s3d.clampCam(); }, { passive: false });
+    // wheel zoom glides to its target instead of jumping a notch at a time
+    cv.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const cam = this.g.s3d.cam;
+      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; // lines -> pixels
+      cam.zoomTo = Math.max(12, Math.min(70, (cam.zoomTo ?? cam.dist) * Math.exp(Math.max(-200, Math.min(200, dy)) * 0.0012)));
+    }, { passive: false });
     // Edge scrolling. If the cursor leaves the page through an edge (browser tab bar, the
     // frame around an embedded game), keep scrolling that way until it comes back.
     document.addEventListener('mouseout', (e) => {
@@ -342,8 +350,11 @@ export class Input {
   }
 
   // ---------- per-frame ----------
-  update(dt) {
-    const s3d = this.g.s3d;
+  // Edge / arrow-key scrolling with eased velocity, and smooth zoom.
+  updateCamera(frameDt) {
+    const s3d = this.g.s3d, cam = s3d.cam;
+    // a slow frame must not turn into a leap across the map
+    const dt = Math.min(frameDt, 1 / 30);
     let dx = 0, dy = 0;
     if (this.keys.has('ArrowLeft')) dx -= 1;
     if (this.keys.has('ArrowRight')) dx += 1;
@@ -351,14 +362,35 @@ export class Input {
     if (this.keys.has('ArrowDown')) dy -= 1;
     const m = this.mouse;
     if (m.inside && !this.drag && !this.panDrag && !this.mmDrag && !this.g.menuOpen) {
-      if (m.x <= EDGE) dx -= 1;
-      if (m.x >= window.innerWidth - 1 - EDGE) dx += 1;
-      if (m.y <= EDGE) dy += 1;
-      if (m.y >= window.innerHeight - 1 - EDGE) dy -= 1;
+      // push grows from 35% at the inner edge of the zone to 100% at the screen edge
+      const push = (d) => (d >= EDGE ? 0 : 0.35 + 0.65 * (1 - Math.max(0, d) / EDGE));
+      dx += push(window.innerWidth - 1 - m.x) - push(m.x);
+      dy += push(m.y) - push(window.innerHeight - 1 - m.y);
     } else if (m.out && !this.drag && !this.g.menuOpen) {
-      dx += m.out.x; dy += m.out.y;
+      dx += m.out.x * 0.8; dy += m.out.y * 0.8;
     }
-    if (dx || dy) s3d.pan(dx * dt * s3d.cam.dist * 0.9, dy * dt * s3d.cam.dist * 1.1);
+    // same speed in every direction, corners included
+    const len = Math.hypot(dx, dy);
+    if (len > 1) { dx /= len; dy /= len; }
+    // speed grows with zoom, but less than in proportion, so zoomed out is not a blur
+    const speed = 9 + cam.dist * 0.55;
+    const tx = dx * speed, ty = dy * speed;
+    const v = (this.panV ||= { x: 0, y: 0 });
+    const k = 1 - Math.exp(-dt * (len > 0 ? PAN_ACCEL : PAN_DECEL));
+    v.x += (tx - v.x) * k; v.y += (ty - v.y) * k;
+    if (Math.abs(v.x) < 0.02 && Math.abs(v.y) < 0.02 && !len) { v.x = v.y = 0; }
+    if (v.x || v.y) s3d.pan(v.x * dt, v.y * dt);
+    // glide towards the wheel's zoom target
+    if (cam.zoomTo !== undefined) {
+      const kz = 1 - Math.exp(-dt * 12);
+      cam.dist += (cam.zoomTo - cam.dist) * kz;
+      if (Math.abs(cam.zoomTo - cam.dist) < 0.01) { cam.dist = cam.zoomTo; cam.zoomTo = undefined; }
+    }
+  }
+
+  update(dt) {
+    const s3d = this.g.s3d, m = this.mouse;
+    this.updateCamera(dt);
 
     // placement ghost
     if (this.mode?.type === 'place') {

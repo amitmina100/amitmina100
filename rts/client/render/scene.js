@@ -345,9 +345,12 @@ export class Scene3D {
     this.cam.z += rz * dx + fz * dy;
     this.clampCam();
   }
-  updateCamera() {
+  updateCamera(dt = 1 / 60) {
     const c = this.cam;
-    const gy = this.heightAt(c.x, c.z);
+    // follow the ground height softly, so the view does not bob over every hill while scrolling
+    const ground = this.heightAt(c.x, c.z);
+    this.camY = this.camY === undefined ? ground : this.camY + (ground - this.camY) * (1 - Math.exp(-dt * 4));
+    const gy = this.camY;
     const h = Math.sin(c.pitch) * c.dist, d = Math.cos(c.pitch) * c.dist;
     this.camera.position.set(c.x + Math.sin(c.yaw) * d, gy + h, c.z + Math.cos(c.yaw) * d);
     this.camera.lookAt(c.x, gy, c.z);
@@ -400,7 +403,9 @@ export class Scene3D {
 
   render(time) {
     this.waterUniforms.uTime.value = time;
-    this.updateCamera();
+    const dt = this.lastT === undefined ? 1 / 60 : Math.min(0.1, Math.max(0, time - this.lastT));
+    this.lastT = time;
+    this.updateCamera(dt);
     this.post.render(this.scene, this.camera);
   }
 }
