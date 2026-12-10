@@ -23,7 +23,9 @@ export class LocalConnection {
     const step = 1000 / TICK_RATE;
     this.timer = setInterval(() => {
       const now = performance.now();
-      acc += Math.min(250, now - last) * (this.paused ? 0 : this.speed);
+      // Catch up on up to two seconds of real time: a slow frame or a browser that delays timers
+      // (background tabs, embedded frames) must not make the game run slower than the clock.
+      acc += Math.min(2000, now - last) * (this.paused ? 0 : this.speed);
       last = now;
       while (acc >= step) {
         acc -= step;
