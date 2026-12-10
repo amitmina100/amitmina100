@@ -25,6 +25,9 @@ TEAM = (0.18, 0.44, 0.88)
 SIZE = 128
 
 
+FILE = {'town_center': 'town_center_castle'}  # buildings with one model per age
+
+
 def tint_team(m):
     nt = m.node_tree
     bsdf = nt.nodes.get('Principled BSDF')
@@ -45,7 +48,7 @@ def tint_team(m):
 def render(name, tmp):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     src = os.path.join(tmp, name + '.gltf')
-    shutil.copy(os.path.join(MODELS, name + '.json'), src)
+    shutil.copy(os.path.join(MODELS, FILE.get(name, name) + '.json'), src)
     bpy.ops.import_scene.gltf(filepath=src)
     for m in bpy.data.materials:
         if m.name.startswith('team') and m.use_nodes:

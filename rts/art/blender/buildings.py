@@ -202,126 +202,7 @@ def finish_export(name, P, extra=(), props=()):
 
 
 # ---------------------------------------------------------------- buildings
-def town_center(m):
-    P = []
-    plinth(P, m, 3.9, 3.9, top=0.2)
-    P.append(box('court', (3.5, 3.5, 0.04), (0, 0, 0.21), m['dstone'], bevel=0.01))
-    # curtain walls along the back and sides
-    wz, wh = 0.2, 1.0
-    P.append(box('wall_back', (3.0, 0.24, wh), (0, -1.55, wz + wh / 2), m['stone'], bevel=0.02))
-    for sx in (-1, 1):
-        P.append(box('wall_side', (0.24, 3.0, wh), (sx * 1.55, 0, wz + wh / 2), m['stone'], bevel=0.02))
-        merlons_rect(P, m, sx * 1.55, 0, 0.24, 2.6, wz + wh, size=0.13, gap=0.13)
-    merlons_rect(P, m, 0, -1.55, 2.6, 0.24, wz + wh, size=0.13, gap=0.13)
-    # central keep with crenellations and a hipped roof
-    kz, kh = 0.2, 2.3
-    P.append(box('keep', (1.5, 1.4, kh), (0, -0.45, kz + kh / 2), m['stone'], bevel=0.03))
-    P.append(box('keep_corbel', (1.62, 1.52, 0.12), (0, -0.45, kz + kh + 0.06), m['dstone'], bevel=0.02))
-    merlons_rect(P, m, 0, -0.45, 1.6, 1.5, kz + kh + 0.12, size=0.16, gap=0.16)
-    P.append(cyl('keep_roof', 0.95, 0.0, 0.9, (0, -0.45, kz + kh + 0.6), m['roof'], seg=4, rot=(0, 0, PI / 4)))
-    banner(P, m, 0, -0.45, kz + kh + 1.0, h=0.8, w=0.3)
-    for (x, z) in ((-0.4, 1.6), (0.4, 1.6), (0, 2.1)):
-        window(P, m, x, 0.26, z, w=0.1, h=0.2)
-    # front great hall, timber framed
-    top = timber_block(P, m, 0, 0.6, 2.5, 1.0, 0.95, 0.24)
-    gable_block(P, m, 0, 0.6, 2.5, 1.0, top, 0.6)
-    door(P, m, 0, 1.1, 0.24, w=0.46, h=0.6)
-    for x in (-0.8, 0.8):
-        window(P, m, x, 1.11, 0.68)
-        wall_banner(P, m, x * 0.5, 1.11, 0.98, w=0.22, h=0.32)
-    P.append(box('steps', (0.7, 0.3, 0.1), (0, 1.3, 0.23), m['stone'], bevel=0.02))
-    # corner towers
-    for x, y in ((-1.55, -1.55), (1.55, -1.55), (-1.55, 1.55), (1.55, 1.55)):
-        round_tower(P, m, x, y, 0.36, 1.75, roof_h=0.75, base=0.2)
-    # well
-    P.append(cyl('well', 0.2, 0.2, 0.28, (1.0, -0.1, 0.36), m['stone'], seg=12))
-    P.append(cyl('water', 0.15, 0.15, 0.02, (1.0, -0.1, 0.49), m['dark'], seg=12))
-    for s in (-1, 1):
-        P.append(box('wpost', (0.04, 0.04, 0.45), (1.0 + s * 0.18, -0.1, 0.62), m['wood']))
-    P.append(cyl('wroof', 0.28, 0.0, 0.2, (1.0, -0.1, 0.92), m['roof'], seg=4, rot=(0, 0, PI / 4)))
-    finish_export('town_center', P, props=[
-        ('barrels', 1.0, 1.3, 0.22, 0.3, 0.9), ('crates', -1.0, 1.28, 0.22, -0.2, 0.85),
-        ('sacks', 0.62, 1.42, 0.22, 0.5, 0.8), ('tools', -0.75, -0.95, 0.22, 0.0, 0.9)])
-
-
-def town_center_dawn(m):
-    """Dawn Age town center: a camp of timber and canvas around a raised log platform."""
-    P = []
-    # trodden patches of earth where people work (the rest stands on grass)
-    for (x, y, sx, sy) in ((0, 0.9, 1.4, 1.6), (-1.35, 0.75, 1.1, 1.2), (1.35, 0.75, 1.1, 1.2), (1.3, -1.35, 1.1, 1.0), (-1.3, -1.4, 1.0, 1.0)):
-        P.append(cyl('earth', 0.5, 0.5, 0.03, (x, y, 0.0), m['dirt'], seg=10, bevel=0, rot=(0, 0, 0.3)))
-        bpy.context.view_layer.objects.active = P[-1]
-        P[-1].scale = (sx, sy, 1)
-        bpy.context.view_layer.update()
-        apply_transform(P[-1])
-    # central platform: log walls, a plank deck, a stake railing and a big tent
-    px, py, pw, pd, ph = 0.0, -0.35, 1.8, 1.6, 0.6
-    r = 0.075
-    for row in range(4):
-        z = 0.03 + r + row * r * 1.95
-        for sy in (-1, 1):
-            P.append(cyl('log', r, r, pw + 0.1, (px, py + sy * pd / 2, z), m['wood'], seg=8, rot=(0, PI / 2, 0)))
-        for sx in (-1, 1):
-            P.append(cyl('log', r, r, pd + 0.1, (px + sx * pw / 2, py, z + r * 0.97), m['wood'], seg=8, rot=(PI / 2, 0, 0)))
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            P.append(cyl('corner', 0.1, 0.1, ph + 0.12, (px + sx * pw / 2, py + sy * pd / 2, (ph + 0.12) / 2), m['wood'], seg=8))
-    P.append(box('deck', (pw + 0.12, pd + 0.12, 0.06), (px, py, ph), m['wood'], bevel=0))
-    for i in range(9):
-        x = px - pw / 2 + (i + 0.5) * pw / 9
-        P.append(box('plank_gap', (0.012, pd + 0.1, 0.005), (x, py, ph + 0.032), m['dark'], bevel=0))
-    # stake railing round the back and sides of the deck
-    def stakes(x0, y0, x1, y1):
-        L = math.hypot(x1 - x0, y1 - y0)
-        n = max(2, int(L / 0.13))
-        for i in range(n + 1):
-            t = i / n
-            x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
-            hh = 0.3 + (i % 2) * 0.05
-            P.append(cyl('stake', 0.03, 0.03, hh, (x, y, ph + hh / 2), m['wood'], seg=5))
-            P.append(cyl('tip', 0.03, 0.0, 0.07, (x, y, ph + hh + 0.035), m['wood'], seg=5))
-    e = 0.04
-    stakes(px - pw / 2 + e, py - pd / 2 + e, px + pw / 2 - e, py - pd / 2 + e)
-    stakes(px - pw / 2 + e, py - pd / 2 + e, px - pw / 2 + e, py + pd / 2 - e)
-    stakes(px + pw / 2 - e, py - pd / 2 + e, px + pw / 2 - e, py + pd / 2 - e)
-    for sx in (-1, 1):
-        stakes(px + sx * (pw / 2 - e), py + pd / 2 - e, px + sx * 0.35, py + pd / 2 - e)
-    # tent on the deck
-    th = 0.95
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            P.append(cyl('tpost', 0.045, 0.045, th, (px + sx * 0.72, py + sy * 0.62, ph + th / 2), m['wood'], seg=6))
-    tent_roof(P, m, px, py, 1.02, 0.85, ph + th)
-    banner(P, m, px, py, ph + th + 0.85, h=0.6, w=0.24)
-    # hanging cloth walls at the back of the tent
-    P.append(box('wall_cloth', (1.44, 0.02, th * 0.75), (px, py - 0.62, ph + th * 0.62), m['canvas'], bevel=0))
-    P.append(box('wall_stripe', (1.44, 0.025, 0.07), (px, py - 0.61, ph + th * 0.32), m['team'], bevel=0))
-    # ramp up to the deck
-    L = 0.95
-    ang = math.atan2(ph, L)
-    P.append(box('ramp', (0.55, math.hypot(L, ph), 0.05), (px, py + pd / 2 + L / 2, ph / 2), m['wood'], bevel=0, rot=(ang, 0, 0)))
-    for i in range(6):
-        t = (i + 0.5) / 6
-        P.append(box('cleat', (0.55, 0.03, 0.025), (px, py + pd / 2 + L * (1 - t), ph * t + 0.035), m['wood'], bevel=0, rot=(ang, 0, 0)))
-    # three open pavilions with stores
-    pavilion(P, m, -1.35, 0.75, 0.95, 1.05, 0.7)
-    pavilion(P, m, 1.35, 0.75, 0.95, 1.05, 0.7)
-    pavilion(P, m, 1.3, -1.35, 1.0, 0.85, 0.66, roof_h=0.4)
-    # cooking fire ringed with stones
-    fx, fy = -0.55, 1.45
-    for i in range(8):
-        a = i / 8 * 2 * PI
-        P.append(sphere('firestone', 0.06, (fx + math.cos(a) * 0.17, fy + math.sin(a) * 0.17, 0.05), m['rock'], seg=6, rings=4))
-    for a in (0.3, 1.9, 3.6):
-        P.append(cyl('brand', 0.03, 0.03, 0.3, (fx, fy, 0.08), m['wood'], seg=5, rot=(0.25, 0, a)))
-    P.append(sphere('embers', 0.08, (fx, fy, 0.06), m['red'], seg=6, rings=4, scale=(1, 1, 0.5)))
-    # a corner fence and a front banner pole
-    fence(P, m, [(-1.9, -0.3), (-1.9, -1.9), (-0.3, -1.9)], z=0.02, h=0.3)
-    banner(P, m, 0.65, 1.6, 0.02, h=1.0)
-    finish_export('town_center_dawn', P, props=[
-        ('logs', -1.35, 0.75, 0.025, PI / 2, 1.0), ('sacks', 1.2, 0.6, 0.02, 0.3, 1.0), ('sacks', 1.45, 0.98, 0.02, 2.0, 0.9),
-        ('hay', 1.3, -1.38, 0.02, 0.15, 1.0), ('barrels', -1.0, -1.42, 0.025, 0.4, 0.95), ('crates', -1.5, -1.4, 0.025, -0.3, 0.95),
-        ('firewood', -0.9, 1.55, 0.0, 0.2, 0.9)])
+# The Town Center has one model per age: see towncenters.py.
 
 
 def mill(m):
@@ -1014,7 +895,7 @@ def castle(m):
     finish_export('castle', P)
 
 
-BUILDERS = dict(town_center=town_center, town_center_dawn=town_center_dawn, mill=mill, lumber_camp=lumber_camp, mining_camp=mining_camp, farm=farm,
+BUILDERS = dict(mill=mill, lumber_camp=lumber_camp, mining_camp=mining_camp, farm=farm,
                 barracks=barracks, archery_range=archery_range, stable=stable, tower=tower,
                 dock=dock, monastery=monastery, siege_workshop=siege_workshop,
                 palisade_wall=palisade_wall, palisade_link=palisade_link, palisade_gate=palisade_gate, outpost=outpost,

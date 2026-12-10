@@ -689,7 +689,7 @@ function createModelUnit(model_, teamHex, type = model_) {
   return { group, parts };
 }
 
-// variant: another model of the same building, such as 'town_center_dawn' for the Dark Age.
+// variant: another model of the same building, such as 'town_center_feudal' for the Feudal Age.
 export function createBuilding(type, teamHex, variant) {
   const team = teamColors(teamHex);
   const key = type + teamHex;

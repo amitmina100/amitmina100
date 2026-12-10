@@ -360,12 +360,194 @@ def canvas(g):
     return col, h
 
 
+def ashlar(g):
+    # dressed limestone in level courses of varied block lengths, fine pale joints, soot and lichen
+    rows = 7
+    vv = g.mul(g.v, rows)
+    row = g.m('FLOOR', vv)
+    t = g.m('FRACT', vv)
+    rr = g.m('MODULO', row, float(rows))
+    shift = g.cellrand(rr, 0.0, 11.0)
+    cols = 4
+    uu = g.add(g.mul(g.u, cols), shift)
+    ci = g.m('MODULO', g.m('FLOOR', uu), float(cols))
+    s = g.m('FRACT', uu)
+    r = g.cellrand(ci, rr, 12.0)
+    edge = g.m('MINIMUM', g.m('MINIMUM', s, g.sub(1.0, s)), g.mul(g.m('MINIMUM', t, g.sub(1.0, t)), 0.55))
+    face = g.smooth(0.0, 0.05, edge)
+    grain = g.noise(10.0, scale=3.0, detail=6, rough=0.6, seed=121).outputs[0]
+    pits = g.voronoi(14.0, scale=1.0, seed=122)
+    pit = g.smooth(0.06, 0.0, pits.outputs['Distance'])
+    chip = g.noise(4.0, scale=2.0, detail=3, seed=123).outputs[0]
+    h = g.mul(face, g.add(0.75, g.sub(g.mul(grain, 0.2), g.mul(pit, 0.15))))
+    tone = g.lin(0.0, 1.0, r, 0.82, 1.08)
+    col = g.ramp(grain, [(0.2, (0.42, 0.39, 0.33)), (0.55, (0.56, 0.52, 0.44)), (0.85, (0.64, 0.6, 0.52))])
+    col = g.rgb_mix(col, g.gray(tone), 1.0, 'MULTIPLY')
+    soot = g.noise(1.2, 2.5, scale=2.0, detail=4, seed=124).outputs[0]
+    col = g.rgb_mix(col, (0.2, 0.19, 0.17, 1), g.mul(g.smooth(0.5, 0.75, soot), 0.45))
+    lichen = g.noise(3.0, scale=2.0, detail=5, seed=125).outputs[0]
+    col = g.rgb_mix(col, (0.36, 0.38, 0.2, 1), g.mul(g.smooth(0.68, 0.76, lichen), 0.5))
+    col = g.rgb_mix(col, (0.3, 0.28, 0.24, 1), g.mul(pit, 0.5))
+    col = g.rgb_mix(col, (0.62, 0.6, 0.55, 1), g.mul(g.sub(1.0, face), g.smooth(0.3, 0.7, chip)))
+    col = g.rgb_mix((0.24, 0.22, 0.19, 1), col, g.add(0.25, g.mul(face, 0.75)))
+    return col, g.lin(0.0, 1.0, h)
+
+
+def sandstone(g):
+    # warm sandstone blocks, taller courses, visible bedding layers and worn rounded arrises
+    rows = 5
+    vv = g.mul(g.v, rows)
+    row = g.m('FLOOR', vv)
+    t = g.m('FRACT', vv)
+    rr = g.m('MODULO', row, float(rows))
+    shift = g.mul(g.m('MODULO', row, 2.0), 0.5)
+    cols = 3
+    uu = g.add(g.mul(g.u, cols), g.add(shift, g.mul(g.cellrand(rr, 0.0, 13.0), 0.2)))
+    ci = g.m('MODULO', g.m('FLOOR', uu), float(cols))
+    s = g.m('FRACT', uu)
+    r = g.cellrand(ci, rr, 14.0)
+    edge = g.m('MINIMUM', g.m('MINIMUM', s, g.sub(1.0, s)), g.mul(g.m('MINIMUM', t, g.sub(1.0, t)), 0.6))
+    face = g.smooth(0.0, 0.09, edge)
+    beds = g.noise(1.5, 25.0, scale=2.0, detail=3, seed=131, dv=g.mul(r, 2.0)).outputs[0]
+    grain = g.noise(16.0, scale=3.0, detail=5, seed=132).outputs[0]
+    erosion = g.noise(5.0, scale=2.0, detail=5, rough=0.65, seed=133).outputs[0]
+    h = g.mul(face, g.add(0.6, g.add(g.mul(beds, 0.2), g.mul(g.smooth(0.55, 0.8, erosion), -0.2))))
+    h = g.add(h, g.mul(grain, 0.08))
+    tone = g.lin(0.0, 1.0, r, 0.85, 1.1)
+    col = g.ramp(g.add(g.mul(beds, 0.6), g.mul(grain, 0.4)),
+                 [(0.2, (0.42, 0.27, 0.15)), (0.5, (0.58, 0.4, 0.23)), (0.8, (0.68, 0.5, 0.31))])
+    col = g.rgb_mix(col, g.gray(tone), 1.0, 'MULTIPLY')
+    soot = g.noise(1.0, 2.0, scale=2.0, detail=4, seed=134).outputs[0]
+    col = g.rgb_mix(col, (0.24, 0.17, 0.11, 1), g.mul(g.smooth(0.55, 0.78, soot), 0.45))
+    col = g.rgb_mix((0.25, 0.18, 0.12, 1), col, g.add(0.3, g.mul(face, 0.7)))
+    return col, g.lin(0.0, 0.9, h)
+
+
+def terracotta(g):
+    # half-round clay tiles: tile columns along u, courses along v, each tile its own fired colour
+    rows, cols = 8, 6
+    vv = g.mul(g.v, rows)
+    row = g.m('FLOOR', vv)
+    t = g.m('FRACT', vv)
+    uu = g.mul(g.u, cols)
+    ci = g.m('FLOOR', uu)
+    s = g.m('FRACT', uu)
+    r = g.cellrand(g.m('MODULO', ci, float(cols)), g.m('MODULO', row, float(rows)), 15.0)
+    r2 = g.cellrand(g.m('MODULO', ci, float(cols)), g.m('MODULO', row, float(rows)), 16.0)
+    roundness = g.m('SINE', g.mul(s, math.pi))
+    lap = g.smooth(0.0, 0.18, t)
+    h = g.mul(roundness, g.add(0.35, g.mul(lap, 0.5)))
+    grit = g.noise(30.0, scale=3.0, detail=4, seed=141).outputs[0]
+    h = g.add(h, g.mul(grit, 0.06))
+    base = g.ramp(r, [(0.0, (0.42, 0.14, 0.06)), (0.4, (0.55, 0.22, 0.09)), (0.75, (0.62, 0.3, 0.13)), (1.0, (0.5, 0.26, 0.14))])
+    col = g.rgb_mix(base, g.ramp(grit, [(0.3, (0.8, 0.8, 0.8)), (0.7, (1.1, 1.1, 1.1))]), 1.0, 'MULTIPLY')
+    lichen = g.noise(2.0, scale=2.0, detail=4, seed=142).outputs[0]
+    col = g.rgb_mix(col, (0.4, 0.38, 0.22, 1), g.mul(g.smooth(0.66, 0.74, lichen), g.mul(g.smooth(0.6, 1.0, r2), 0.9)))
+    grime = g.noise(1.0, 3.0, scale=2.0, detail=3, seed=143).outputs[0]
+    col = g.rgb_mix(col, (0.16, 0.1, 0.07, 1), g.mul(g.smooth(0.5, 0.75, grime), 0.4))
+    col = g.rgb_mix((0.08, 0.04, 0.02, 1), col, g.add(0.25, g.mul(g.mul(roundness, lap), 0.75)))
+    return col, h
+
+
+def slate(g):
+    # overlapping split slates, blue-grey, staggered, uneven bottom edges
+    rows, cols = 10, 6
+    vv = g.mul(g.v, rows)
+    row = g.m('FLOOR', vv)
+    t = g.m('FRACT', vv)
+    off = g.mul(g.m('MODULO', row, 2.0), 0.5)
+    uu = g.add(g.mul(g.u, cols), off)
+    ci = g.m('MODULO', g.m('FLOOR', uu), float(cols))
+    s = g.m('FRACT', uu)
+    r = g.cellrand(ci, g.m('MODULO', row, float(rows)), 17.0)
+    side = g.mul(g.smooth(0.0, 0.04, s), g.smooth(1.0, 0.96, s))
+    bottom = g.smooth(0.0, 0.1, g.sub(t, g.mul(r, 0.1)))
+    layers = g.noise(8.0, 30.0, scale=2.0, detail=3, seed=151).outputs[0]
+    h = g.mul(g.mul(side, bottom), g.add(g.mul(t, 0.4), g.add(0.4, g.mul(layers, 0.2))))
+    tone = g.lin(0.0, 1.0, r, 0.75, 1.1)
+    col = g.ramp(layers, [(0.3, (0.1, 0.11, 0.13)), (0.7, (0.2, 0.21, 0.24))])
+    col = g.rgb_mix(col, g.gray(tone), 1.0, 'MULTIPLY')
+    lichen = g.noise(2.0, scale=2.0, detail=4, seed=152).outputs[0]
+    col = g.rgb_mix(col, (0.32, 0.33, 0.24, 1), g.mul(g.smooth(0.68, 0.76, lichen), 0.5))
+    col = g.rgb_mix((0.02, 0.02, 0.025, 1), col, g.add(0.2, g.mul(g.mul(side, bottom), 0.8)))
+    return col, h
+
+
+def cobble(g):
+    # rounded cobbles packed in earth, worn shiny on top
+    cell = g.voronoi(4.0, scale=1.0, seed=161, rand=0.9)
+    edge = g.voronoi(4.0, scale=1.0, seed=161, feature='DISTANCE_TO_EDGE', rand=0.9)
+    dome = g.smooth(0.0, 0.22, edge.outputs['Distance'])
+    grain = g.noise(25.0, scale=3.0, detail=4, seed=162).outputs[0]
+    h = g.mul(dome, g.add(0.7, g.mul(grain, 0.3)))
+    col = g.ramp(cell.outputs['Color'], [(0.0, (0.2, 0.18, 0.15)), (0.4, (0.33, 0.3, 0.25)), (0.75, (0.42, 0.38, 0.31)), (1.0, (0.36, 0.3, 0.22))])
+    col = g.rgb_mix(col, g.ramp(grain, [(0.3, (0.8, 0.8, 0.8)), (0.7, (1.15, 1.15, 1.15))]), 1.0, 'MULTIPLY')
+    earth = g.ramp(grain, [(0.3, (0.09, 0.065, 0.04)), (0.7, (0.16, 0.12, 0.07))])
+    col = g.rgb_mix(earth, col, g.smooth(0.02, 0.12, edge.outputs['Distance']))
+    moss = g.noise(2.0, scale=2.0, detail=4, seed=163).outputs[0]
+    col = g.rgb_mix(col, (0.1, 0.13, 0.04, 1), g.mul(g.mul(g.smooth(0.6, 0.72, moss), g.smooth(0.12, 0.0, edge.outputs['Distance'])), 0.8))
+    return col, h
+
+
+def oak(g):
+    # adzed oak beam: grain runs along v, long drying cracks, weathered silver-brown
+    fibre = g.noise(40.0, 1.5, scale=2.0, detail=3, seed=171).outputs[0]
+    figure = g.noise(6.0, 0.6, scale=2.0, detail=4, seed=172).outputs[0]
+    rings = g.m('FRACT', g.mul(g.add(figure, g.mul(g.u, 3.0)), 9.0))
+    lines = g.smooth(0.8, 0.96, rings)
+    crack_n = g.noise(14.0, 0.4, scale=2.0, detail=2, seed=173).outputs[0]
+    crack = g.mul(g.smooth(0.025, 0.0, g.m('ABSOLUTE', g.sub(crack_n, 0.5))), g.smooth(0.45, 0.6, g.noise(2.0, 1.0, seed=174).outputs[0]))
+    adze = g.noise(4.0, 6.0, scale=2.0, detail=2, seed=175).outputs[0]
+    h = g.sub(g.add(0.6, g.add(g.mul(fibre, 0.2), g.mul(adze, 0.15))), g.add(g.mul(lines, 0.1), g.mul(crack, 0.5)))
+    col = g.ramp(g.add(g.mul(fibre, 0.5), g.mul(figure, 0.5)),
+                 [(0.2, (0.09, 0.055, 0.03)), (0.5, (0.16, 0.1, 0.055)), (0.8, (0.24, 0.16, 0.09))])
+    col = g.rgb_mix(col, (0.045, 0.025, 0.012, 1), g.mul(lines, 0.5))
+    weather = g.noise(1.0, 2.0, scale=2.0, detail=3, seed=176).outputs[0]
+    col = g.rgb_mix(col, (0.2, 0.19, 0.17, 1), g.mul(g.smooth(0.45, 0.75, weather), 0.45))
+    col = g.rgb_mix(col, (0.015, 0.01, 0.005, 1), crack)
+    return col, g.lin(0.0, 0.9, h)
+
+
+def whitewash(g):
+    # lime-washed daub, brighter than the old plaster, with damp stains low down and worn patches
+    base = g.noise(2.5, scale=3.0, detail=7, rough=0.6, seed=181).outputs[0]
+    fine = g.noise(25.0, scale=4.0, detail=3, seed=182).outputs[0]
+    patches = g.noise(1.0, scale=2.0, detail=4, seed=183).outputs[0]
+    crack = g.voronoi(2.5, scale=2.0, seed=184, feature='DISTANCE_TO_EDGE').outputs['Distance']
+    cracks = g.mul(g.smooth(0.012, 0.0, crack), g.smooth(0.55, 0.62, patches))
+    worn = g.smooth(0.66, 0.72, patches)
+    h = g.sub(g.add(g.mul(base, 0.5), g.mul(fine, 0.3)), g.add(g.mul(cracks, 0.3), g.mul(worn, 0.15)))
+    col = g.ramp(base, [(0.3, (0.66, 0.62, 0.53)), (0.6, (0.78, 0.75, 0.66)), (0.8, (0.84, 0.81, 0.73))])
+    damp = g.noise(1.5, 3.0, scale=2.0, detail=4, seed=185).outputs[0]
+    col = g.rgb_mix(col, (0.5, 0.45, 0.36, 1), g.mul(g.smooth(0.5, 0.75, damp), 0.45))
+    col = g.rgb_mix(col, (0.42, 0.32, 0.2, 1), g.mul(worn, 0.7))
+    col = g.rgb_mix(col, (0.2, 0.17, 0.13, 1), cracks)
+    return col, g.lin(0.0, 0.9, h)
+
+
+def earth(g):
+    # trodden yard earth with straw bits and pebbles
+    base = g.noise(3.0, scale=2.0, detail=6, rough=0.6, seed=191).outputs[0]
+    pebble = g.voronoi(18.0, scale=1.0, seed=192)
+    peb = g.mul(g.smooth(0.12, 0.05, pebble.outputs['Distance']), g.smooth(0.7, 0.8, pebble.outputs['Color']))
+    straw = g.noise(40.0, 3.0, scale=2.0, detail=2, seed=193, du=g.mul(base, 0.2)).outputs[0]
+    st = g.mul(g.smooth(0.7, 0.78, straw), g.smooth(0.5, 0.6, g.noise(2.0, seed=194).outputs[0]))
+    h = g.add(g.mul(base, 0.6), g.add(g.mul(peb, 0.3), g.mul(st, 0.1)))
+    col = g.ramp(base, [(0.2, (0.11, 0.075, 0.045)), (0.6, (0.2, 0.145, 0.09)), (0.9, (0.27, 0.21, 0.13))])
+    col = g.rgb_mix(col, (0.38, 0.35, 0.3, 1), peb)
+    col = g.rgb_mix(col, (0.5, 0.4, 0.2, 1), g.mul(st, 0.7))
+    return col, h
+
+
 PATTERNS = {
     'canvas': (canvas, 'model'),
     'grass': (grass, 'ground'), 'drygrass': (drygrass, 'ground'), 'dirt': (dirt, 'ground'),
     'forest': (forest, 'ground'), 'rock': (rock, 'ground'), 'sand': (sand, 'ground'),
     'thatch': (thatch, 'model'), 'wood': (wood, 'model'), 'stone': (stone, 'model'),
     'plaster': (plaster, 'model'), 'shingles': (shingles, 'model'),
+    'ashlar': (ashlar, 'model'), 'sandstone': (sandstone, 'model'), 'terracotta': (terracotta, 'model'),
+    'slate': (slate, 'model'), 'cobble': (cobble, 'model'), 'oak': (oak, 'model'),
+    'whitewash': (whitewash, 'model'), 'earth': (earth, 'model'),
 }
 
 

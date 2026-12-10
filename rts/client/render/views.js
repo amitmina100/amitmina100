@@ -16,6 +16,8 @@ const ringMats = {
 };
 const rallyGeo = new THREE.ConeGeometry(0.12, 0.3, 6);
 
+const TC_AGES = ['dark', 'feudal', 'castle', 'imperial'];
+
 export class Views {
   constructor(s3d, world, fx) {
     this.s3d = s3d; this.world = world; this.fx = fx;
@@ -197,9 +199,10 @@ export class Views {
     return Math.atan2(ax, az);
   }
 
-  // The Town Center is a camp of tents in the Dark Age and a castle from the Feudal Age on.
+  // The Town Center has its own model for each age (art/blender/towncenters.py).
   variantOf(e) {
-    return e.t === 'town_center' && (this.world.players[e.o]?.age || 0) === 0 ? 'town_center_dawn' : null;
+    if (e.t !== 'town_center') return null;
+    return 'town_center_' + TC_AGES[Math.min(3, this.world.players[e.o]?.age || 0)];
   }
 
   remove(e) {
