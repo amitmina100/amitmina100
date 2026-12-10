@@ -3,7 +3,7 @@
 // they glide smoothly even when snapshots arrive unevenly (busy frames, network jitter, game speed).
 
 import { generateMap } from '../shared/map.js';
-import { typeKind, defOf, BUILDINGS, TICK_RATE, SNAP_EVERY } from '../shared/defs.js';
+import { typeKind, defOf, BUILDINGS, UNITS, TICK_RATE, SNAP_EVERY } from '../shared/defs.js';
 import { T_FREE, T_WATER, T_RES, T_BUILD, T_FARM, placeable } from '../shared/sim.js';
 
 const DELAY = SNAP_EVERY + 0.6; // ticks behind the newest snapshot that we draw (plus jitter)
@@ -25,6 +25,7 @@ export class World {
     this.listeners = { add: [], remove: [], change: [], event: [] };
     // fog of war: 0 unexplored, 1 explored, 2 visible
     this.fog = new Uint8Array(this.size * this.size);
+    this.seen = new Map(); // animal id -> {x, z}: where it was last seen, drawn in explored fog until that spot is seen again
     this.revealAll = false;
     // playback clock, in (fractional) ticks
     this.latest = 0;
@@ -92,6 +93,7 @@ export class World {
       e.inside = inside.has(id); // went into a building rather than died
       if (e.kind !== 'unit') this.mark(e, null); // back to bare land or water
       this.ents.delete(id);
+      this.seen.delete(id);
       this.emit('remove', e);
     }
     for (const ev of s.ev) this.emit('event', ev);
@@ -182,6 +184,24 @@ export class World {
           if (dx * dx + dz * dz <= rr * rr) fog[z * S + x] = 2;
         }
     }
+    // Remember game and other players' sheep where they were last seen. The memory stays in the
+    // explored fog after the scout moves on, and is forgotten once that spot is in sight again
+    // without the animal there.
+    for (const e of this.ents.values()) {
+      if (e.kind !== 'unit' || e.o === this.you || !UNITS[e.t]?.animal) continue;
+      if (this.fogAt(e.rx, e.rz) === 2) this.seen.set(e.id, { x: e.rx, z: e.rz });
+      else {
+        const m = this.seen.get(e.id);
+        if (m && this.fogAt(m.x, m.z) === 2) this.seen.delete(e.id);
+      }
+    }
+  }
+
+  // Where to draw a unit that is out of sight but remembered, or null.
+  remembered(e) {
+    if (this.revealAll || e.o === this.you) return null;
+    const m = this.seen.get(e.id);
+    return m && this.fogAt(e.rx, e.rz) !== 2 ? m : null;
   }
 
   fogAt(x, z) {

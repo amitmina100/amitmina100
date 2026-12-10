@@ -305,7 +305,13 @@ export class Views {
         continue;
       }
       const vis = w.isVisible(e);
-      v.group.visible = vis;
+      const mem = !vis && e.kind === 'unit' ? w.remembered(e) : null;
+      v.group.visible = vis || !!mem;
+      if (mem) { // last seen here: frozen in the fog where the scout left it
+        v.group.position.set(mem.x, this.unitY({ ...e, rx: mem.x, rz: mem.z }), mem.z);
+        if (v.ring) v.ring.visible = false;
+        continue;
+      }
       // worn ground round a building, painted once it has been seen (no fog-of-war giveaway)
       if (vis && v.bare === false) { v.bare = true; this.s3d.groundUnderBuilding(e.x, e.z, e.size, !!BUILDINGS[e.t].farm); }
       if (v.ring) {

@@ -74,10 +74,12 @@ export class Input {
     const ground = s3d.screenToGround(px, py);
     let best = null, bd = Infinity;
     for (const e of w.ents.values()) {
-      if (e.kind !== 'unit' || !w.isVisible(e)) continue;
-      const y = s3d.heightAt(e.rx, e.rz);
-      const p = s3d.toScreen(e.rx, y + 0.45, e.rz);
-      const p2 = s3d.toScreen(e.rx, y + 1.45, e.rz);
+      if (e.kind !== 'unit') continue;
+      const at = w.isVisible(e) ? { x: e.rx, z: e.rz } : w.remembered(e); // remembered game can be ordered on
+      if (!at) continue;
+      const y = s3d.heightAt(at.x, at.z);
+      const p = s3d.toScreen(at.x, y + 0.45, at.z);
+      const p2 = s3d.toScreen(at.x, y + 1.45, at.z);
       const scale = Math.abs(p.y - p2.y);
       const r = Math.max(10, (UNITS[e.t].radius + 0.18) * scale * 1.3);
       const d = Math.hypot(p.x - px, p.y - py);

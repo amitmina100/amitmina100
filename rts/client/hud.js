@@ -345,9 +345,11 @@ export class HUD {
       }
     }
     for (const e of w.ents.values()) {
-      if (e.kind !== 'unit' || !w.isVisible(e)) continue;
+      if (e.kind !== 'unit') continue;
+      const p = w.isVisible(e) ? { x: e.rx, z: e.rz } : w.remembered(e);
+      if (!p) continue;
       ctx.fillStyle = this.g.selection.includes(e.id) ? '#ffffff' : e.o >= 0 ? w.players[e.o].color : e.t === 'sheep' ? '#eee6d2' : '#8a5a34';
-      ctx.fillRect(e.rx - 0.8, e.rz - 0.8, 1.6, 1.6);
+      ctx.fillRect(p.x - 0.8, p.z - 0.8, 1.6, 1.6);
     }
     // fog
     const d = this.fogImg.data, f = w.fog;
