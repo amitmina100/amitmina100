@@ -104,7 +104,7 @@ export class Views {
     const scene = this.s3d.scene;
     let v;
     if (e.kind === 'unit') {
-      const { group, parts } = createUnit(e.t, this.color(e.o));
+      const { group, parts } = createUnit(e.t, this.color(e.o), e.id);
       scene.add(group);
       v = { e, group, parts, phase: Math.random() * 10, act: 0 };
     } else if (e.kind === 'building') {

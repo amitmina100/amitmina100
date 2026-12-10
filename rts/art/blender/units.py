@@ -7,6 +7,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from kit import *  # noqa
 from rig import Rig, smooth, flat, loft
+import anatomy as A
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'public', 'models')
 FPS = 24
@@ -16,7 +17,7 @@ TAU = 2 * math.pi
 
 def mats():
     return dict(
-        skin=flat('skin', (0.86, 0.62, 0.46), 0.7),
+        skin=flat('skin', (0.62, 0.36, 0.23), 0.7),
         team=material('team_cloth', color=(0.85, 0.85, 0.85), rough=0.9),
         pants=flat('pants', (0.33, 0.25, 0.17)),
         hose=flat('hose', (0.22, 0.2, 0.18)),
@@ -24,18 +25,28 @@ def mats():
         dleather=flat('dleather', (0.18, 0.11, 0.06)),
         hair=flat('hair', (0.25, 0.15, 0.07)),
         beard=flat('beard', (0.32, 0.2, 0.1)),
+        brow=flat('brow', (0.12, 0.07, 0.035)),
+        lips=flat('lips', (0.4, 0.17, 0.13)),
         straw=flat('straw', (0.78, 0.62, 0.32)),
         wood=flat('wood', (0.42, 0.27, 0.15)),
         dwood=flat('dwood', (0.26, 0.16, 0.08)),
-        linen=flat('linen', (0.82, 0.76, 0.62)),
+        linen=flat('linen', (0.7, 0.64, 0.5)),
         apron=flat('apron', (0.3, 0.24, 0.16)),
-        green=flat('green', (0.22, 0.3, 0.14)),
+        dress=flat('dress', (0.36, 0.3, 0.22)),
+        kerchief=flat('kerchief', (0.16, 0.24, 0.42)),
+        wool=flat('wool', (0.4, 0.36, 0.3)),
+        green=flat('green', (0.2, 0.28, 0.13)),
         mail=flat('steel', (0.5, 0.52, 0.55)),
-        iron=flat('iron', (0.62, 0.63, 0.66)),
+        iron=flat('iron', (0.66, 0.67, 0.7)),
+        steeldark=flat('steeldark', (0.3, 0.31, 0.33)),
         gold=flat('gold', (0.85, 0.65, 0.2)),
         eyes=flat('eyes', (0.05, 0.04, 0.03), 0.3),
         feather=flat('feather', (0.9, 0.88, 0.82)),
+        fletch_red=flat('fletch_red', (0.6, 0.12, 0.08)),
     )
+
+
+HEAD = (0, 0.004, 0.808)
 
 
 def skeleton(r):
@@ -51,51 +62,39 @@ def skeleton(r):
     r.done_bones()
 
 
-def body(r, M, tunic='team', sleeve='team', legs='pants', boots='leather', bare_head=True, skirt=True):
-    """A person about 0.9 tall: tapered limbs, a fitted torso, a tunic skirt hanging in folds,
-    turned-down boots, collar and cuffs. Every piece is skinned to one bone (rigid parts)."""
+def body(r, M, tunic='team', sleeve='team', legs='pants', boots='leather', hair='short', skirt=True,
+         beard=None, female=False, short_sleeves=False, seed=0, face_on=True):
+    """A person about 0.9 tall: one continuous skinned body (shoulders and hips bend smoothly),
+    a tunic skirt hanging in folds, boots, hands with thumbs, and a sculpted face with hair."""
     P = r.part
+    nodes, edges = A.person_nodes(female=female)
+    A.skin_figure(r, 'body', nodes, edges,
+                  A.body_painter(M, tunic=tunic, sleeve=sleeve, legs=legs, short_sleeves=short_sleeves))
     for s, side in ((1, 'L'), (-1, 'R')):
         x = s * 0.06
-        # leg: thigh to ankle, slightly bent forward at the knee
-        P(loft('leg', [(0.13, 0.034, 0.036, -0.004), (0.2, 0.037, 0.04, -0.008), (0.27, 0.043, 0.046),
-                       (0.36, 0.05, 0.052), (0.42, 0.052, 0.054)], M[legs], x=x, seg=10), f'leg.{side}')
-        # boot: sole and toe, ankle, turned-down cuff
-        P(loft('boot', [(0.0, 0.038, 0.066, -0.022), (0.03, 0.041, 0.07, -0.024), (0.07, 0.037, 0.048, -0.01),
-                        (0.13, 0.037, 0.039), (0.15, 0.043, 0.045), (0.17, 0.044, 0.046)], M[boots], x=x, seg=10), f'leg.{side}')
+        if boots:
+            # boot: sole and toe, ankle, turned-down cuff
+            P(loft('boot', [(0.0, 0.036, 0.064, -0.022), (0.03, 0.039, 0.068, -0.024), (0.07, 0.033, 0.045, -0.01),
+                            (0.13, 0.035, 0.037), (0.15, 0.041, 0.043), (0.17, 0.042, 0.044)], M[boots], x=x, seg=12), f'leg.{side}')
         ax = s * 0.15
-        # upper arm in the sleeve, widening a little to the cuff
-        P(loft('sleeve', [(0.5, 0.045, 0.045), (0.56, 0.044, 0.044), (0.62, 0.047, 0.047), (0.665, 0.05, 0.05)],
-               M[sleeve], x=ax, seg=10), f'arm.{side}')
-        P(loft('cuff', [(0.495, 0.047, 0.047), (0.52, 0.048, 0.048)], M[sleeve], x=ax, seg=10), f'arm.{side}')
-        P(loft('forearm', [(0.405, 0.027, 0.029), (0.45, 0.031, 0.033), (0.505, 0.035, 0.037)], M['skin'], x=ax, seg=8), f'arm.{side}')
-        P(sphere('hand', 0.034, (ax, -0.004, 0.383), M['skin'], seg=10, rings=7, scale=(0.8, 1, 1.15)), f'arm.{side}')
-        P(sphere('thumb', 0.014, (ax - s * 0.02, -0.025, 0.392), M['skin'], seg=6, rings=4), f'arm.{side}')
-        # rounded shoulder cap
-        P(sphere('shoulder', 0.047, (s * 0.137, 0, 0.648), M[sleeve], seg=12, rings=8, scale=(1, 1, 0.75)), f'arm.{side}')
-    # torso: waist to shoulders, fuller at the chest
-    P(loft('torso', [(0.42, 0.118, 0.092), (0.47, 0.115, 0.088), (0.55, 0.126, 0.096, -0.004),
-                     (0.62, 0.134, 0.098, -0.006), (0.675, 0.118, 0.085), (0.7, 0.06, 0.055)], M[tunic], seg=16), 'spine')
+        # hand: palm, four fingers in a mitten curl, thumb
+        P(sphere('hand', 0.027, (ax, -0.004, 0.388), M['skin'], seg=10, rings=7, scale=(0.75, 1, 1.15)), f'arm.{side}')
+        P(sphere('fingers', 0.021, (ax, -0.012, 0.36), M['skin'], seg=8, rings=6, scale=(0.75, 1.0, 1.1)), f'arm.{side}')
+        P(sphere('thumb', 0.012, (ax - s * 0.018, -0.026, 0.39), M['skin'], seg=6, rings=4, scale=(1, 1, 1.4)), f'arm.{side}')
+        if not short_sleeves:
+            P(loft('cuff', [(0.465, 0.034, 0.034), (0.49, 0.036, 0.036)], M[sleeve], x=ax, seg=10), f'arm.{side}')
     if skirt:
         # tunic skirt hanging from the belt in folds, open below
-        P(loft('skirt', [(0.29, 0.168, 0.14, 0, 0.07), (0.36, 0.15, 0.123, 0, 0.04), (0.43, 0.128, 0.102, 0, 0.0),
-                         (0.46, 0.122, 0.096)], M[tunic], seg=24, folds=7, cap_bottom=False, cap_top=False), 'hips')
-    P(loft('collar', [(0.675, 0.075, 0.068, 0.004), (0.705, 0.068, 0.062, 0.004)], M[tunic], seg=14), 'spine')
-    P(loft('belt', [(0.435, 0.128, 0.102), (0.47, 0.127, 0.101)], M['leather'], seg=16), 'hips')
-    P(box('buckle', (0.035, 0.016, 0.03), (0, -0.103, 0.452), M['gold'], bevel=0.004), 'hips')
-    P(box('belt_end', (0.016, 0.01, 0.07), (0.022, -0.104, 0.42), M['leather'], bevel=0), 'hips')
-    # head: neck, skull, jaw, ears, nose, brows and eyes
-    P(loft('neck', [(0.69, 0.034, 0.034), (0.75, 0.032, 0.032)], M['skin'], seg=10), 'head')
-    P(sphere('skull', 0.08, (0, 0.004, 0.805), M['skin'], seg=16, rings=12, scale=(0.94, 0.98, 1.08)), 'head')
-    P(sphere('jaw', 0.06, (0, -0.022, 0.765), M['skin'], seg=12, rings=8, scale=(0.95, 0.95, 0.8)), 'head')
-    P(sphere('nose', 0.015, (0, -0.078, 0.795), M['skin'], seg=6, rings=4, scale=(0.8, 1, 1.3)), 'head')
-    for s in (1, -1):
-        P(sphere('ear', 0.017, (s * 0.075, 0.005, 0.8), M['skin'], seg=6, rings=4, scale=(0.5, 1, 1.3)), 'head')
-        P(sphere('eye', 0.01, (s * 0.028, -0.07, 0.812), M['eyes'], seg=6, rings=4), 'head')
-        P(box('brow', (0.03, 0.008, 0.008), (s * 0.03, -0.072, 0.83), M['hair'], bevel=0, rot=(0, s * -0.15, 0)), 'head')
-    if bare_head:
-        P(sphere('hair', 0.084, (0, 0.012, 0.82), M['hair'], seg=14, rings=10, scale=(1.0, 1.0, 0.95)), 'head')
-        P(sphere('fringe', 0.05, (0, -0.045, 0.86), M['hair'], seg=10, rings=6, scale=(1.3, 0.6, 0.5)), 'head')
+        P(loft('skirt', [(0.29, 0.15, 0.125, 0, 0.07), (0.36, 0.132, 0.108, 0, 0.04), (0.43, 0.108, 0.084, 0, 0.0),
+                         (0.47, 0.096, 0.072)], M[tunic], seg=24, folds=7, cap_bottom=False, cap_top=False), 'hips')
+    P(loft('collar', [(0.68, 0.06, 0.054, 0.004), (0.705, 0.052, 0.048, 0.004)], M[tunic], seg=14, cap_top=False), 'spine')
+    P(loft('belt', [(0.438, 0.116, 0.092), (0.478, 0.112, 0.088)], M['leather'], seg=18), 'hips')
+    P(box('buckle', (0.03, 0.014, 0.026), (0, -0.094, 0.458), M['gold'], bevel=0.004), 'hips')
+    P(box('belt_end', (0.014, 0.01, 0.06), (0.022, -0.094, 0.42), M['leather'], bevel=0), 'hips')
+    if face_on:
+        A.face(P, M, HEAD, female=female, beard=beard, seed=seed)
+    if hair:
+        A.hair_shell(P, M, hair, HEAD)
 
 
 def walk_base(k, arms=22):
@@ -117,25 +116,58 @@ def merge(*ds):
 
 
 # ------------------------------------------------------------------ villager
-def villager(r, M):
-    body(r, M, legs='pants')
-    P = r.part
-    P(box('apron', (0.13, 0.012, 0.15), (0, -0.138, 0.37), M['apron'], bevel=0.003, rot=(-0.14, 0, 0)), 'hips')
-    P(box('pouch', (0.06, 0.04, 0.06), (0.12, -0.07, 0.42), M['leather'], bevel=0.01), 'hips')
-    P(smooth(cyl('brim', 0.17, 0.17, 0.018, (0, 0, 0.865), M['straw'], seg=16)), 'head')
-    P(smooth(cyl('crown', 0.03, 0.09, 0.09, (0, 0, 0.91), M['straw'], seg=12)), 'head')
+def villager_tools(r, M):
     # Tools are separate objects on the hand bones so the game can swap them:
     # the axe for chopping/building, the hunting bow for shooting game.
-    r.tools = [
-        ('tool_axe', 'weapon', [
-            cyl('haft', 0.012, 0.012, 0.36, (-0.15, -0.14, 0.385), M['wood'], seg=6, rot=(math.pi / 2, 0, 0)),
-            box('axehead', (0.02, 0.07, 0.09), (-0.15, -0.3, 0.41), M['iron'], bevel=0.005)]),
-        ('tool_bow', 'offhand', [
-            box('limb', (0.016, 0.018, 0.28), (0.15, 0.025, 0.385 + 0.14), M['dwood'], bevel=0, rot=(-0.18, 0, 0)),
-            box('limb', (0.016, 0.018, 0.28), (0.15, 0.025, 0.385 - 0.14), M['dwood'], bevel=0, rot=(0.18, 0, 0)),
-            box('string', (0.004, 0.004, 0.54), (0.15, 0.05, 0.385), M['linen'], bevel=0)]),
-    ]
+    hx, hz = -0.15, 0.385
+    axe = [A.tube_path('haft', [(hx, 0.04, hz), (hx, -0.2, hz + 0.004), (hx, -0.36, hz + 0.02)], [0.011, 0.012, 0.013], M['wood'], seg=6)]
+    axe.append(box('axehead', (0.018, 0.05, 0.05), (hx, -0.33, hz + 0.045), M['iron'], bevel=0))
+    axe.append(box('axebit', (0.012, 0.03, 0.095), (hx, -0.35, hz + 0.075), M['iron'], bevel=0))
+    bow = []
+    A.longbow(lambda o, b: bow.append(o), M, (0.15, 0.0, 0.385), half=0.27)
+    r.tools = [('tool_axe', 'weapon', axe), ('tool_bow', 'offhand', bow)]
 
+
+def villager_kit(r, M, hat=True):
+    P = r.part
+    P(A.panel('apron', 0.12, 0.45, 0.27, 0.09, 0.145, M['apron'], flare=0.25, folds=2, fold=0.06), 'hips')
+    P(loft('pouch', [(0.39, 0.026, 0.02), (0.42, 0.032, 0.024), (0.45, 0.024, 0.018)], M['leather'], x=0.11, seg=8), 'hips')
+    if hat:
+        P(A.tube_path('brim', [(0, 0, 0.872), (0, 0, 0.888)], [0.15, 0.15], M['straw'], seg=18), 'head')
+        P(loft('crown', [(0.875, 0.085, 0.09), (0.93, 0.075, 0.08), (0.96, 0.04, 0.045)], M['straw'], seg=14), 'head')
+    villager_tools(r, M)
+
+
+def villager(r, M):
+    body(r, M, legs='pants', hair='short', seed=1)
+    villager_kit(r, M)
+    return villager_actions()
+
+
+def villager_b(r, M):
+    """Older villager: bald crown, full beard, rolled sleeves, wool tunic."""
+    body(r, M, tunic='team', sleeve='wool', legs='pants', hair='bald', beard='beard', short_sleeves=True, seed=2)
+    villager_kit(r, M, hat=False)
+    return villager_actions()
+
+
+def villager_f(r, M):
+    """Villager woman: long dress to the ankles, kerchief over braided hair."""
+    body(r, M, tunic='team', sleeve='team', legs='dress', boots='dleather', hair='long', skirt=False, female=True, seed=3)
+    P = r.part
+    # long dress from the waist, in folds, flaring at the hem
+    P(loft('dress', [(0.05, 0.16, 0.14, 0.004, 0.06), (0.16, 0.148, 0.128, 0, 0.05), (0.3, 0.13, 0.108, 0, 0.035),
+                     (0.42, 0.112, 0.088, 0, 0.0), (0.48, 0.098, 0.074)], M['dress'], seg=26, folds=9, cap_bottom=False, cap_top=False), 'hips')
+    P(A.panel('apron', 0.12, 0.47, 0.14, 0.086, 0.158, M['apron'], flare=0.3, folds=3, fold=0.05), 'hips')
+    # kerchief tied over the hair
+    keep = lambda d: d.z > 0.1 - 0.6 * max(0.0, d.y) and not (d.y < -0.5 and d.z < 0.55)  # noqa: E731
+    P(A._shell('kerchief', HEAD, 0.082, 0.092, 0.094, keep, lambda d: 0.01 * A.noise.noise(d * 5), M['kerchief']), 'head')
+    P(loft('pouch', [(0.39, 0.026, 0.02), (0.42, 0.032, 0.024), (0.45, 0.024, 0.018)], M['leather'], x=0.11, seg=8), 'hips')
+    villager_tools(r, M)
+    return villager_actions()
+
+
+def villager_actions():
     def work(k):
         lift = 0.5 - 0.5 * math.cos(k / 0.7 * math.pi) if k < 0.7 else 0
         strike = (k - 0.7) / 0.3 if k >= 0.7 else 0
@@ -162,31 +194,57 @@ def villager(r, M):
             'idle': (72, 4, idle_base)}
 
 
+def shield_plate(name, outline, thick, mat):
+    """A flat shield from an outline in the YZ plane (at the x of the points), slightly domed."""
+    import bmesh
+    bm = bmesh.new()
+    cy = sum(p[1] for p in outline) / len(outline)
+    cz = sum(p[2] for p in outline) / len(outline)
+    front = [bm.verts.new((p[0] + thick / 2, p[1], p[2])) for p in outline]
+    back = [bm.verts.new((p[0] - thick / 2, p[1], p[2])) for p in outline]
+    c = bm.verts.new((outline[0][0] + thick / 2 + 0.018, cy, cz))
+    n = len(outline)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new([front[i], front[j], c])
+        bm.faces.new([back[i], back[j], front[j], front[i]])
+    bm.faces.new(list(reversed(back)))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    o.data.materials.append(mat)
+    return o
+
+
 # ------------------------------------------------------------------ swordsman
 def swordsman(r, M):
-    body(r, M, tunic='team', sleeve='mail', legs='hose', boots='dleather', bare_head=False)
+    body(r, M, tunic='team', sleeve='mail', legs='hose', boots='dleather', hair=None, seed=4)
     P = r.part
-    # mail hauberk skirt under the surcoat, and mail sleeves already via sleeve
-    P(loft('hauberk', [(0.24, 0.158, 0.132), (0.3, 0.145, 0.12), (0.4, 0.118, 0.094)], M['mail'], seg=20, cap_top=False, cap_bottom=False), 'hips')
-    P(smooth(cyl('coif', 0.09, 0.09, 0.1, (0, 0, 0.76), M['mail'], seg=12)), 'head')
-    P(sphere('helm', 0.092, (0, 0, 0.83), M['iron'], scale=(1, 1, 1.15)), 'head')
-    P(cyl('helmtip', 0.035, 0.0, 0.07, (0, 0, 0.93), M['iron'], seg=8), 'head')
-    P(box('nasal', (0.02, 0.02, 0.08), (0, -0.092, 0.8), M['iron'], bevel=0.004), 'head')
-    P(box('brow', (0.17, 0.02, 0.02), (0, -0.085, 0.84), M['iron'], bevel=0.004), 'head')
-    for s in (1, -1):
-        P(smooth(cyl('pauldron', 0.06, 0.05, 0.04, (s * 0.15, 0, 0.66), M['iron'], seg=10)), f'arm.{"L" if s > 0 else "R"}')
-    # sword (blade forward from the right hand)
-    P(box('grip', (0.022, 0.08, 0.022), (-0.15, 0.0, 0.385), M['dleather'], bevel=0.004), 'weapon')
-    P(sphere('pommel', 0.022, (-0.15, 0.045, 0.385), M['gold'], seg=6, rings=4), 'weapon')
-    P(box('guard', (0.12, 0.02, 0.02), (-0.15, -0.045, 0.385), M['gold'], bevel=0.004), 'weapon')
-    P(box('blade', (0.03, 0.36, 0.008), (-0.15, -0.23, 0.385), M['iron'], bevel=0.003), 'weapon')
-    # kite shield on the left forearm, facing outward/forward
-    sh = box('shield', (0.025, 0.2, 0.34), (0.2, -0.03, 0.44), M['team'], bevel=0.01)
-    P(sh, 'arm.L')
-    P(box('shield_rim', (0.02, 0.22, 0.36), (0.193, -0.03, 0.44), M['dwood'], bevel=0.01), 'arm.L')
-    P(box('shield_bar', (0.03, 0.05, 0.34), (0.205, -0.03, 0.44), M['gold'], bevel=0.004), 'arm.L')
-    P(box('shield_bar2', (0.03, 0.2, 0.05), (0.205, -0.03, 0.5), M['gold'], bevel=0.004), 'arm.L')
-    P(box('shield_tip', (0.025, 0.14, 0.14), (0.2, -0.03, 0.27), M['team'], bevel=0.005, rot=(math.pi / 4, 0, 0)), 'arm.L')
+    # mail hauberk hem below the surcoat
+    P(loft('hauberk', [(0.25, 0.142, 0.118), (0.31, 0.13, 0.106), (0.4, 0.108, 0.084)], M['mail'], seg=20, cap_top=False, cap_bottom=False), 'hips')
+    # mail coif round the face, conical helm with a nasal and brow band
+    keep = lambda d: d.z > -0.75 and not (d.y < -0.35 and -0.62 < d.z < 0.3 and abs(d.x) < 0.72)  # noqa: E731
+    P(A._shell('coif', HEAD, 0.08, 0.088, 0.094, keep, lambda d: 0.02 * max(0.0, -d.z), M['mail'], lift=-0.006), 'head')
+    P(loft('helm', [(0.83, 0.084, 0.092, 0.004), (0.87, 0.08, 0.088, 0.004), (0.91, 0.06, 0.066, 0.006),
+                    (0.95, 0.03, 0.034, 0.008), (0.97, 0.006, 0.006, 0.01)], M['iron'], seg=16), 'head')
+    P(loft('helmband', [(0.826, 0.087, 0.095, 0.004), (0.846, 0.087, 0.095, 0.004)], M['steeldark'], seg=16), 'head')
+    P(box('nasal', (0.016, 0.012, 0.075), (0, -0.094, 0.8), M['iron'], bevel=0), 'head')
+    for s_ in (1, -1):
+        P(loft('pauldron', [(0.62, 0.05, 0.052), (0.66, 0.052, 0.054), (0.69, 0.03, 0.03)], M['iron'], x=s_ * 0.14, seg=12),
+          f'arm.{"L" if s_ > 0 else "R"}')
+    A.sword(P, M, (-0.15, 0.0, 0.385), length=0.4)
+    # heater shield on the left forearm, team-painted with a metal rim and boss
+    sh = []
+    for i, (z, w) in enumerate(((0.6, 0.2), (0.52, 0.2), (0.42, 0.18), (0.34, 0.13), (0.28, 0.06), (0.25, 0.0))):
+        sh.append((z, w))
+    bm_pts = [(0.2, -0.03 - w / 2, z) for z, w in sh] + [(0.2, -0.03 + w / 2, z) for z, w in reversed(sh)]
+    P(shield_plate('shield', bm_pts, 0.02, M['team']), 'arm.L')
+    P(shield_plate('shield_rim', [(x - 0.004, y + (0.008 if y > -0.03 else -0.008), z + (0.006 if z > 0.5 else -0.006)) for x, y, z in bm_pts], 0.012, M['dwood']), 'arm.L')
+    P(box('shield_bar', (0.026, 0.035, 0.3), (0.214, -0.03, 0.44), M['gold'], bevel=0), 'arm.L')
+    P(box('shield_bar2', (0.026, 0.18, 0.035), (0.214, -0.03, 0.53), M['gold'], bevel=0), 'arm.L')
 
     def guard(k=0.0):
         return {'arm.R': (25, 0, 6), 'weapon': (45, 0, 0), 'arm.L': (30, 0, 10)}
@@ -215,14 +273,14 @@ def swordsman(r, M):
 
 # ------------------------------------------------------------------ spearman
 def spearman(r, M):
-    body(r, M, tunic='team', sleeve='linen', legs='hose', boots='leather', bare_head=False)
+    body(r, M, tunic='team', sleeve='linen', legs='hose', boots='leather', hair='tousled', beard='beard', seed=5)
     P = r.part
     # quilted gambeson bands and a kettle hat
-    for z, rx, ry in ((0.52, 0.128, 0.099), (0.585, 0.136, 0.104)):
-        P(loft('quilt', [(z - 0.008, rx, ry, -0.005), (z + 0.008, rx, ry, -0.005)], M['linen'], seg=16), 'spine')
-    P(sphere('cap', 0.088, (0, 0, 0.84), M['iron'], scale=(1, 1, 0.85)), 'head')
-    P(smooth(cyl('kettle_brim', 0.16, 0.13, 0.03, (0, 0, 0.84), M['iron'], seg=16)), 'head')
-    P(sphere('beard', 0.06, (0, -0.05, 0.75), M['beard'], scale=(1, 0.7, 0.8)), 'head')
+    # padded gambeson vest over the tunic, quilted in vertical channels
+    P(loft('gambeson', [(0.44, 0.1, 0.08, 0, 0.0), (0.52, 0.094, 0.074, -0.002, 0.05), (0.6, 0.104, 0.08, -0.004, 0.05),
+                        (0.66, 0.088, 0.066, 0, 0.03), (0.69, 0.06, 0.05)], M['linen'], seg=28, folds=14, cap_bottom=False), 'spine')
+    P(loft('cap', [(0.845, 0.084, 0.092, 0.004), (0.89, 0.074, 0.082, 0.004), (0.925, 0.045, 0.05, 0.004), (0.94, 0.0, 0.0, 0.004)], M['iron'], seg=16), 'head')
+    P(loft('kettle_brim', [(0.835, 0.15, 0.155, 0.004), (0.85, 0.125, 0.13, 0.004), (0.858, 0.085, 0.093, 0.004)], M['iron'], seg=20), 'head')
     # spear: shaft forward from the hand, leaf blade in front
     P(cyl('shaft', 0.014, 0.014, 1.2, (-0.15, -0.3, 0.385), M['wood'], seg=6, rot=(math.pi / 2, 0, 0)), 'weapon')
     P(cyl('spearhead', 0.03, 0.0, 0.14, (-0.15, -0.96, 0.385), M['iron'], seg=4, rot=(math.pi / 2, 0, 0)), 'weapon')
@@ -258,23 +316,22 @@ def spearman(r, M):
 
 # ------------------------------------------------------------------ archer
 def archer(r, M):
-    body(r, M, tunic='team', sleeve='green', legs='hose', boots='leather', bare_head=False)
+    body(r, M, tunic='team', sleeve='green', legs='hose', boots='leather', hair='short', seed=6)
     P = r.part
-    # hood and short cape
-    P(sphere('hood', 0.096, (0, 0.012, 0.82), M['green'], scale=(1, 1.05, 1.1)), 'head')
-    P(cyl('hoodtip', 0.05, 0.0, 0.12, (0, 0.07, 0.9), M['green'], seg=8, rot=(-0.7, 0, 0)), 'head')
-    P(smooth(cyl('mantle', 0.16, 0.1, 0.1, (0, 0, 0.68), M['green'], seg=12)), 'spine')
-    # quiver on the back with fletchings
-    P(cyl('quiver', 0.04, 0.035, 0.3, (0.05, 0.14, 0.58), M['leather'], seg=8, rot=(0.25, 0, -0.3)), 'spine')
-    for i in range(4):
-        P(box('fletch', (0.012, 0.012, 0.07), (0.03 + (i % 2) * 0.02, 0.1 + (i // 2) * 0.015, 0.75), M['feather'], bevel=0), 'spine')
-    # longbow in the left hand, vertical when held out forward (offhand bone keeps it upright)
-    for sgn in (1, -1):
-        P(box('limb', (0.018, 0.02, 0.32), (0.15, 0.03, 0.385 + sgn * 0.16), M['dwood'], bevel=0.004,
-              rot=(sgn * -0.18, 0, 0)), 'offhand')
-    P(box('bowgrip', (0.024, 0.028, 0.06), (0.15, -0.0, 0.385), M['leather'], bevel=0.004), 'offhand')
-    P(box('string', (0.004, 0.004, 0.62), (0.15, 0.06, 0.385), M['linen'], bevel=0), 'offhand')
-    P(box('dagger', (0.02, 0.02, 0.1), (-0.12, -0.08, 0.39), M['iron'], bevel=0.003), 'hips')
+    # hood framing the face, with a liripipe tail down the back
+    keep = lambda d: d.z > -0.55 and not (d.y < -0.3 and -0.7 < d.z < 0.45 and abs(d.x) < 0.75)  # noqa: E731
+    P(A._shell('hood', HEAD, 0.088, 0.096, 0.1, keep, lambda d: 0.015 * A.noise.noise(d * 4), M['green']), 'head')
+    P(A.tube_path('liripipe', [(0, 0.08, 0.86), (0, 0.12, 0.8), (0.01, 0.13, 0.72), (0.02, 0.12, 0.64)],
+                  [0.04, 0.03, 0.018, 0.008], M['green'], seg=8), 'head')
+    # shoulder cape (capuchon) in folds
+    P(loft('cape', [(0.56, 0.17, 0.125, 0.006, 0.07), (0.62, 0.15, 0.11, 0.004, 0.04), (0.69, 0.09, 0.08, 0.004)],
+           M['green'], seg=24, folds=8, cap_bottom=False), 'spine')
+    # bracer on the bow arm
+    P(loft('bracer', [(0.415, 0.029, 0.029), (0.47, 0.033, 0.033)], M['leather'], x=0.15, seg=10), 'arm.L')
+    A.quiver(P, M, (-0.075, 0.11, 0.72))
+    A.longbow(P, M, (0.15, 0.0, 0.385), half=0.37)
+    P(box('dagger', (0.018, 0.018, 0.09), (-0.1, -0.07, 0.4), M['iron'], bevel=0), 'hips')
+    P(box('dagger_hilt', (0.02, 0.02, 0.04), (-0.1, -0.07, 0.46), M['dleather'], bevel=0), 'hips')
 
     def hold(arm_l):
         return {'arm.L': (arm_l, 0, 6), 'offhand': (-arm_l, 0, 0)}
@@ -304,7 +361,7 @@ def archer(r, M):
     return {'walk': (18, 8, walk), 'attack': (24, 12, attack), 'idle': (72, 4, idle)}
 
 
-BUILDERS = {'villager': villager, 'swordsman': swordsman, 'spearman': spearman, 'archer': archer}
+BUILDERS = {'villager': villager, 'villager_b': villager_b, 'villager_f': villager_f, 'swordsman': swordsman, 'spearman': spearman, 'archer': archer}
 
 
 def build(name):

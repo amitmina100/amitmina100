@@ -7,7 +7,7 @@ from mathutils import Vector, noise
 from kit import material
 
 # shading kinds baked into the vertex colours (see Rig.bake)
-CLOTH = ('team_cloth', 'pants', 'hose', 'linen', 'green', 'feather', 'apron')
+CLOTH = ('team_cloth', 'pants', 'hose', 'linen', 'green', 'feather', 'apron', 'dress', 'kerchief', 'wool')
 LEATHER = ('leather', 'dleather')
 MAIL = ('steel',)
 
@@ -83,23 +83,41 @@ class Rig:
         metal = vc_mat('metal', 0.38, 0.75)
         kinds = []
         for o in self.parts:
-            m = o.data.materials[0]
-            col = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
-            while o.data.uv_layers:
-                o.data.uv_layers.remove(o.data.uv_layers[0])
-            if m.name.startswith('team'):
-                rgb = (1, 1, 1)
-            else:
-                rgb = m.get('vc') or tuple(m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value[:3])
-                o.data.materials[0] = metal if m.name in metal_names else body
-            for d in col.data:
-                d.color = (*rgb, 1)
-            # remember what each face is made of; an integer face attribute survives the join
-            if m.name not in kinds:
-                kinds.append(m.name)
-            k = o.data.attributes.new('kind', 'INT', 'FACE')
-            for d in k.data:
-                d.value = kinds.index(m.name)
+            me = o.data
+            col = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+            while me.uv_layers:
+                me.uv_layers.remove(me.uv_layers[0])
+            # a part may carry several materials (the skinned body): colour and tag face by face
+            slot_rgb, slot_kind, slot_new = [], [], []
+            for m in me.materials:
+                if m.name.startswith('team'):
+                    rgb, nm = (1, 1, 1), m
+                else:
+                    rgb = m.get('vc') or tuple(m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value[:3])
+                    nm = metal if m.name in metal_names else body
+                if m.name not in kinds:
+                    kinds.append(m.name)
+                slot_rgb.append(rgb)
+                slot_kind.append(kinds.index(m.name))
+                slot_new.append(nm)
+            uniq = []
+            for nm in slot_new:
+                if nm not in uniq:
+                    uniq.append(nm)
+            k = me.attributes.new('kind', 'INT', 'FACE')
+            for poly in me.polygons:
+                mi = poly.material_index
+                rgb = slot_rgb[mi]
+                for li in poly.loop_indices:
+                    col.data[li].color = (*rgb, 1)
+                k.data[poly.index].value = slot_kind[mi]
+            new_index = [uniq.index(nm) for nm in slot_new]
+            olds = [p.material_index for p in me.polygons]
+            me.materials.clear()
+            for nm in uniq:
+                me.materials.append(nm)
+            for p, mi in zip(me.polygons, olds):
+                p.material_index = new_index[mi]
         mesh = join_parts(name, self.parts)
         shade(mesh, kinds)
         mesh.parent = self.obj
@@ -216,6 +234,9 @@ def shade(mesh, kinds):
                 f = 0.88 + 0.12 * n1 + 0.08 * n2 + 0.08 * max(0.0, v.normal.z)  # worn, lighter on top
             elif kname in MAIL:
                 f = 0.8 + 0.25 * (noise.noise(p * 90.0) * 0.5 + 0.5)
+            elif kname in ('hair', 'beard'):
+                # strands: streaks running down the head
+                f = 0.78 + 0.22 * (noise.noise(Vector((p.x * 140, p.y * 140, p.z * 12))) * 0.5 + 0.5) + 0.06 * n1
             elif kname == 'skin':
                 f = 0.97 + 0.04 * n1
             else:

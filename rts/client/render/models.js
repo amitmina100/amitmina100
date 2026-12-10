@@ -277,7 +277,15 @@ function carryMesh(type) {
 }
 
 const unitCache = new Map();
-export function createUnit(type, teamHex) {
+// Villagers come in several looks (bearded, women in long dresses); the unit id picks one so a
+// villager keeps the same face for the whole game.
+const VARIANTS = { villager: ['villager', 'villager_f', 'villager', 'villager_b', 'villager_f'] };
+export function createUnit(type, teamHex, id = 0) {
+  const looks = VARIANTS[type];
+  if (looks) {
+    const look = looks[Math.abs(id * 2654435761 >>> 0) % looks.length];
+    if (look !== type && hasModel(look)) return createModelUnit(look, teamHex, type);
+  }
   if (hasModel(type)) return createModelUnit(type, teamHex);
   const team = teamColors(teamHex);
   const key = type + teamHex;
@@ -490,8 +498,8 @@ const buildingBuilders = {
 };
 
 // Animated unit from a Blender model.
-function createModelUnit(type, teamHex) {
-  const { root: model, mixer, actions } = instantiate(type, teamHex);
+function createModelUnit(model_, teamHex, type = model_) {
+  const { root: model, mixer, actions } = instantiate(model_, teamHex);
   const group = new THREE.Group();
   const root = new THREE.Group();
   group.add(root);
