@@ -195,6 +195,27 @@ test('shepherds share the carcass: at most six round it', () => {
   assert(most >= 1 && most <= 6, `${most} at one carcass`);
 });
 
+test('rally flag on a sheep: new villagers butcher it, later ones eat the carcass and the next sheep', () => {
+  const { s, tc } = sandbox(0);
+  const sheep = s.units.find((a) => a.type === 'sheep' && a.owner === 0);
+  if (!sheep) skip('no sheep');
+  s.command(0, { c: 'rally', id: tc.id, x: sheep.x, z: sheep.z, target: sheep.id });
+  const food0 = s.players[0].res.food;
+  const born = [];
+  for (let k = 0; k < 4; k++) { born.push(s.spawnFrom(tc, 'villager')); run(s, 6); }
+  assert(!s.ents.has(sheep.id) || sheep.hp <= 0, 'sheep not killed');
+  for (const u of born) assert(['hunt', 'gather'].includes(u.order.type) && (u.order.type === 'hunt' || u.order.res === 'food'), `villager ${u.id}: ${u.order.type}`);
+  run(s, 40);
+  assert(s.players[0].res.food > food0, 'no food brought in');
+  // a flag dropped on the ground right next to a sheep counts too
+  const other = s.units.find((a) => a.type === 'sheep' && a.owner === 0 && a.hp > 0);
+  if (other) {
+    s.command(0, { c: 'rally', id: tc.id, x: other.x + 0.6, z: other.z });
+    const u = s.spawnFrom(tc, 'villager');
+    assert(u.order.type === 'hunt' || u.order.type === 'gather', `ground flag by a sheep: ${u.order.type}`);
+  }
+});
+
 test('fishing ships fish from slots and unload at the dock', () => {
   const { s, tc } = sandbox(0);
   const fish = nearestRes(s, 'fish', tc.x, tc.z);

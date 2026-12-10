@@ -434,6 +434,8 @@ export class Sim {
         const b = this.ents.get(c.id);
         if (!b || b.owner !== pid || b.kind !== 'building') break;
         b.rally = Number.isFinite(c.x) ? { x: c.x, z: c.z, target: c.target || 0 } : null;
+        const rt = b.rally && b.rally.target && this.ents.get(b.rally.target);
+        if (rt && isAnimal(rt)) { b.rally.animal = 1; b.rally.kind = rt.type; }
         break;
       }
       case 'stop':
@@ -1388,13 +1390,38 @@ export class Sim {
     u.order = { type: 'idle' };
   }
 
+  // Food at a rally flag for a new villager: the carcass of the animal the flag was put on, or
+  // else a carcass or sheep (one of ours, or nobody's) right by the flag. A flag on a deer or boar
+  // that is gone also takes the next deer or boar there.
+  rallyFood(b) {
+    const r = b.rally;
+    let best = null, bd = Infinity;
+    const wasAnimal = !!r.animal;
+    for (const e of this.resources.values()) {
+      if (e.type !== 'carcass' || e.amount <= 0) continue;
+      if (r.target && e.from === r.target) return e;
+      const d = Math.hypot(e.x - r.x, e.z - r.z);
+      if (d < (wasAnimal ? 4 : 1.8) && d < bd) { bd = d; best = e; }
+    }
+    if (best) return best;
+    for (const a of this.units) {
+      if (a.hp <= 0 || !isAnimal(a)) continue;
+      const ok = a.type === 'sheep' ? a.owner === b.owner || a.owner < 0 : wasAnimal && r.kind === a.type;
+      if (!ok) continue;
+      const d = Math.hypot(a.x - r.x, a.z - r.z);
+      if (d < (wasAnimal ? 5 : 1.8) && d < bd) { bd = d; best = a; }
+    }
+    return best;
+  }
+
   // ---------- buildings ----------
   spawnFrom(b, type, toward) {
     const best = this.exitSpot(b, toward || b.rally, !!UNITS[type].naval);
     const u = this.spawnUnit(b.owner, type, best[0], best[1]);
     this.units.push(u);
     if (b.rally) {
-      const rt = b.rally.target && this.ents.get(b.rally.target);
+      let rt = b.rally.target && this.ents.get(b.rally.target);
+      if ((!rt || rt.hp <= 0) && type === 'villager') rt = this.rallyFood(b);
       if (rt) this.orderTarget(u, rt);
       else this.moveGroup([u], b.rally.x, b.rally.z, type !== 'villager');
     }

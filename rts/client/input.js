@@ -203,7 +203,9 @@ export class Input {
       // rally point for production buildings
       const b = sel[0];
       if (b.kind === 'building' && (BUILDINGS[b.t].trains) && b.b >= 100) {
-        if (target && target.kind !== 'unit') this.g.send({ c: 'rally', id: b.id, x: target.x, z: target.z, target: target.id });
+        // a flag on a resource, a building or an animal (new villagers go and eat a sheep or hunt)
+        const animal = target && target.kind === 'unit' && UNITS[target.t]?.animal;
+        if (target && (target.kind !== 'unit' || animal)) this.g.send({ c: 'rally', id: b.id, x: target.rx ?? target.x, z: target.rz ?? target.z, target: target.id });
         else if (ground) this.g.send({ c: 'rally', id: b.id, x: ground.x, z: ground.z });
         if (ground) this.g.fx.marker(ground.x, ground.z, 0xffffff);
       }
