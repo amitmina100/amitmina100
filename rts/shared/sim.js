@@ -4,7 +4,7 @@
 
 import {
   UNITS, BUILDINGS, RESOURCES, TECHS, DT, START_RES, PLAYER_COLORS, MAX_POP, MAX_QUEUE,
-  GATHER_RATE, BUILD_RATE, HUNT, canAfford, defOf, currentType, baseType, unitCost,
+  GATHER_RATE, WORK_SPEED, BUILD_RATE, HUNT, canAfford, defOf, currentType, baseType, unitCost,
 } from './defs.js';
 import { generateMap } from './map.js';
 import { PathFinder } from './path.js';
@@ -288,7 +288,7 @@ export class Sim {
       (cls.includes('cavalry') && this.hasTech(t.owner, 'barding') ? 1 : 0);
   }
   gatherRate(u, res, farm, hunt) {
-    let r = farm ? GATHER_RATE.farm : hunt ? GATHER_RATE.hunt : isNaval(u) ? GATHER_RATE.fish : GATHER_RATE[res];
+    let r = WORK_SPEED * (farm ? GATHER_RATE.farm : hunt ? GATHER_RATE.hunt : isNaval(u) ? GATHER_RATE.fish : GATHER_RATE[res]);
     if (res === 'wood' && this.hasTech(u.owner, 'double_axe')) r *= 1.2;
     if (res === 'food' && this.hasTech(u.owner, 'crop_rotation')) r *= 1.2;
     if ((res === 'gold' || res === 'stone') && this.hasTech(u.owner, 'gold_mining')) r *= 1.2;

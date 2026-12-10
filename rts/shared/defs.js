@@ -280,7 +280,10 @@ export const RESOURCES = {
 };
 
 export const GATHER_RATE = { wood: 0.65, food: 0.7, farm: 0.6, hunt: 0.9, fish: 0.45, gold: 0.55, stone: 0.55 };
-export const BUILD_RATE = 1; // seconds of build time contributed per second per villager
+// Every worker gathers, builds and repairs this much faster than the base rates above and the
+// building times (one villager at 1x would take time / WORK_SPEED).
+export const WORK_SPEED = 1.2;
+export const BUILD_RATE = WORK_SPEED; // seconds of build time contributed per second per villager
 
 export const TECHS = {
   // Ages: each advance sets the player's age to `advance`; only the next one is offered.
