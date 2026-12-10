@@ -586,7 +586,7 @@ export class VillagerEngine {
     } else {
       amt = Math.min(amt, t.food);
       t.food -= amt; t.farmer = u.id; t.farmerTick = s.tickN;
-      if (t.food <= 0.001) t.hp = 0;
+      if (t.food <= 0.001) s.farmExhausted(t, u);
     }
     u.carryAmt += amt;
     o.lx = t.x; o.lz = t.z;

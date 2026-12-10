@@ -120,7 +120,16 @@ export class AI {
 
     // --- farms when berries run low ---
     const berries = this.nearestRes('food', this.home.x, this.home.z, 14);
-    const farms = all('farm').length;
+    // exhausted farms: reseed them while wood allows, else clear the ground for a new one
+    for (const f of all('farm')) {
+      if (!f.dead) continue;
+      if (res.wood >= 60) this.cmd({ c: 'reseed', id: f.id });
+      else this.cmd({ c: 'delete', ids: [f.id] });
+    }
+    const farms = all('farm').filter((f) => !f.dead).length;
+    // keep a few reseeds queued at the Mill, as a human player would
+    const mill = done('mill')[0];
+    if (mill && farms >= 4 && p.farmQueue < Math.min(farms, 8) && res.wood >= 160) this.cmd({ c: 'farmq', id: mill.id, n: 1 });
     const foodVils = mine.vils.filter((v) => v.order.type === 'gather' && v.order.res === 'food').length;
     const wantFarms = berries ? 0 : Math.max(foodVils, Math.ceil(vilN * RATIOS[p.age].food));
     if (farms < wantFarms && res.wood >= 60 + (farms > 4 ? 40 : 0)) {
@@ -144,7 +153,9 @@ export class AI {
     if (p.age >= 1 || vilN >= 20) {
       tryTech('lumber_camp', 'double_axe');
       tryTech('town_center', 'wheelbarrow', 100);
-      tryTech('mill', 'crop_rotation', 100);
+      tryTech('mill', 'horse_collar', 100);
+      tryTech('mill', 'heavy_plow', 150);
+      tryTech('mill', 'crop_rotation', 200);
       tryTech('blacksmith', 'forging', 100);
       // barracks lines: keep the swordsmen and spearmen up to date with the age
       tryTech('barracks', 'men_at_arms_up', 100);

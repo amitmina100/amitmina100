@@ -258,6 +258,8 @@ class Game {
       }
     } else if (ev.e === 'collapse') {
       if (w.revealAll || w.fogAt(ev.x, ev.z) > 0) audio.play('collapse', { x: ev.x, z: ev.z, vol: ev.farm ? 0 : 1 });
+    } else if (ev.e === 'farmdead' && ev.o === me) {
+      this.hud.notify('A farm is exhausted: reseed it, or queue reseeds at the Mill', 'warn');
     } else if (ev.e === 'bell' && ev.p === me) {
       this.hud.notify('Town Bell! Villagers are taking shelter.', 'warn'); audio.play('bell');
     } else if (ev.e === 'allclear' && ev.p === me) {

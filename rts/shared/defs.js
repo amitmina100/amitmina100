@@ -163,8 +163,8 @@ export const BUILDINGS = {
   },
   mill: {
     name: 'Mill', icon: '🌾', size: 2, hp: 600, armor: [1, 7], los: 4,
-    cost: { wood: 100 }, time: 35, drop: ['food'], research: ['crop_rotation'],
-    desc: 'Drop-off point for food.',
+    cost: { wood: 100 }, time: 35, drop: ['food'], research: ['horse_collar', 'heavy_plow', 'crop_rotation'], farmQueue: true,
+    desc: 'Drop-off point for food. Queue farm reseeds here: each costs a farm\'s wood now, and an exhausted farm is replanted by its farmer automatically.',
   },
   lumber_camp: {
     name: 'Lumber Camp', icon: '🪓', size: 2, hp: 600, armor: [1, 7], los: 4,
@@ -262,7 +262,7 @@ export const BUILD_LIST = [...BUILD_MENU.eco, ...BUILD_MENU.mil];
 // Train hotkeys: C for a building's first unit, S for its second (shift = 5 at once).
 export const TRAIN_KEYS = ['C', 'S', 'V', 'X'];
 export const TECH_KEYS = {
-  feudal_age: 'A', castle_age: 'A', imperial_age: 'A', wheelbarrow: 'W', double_axe: 'D', crop_rotation: 'C', gold_mining: 'D',
+  feudal_age: 'A', castle_age: 'A', imperial_age: 'A', wheelbarrow: 'W', double_axe: 'D', horse_collar: 'C', heavy_plow: 'P', crop_rotation: 'R', gold_mining: 'D',
   forging: 'F', fletching: 'T', chain_mail: 'C', bodkin_arrow: 'B', barding: 'R', blast_furnace: 'U', bracer: 'E',
   masonry: 'M', treadmill_crane: 'T', chemistry: 'C',
   men_at_arms_up: 'E', long_swordsman_up: 'E', two_handed_up: 'E', champion_up: 'E', pikeman_up: 'P', halberdier_up: 'P',
@@ -278,6 +278,9 @@ export const RESOURCES = {
   carcass: { name: 'Carcass', icon: '🍖', res: 'food', amount: 100 },
   fish: { name: 'Fish', icon: '🐟', res: 'food', amount: 225, water: true },
 };
+
+// Farm reseeds a player can queue at the Mill (AoE2's limit)
+export const MAX_FARM_QUEUE = 40;
 
 export const GATHER_RATE = { wood: 0.65, food: 0.7, farm: 0.6, hunt: 0.9, fish: 0.45, gold: 0.55, stone: 0.55 };
 // Every worker gathers, builds and repairs this much faster than the base rates above and the
@@ -307,9 +310,18 @@ export const TECHS = {
     name: 'Double-Bit Axe', icon: '🪓', cost: { food: 100, wood: 50 }, time: 20,
     desc: 'Villagers chop wood 20% faster.',
   },
+  // Mill: each adds food to farms planted or reseeded afterwards
+  horse_collar: {
+    name: 'Horse Collar', icon: '🐴', cost: { food: 75, wood: 75 }, time: 20, age: 1, farmFood: 75,
+    desc: 'Farms contain +75 food.',
+  },
+  heavy_plow: {
+    name: 'Heavy Plow', icon: '⚒️', cost: { food: 125, wood: 125 }, time: 40, age: 2, req: 'horse_collar', farmFood: 125,
+    desc: 'Farms contain +125 food; farmers carry +1 food.',
+  },
   crop_rotation: {
-    name: 'Crop Rotation', icon: '🌾', cost: { food: 50, wood: 100 }, time: 20,
-    desc: 'Villagers gather food 20% faster.',
+    name: 'Crop Rotation', icon: '🌾', cost: { food: 250, wood: 250 }, time: 70, age: 3, req: 'heavy_plow', farmFood: 175,
+    desc: 'Farms contain +175 food.',
   },
   gold_mining: {
     name: 'Deep Shafts', icon: '⛏️', cost: { food: 100, wood: 75 }, time: 20,

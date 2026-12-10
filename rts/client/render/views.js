@@ -360,9 +360,14 @@ export class Views {
         }
         if (v.parts.blades) v.parts.blades.rotation.z = t * 0.8;
         if (v.parts.crops) {
-          const f = Math.max(0, e.f / BUILDINGS.farm.food);
+          // a field's full size is the most food it has held since it was (re)planted: Mill
+          // technologies make new farms bigger than BUILDINGS.farm.food
+          if (b < 1 || !v.fullFood) v.fullFood = Math.max(BUILDINGS.farm.food, e.f);
+          v.fullFood = Math.max(v.fullFood, e.f);
+          const f = Math.max(0, e.f / v.fullFood);
           v.parts.crops.scale.set(1, 0.15 + 0.85 * f * b, 1);
-          v.parts.crops.visible = b >= 1;
+          v.parts.crops.visible = b >= 1 && !e.dd; // an exhausted farm is bare earth
+          if (v.parts.dressing) for (const o of v.parts.dressing) o.visible = b >= 1 && !e.dd;
         }
         if (b < 1 && Math.random() < dt * 2) {
           this.fx.burst(e.x + (Math.random() - 0.5) * e.size, v.group.position.y + 0.2, e.z + (Math.random() - 0.5) * e.size, { count: 2, color: 0xc8b896, size: 0.3, life: 0.8 });

@@ -1,6 +1,6 @@
 // HTML interface: resources, selection details, command buttons, minimap.
 
-import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_KEY, BUILD_LIST, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf, currentType, unitCost } from '../shared/defs.js';
+import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_KEY, BUILD_LIST, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, MAX_FARM_QUEUE, canAfford, costText, defOf, currentType, unitCost } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 const RES_KEYS = ['food', 'wood', 'gold', 'stone'];
@@ -103,7 +103,14 @@ export class HUD {
           const items = e.q.map((t, i) => `<div class="qitem" data-idx="${i}" title="Click to cancel">${UNITS[t] ? UNITS[currentType(t, (x) => this.world.players[e.o]?.techs?.includes(x))].icon : TECHS[t]?.icon}${i === 0 ? `<i style="height:${e.p}%"></i>` : ''}</div>`).join('');
           extra = `<div class="queue">${items}</div>${e.hs ? '<div class="warn-text">Need more houses!</div>' : ''}`;
         }
-        if (BUILDINGS[e.t].farm && e.b >= 100) extra += `<div class="carry">Food left: ${e.f}</div>`;
+        if (BUILDINGS[e.t].farm && e.b >= 100) {
+          extra += e.dd
+            ? `<div class="warn-text">Exhausted. Right-click it with villagers, or press Reseed (${BUILDINGS.farm.cost.wood} wood).</div>`
+            : `<div class="carry">Food left: ${e.f}</div>`;
+        }
+        if (BUILDINGS[e.t].farmQueue && e.b >= 100 && e.o === this.world.you) {
+          extra += `<div class="carry">Farm reseeds queued: ${this.world.players[e.o]?.farmQueue || 0}</div>`;
+        }
         const pr = this.world.players[e.o]?.prices;
         if (BUILDINGS[e.t].market && e.b >= 100 && e.o === this.world.you && pr) {
           extra += `<div class="carry">Buy 100: 🍖 ${Math.round(pr[0] * 1.3)} · 🪵 ${Math.round(pr[1] * 1.3)} · 🪨 ${Math.round(pr[2] * 1.3)} gold</div>`;
@@ -117,7 +124,7 @@ export class HUD {
       }
       const mhp = e.kind !== 'resource' ? this.world.maxHp(e) : 1;
       const hp = e.kind !== 'resource' ? `<div class="hpbar"><div style="width:${Math.max(0, (e.h / (mhp || 1)) * 100)}%"></div><span>${e.h} / ${mhp}</span></div>` : '';
-      const sig = JSON.stringify([e.id, e.h, e.n, e.b, e.q, e.p, e.hs, e.f, e.m, e.g, e.fa, BUILDINGS[e.t]?.market && this.world.players[e.o]?.prices]);
+      const sig = JSON.stringify([e.id, e.h, e.n, e.b, e.q, e.p, e.hs, e.f, e.dd, e.m, e.g, e.fa, BUILDINGS[e.t]?.farmQueue && this.world.players[e.o]?.farmQueue, BUILDINGS[e.t]?.market && this.world.players[e.o]?.prices]);
       if (sig === this.infoSig) return;
       this.infoSig = sig;
       el.innerHTML = `<div class="single">
@@ -215,6 +222,18 @@ export class HUD {
       if (me.age < (td.age || 0)) continue;
       const busy = me.researching.includes(t);
       btns.push({ icon: td.icon, key: TECH_KEYS[t], label: td.name, cost: td.cost, disabled: busy || !canAfford(res, td.cost), why: busy ? `${td.name} is already being researched` : lacking(res, td.cost), tip: td.name + (busy ? ' (researching)' : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
+    }
+    if (d.farmQueue) {
+      // AoE2 farm queue: each reseed is paid now; an exhausted farm is replanted by its farmer
+      const fc = BUILDINGS.farm.cost, n = me.farmQueue || 0, full = n >= MAX_FARM_QUEUE;
+      btns.push({ icon: '🌱', key: 'F', label: 'Queue farm reseed', cost: fc, count: n, disabled: full || !canAfford(res, fc), why: full ? `At most ${MAX_FARM_QUEUE} reseeds can be queued` : lacking(res, fc),
+        tip: 'Queue farm reseed', desc: `Pays ${costText(fc)} now. When one of your farms runs out of food, its farmer replants it automatically. Shift-click (or Shift + F) to queue 5.`,
+        run: (ev) => this.g.send({ c: 'farmq', id: b.id, n: ev?.shiftKey ? 5 : 1 }), slot: 10 });
+      if (n > 0) btns.push({ icon: '↩️', key: 'X', label: 'Unqueue farm reseed', tip: 'Unqueue farm reseed', desc: 'Takes one reseed off the queue and refunds its wood.', run: () => this.g.send({ c: 'farmq', id: b.id, n: -1 }), slot: 11 });
+    }
+    if (d.farm && b.dd) {
+      const fc = BUILDINGS.farm.cost;
+      btns.push({ icon: '🌱', key: 'R', label: 'Reseed farm', cost: fc, disabled: !canAfford(res, fc), why: lacking(res, fc), tip: 'Reseed farm', desc: 'Replants this exhausted farm; the nearest idle villager comes to build it. You can also right-click it with villagers.', run: () => this.g.send({ c: 'reseed', id: b.id }), slot: 5 });
     }
     if (d.market && me.prices) {
       // AoE2 market: buy on the top row, sell below; prices move with every trade

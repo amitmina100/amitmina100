@@ -3,7 +3,7 @@
 // commands and receive snapshots.
 
 import {
-  UNITS, BUILDINGS, RESOURCES, TECHS, DT, START_RES, PLAYER_COLORS, MAX_POP, MAX_QUEUE,
+  UNITS, BUILDINGS, RESOURCES, TECHS, DT, START_RES, PLAYER_COLORS, MAX_POP, MAX_QUEUE, MAX_FARM_QUEUE,
   GATHER_RATE, WORK_SPEED, BUILD_RATE, HUNT, canAfford, defOf, currentType, baseType, unitCost,
 } from './defs.js';
 import { generateMap } from './map.js';
@@ -61,6 +61,7 @@ export class Sim {
     this.nextId = 1;
     this.tickN = 0;
     this.events = [];
+    this.pendingReseed = []; // [farm id, villager id] to send back to a replanted farm
     this.removed = [];
     this.garrisoned = []; // ids that left the map this tick by going inside a building
     this.lastSig = new Map();
@@ -75,7 +76,7 @@ export class Sim {
 
     this.players = players.slice(0, this.map.starts.length).map((p, i) => ({
       id: i, name: p.name || `Player ${i + 1}`, color: p.color || PLAYER_COLORS[i], ai: !!p.ai,
-      res: { ...START_RES }, age: 0, pop: 0, cap: 0, techs: new Set(), researching: new Set(), prices: { food: 100, wood: 100, stone: 100 },
+      res: { ...START_RES }, farmQueue: 0, age: 0, pop: 0, cap: 0, techs: new Set(), researching: new Set(), prices: { food: 100, wood: 100, stone: 100 },
       alive: true, resigned: false, bell: false,
       // coarse explored map (EX-tile cells) used by auto-explore
       seen: new Uint8Array(Math.ceil(S / EX) ** 2), home: this.map.starts[i],
@@ -185,7 +186,7 @@ export class Sim {
       id: this.nextId++, kind: 'building', type, owner, tx, tz, size: def.size,
       x: tx + def.size / 2, z: tz + def.size / 2, hp: complete ? this.buildingHp(owner, type) : 1, maxHp: this.buildingHp(owner, type),
       built: complete ? 1 : 0, queue: [], prog: 0, rally: null, cd: 0, housed: false, garrison: [],
-      food: def.farm ? def.food : 0, farmer: 0, farmerTick: -999,
+      food: def.farm ? this.farmFood(owner) : 0, farmer: 0, farmerTick: -999, dead: false,
     };
     this.ents.set(e.id, e);
     const code = def.farm ? T_FARM : def.gate ? T_GATE : T_BUILD;
@@ -259,7 +260,30 @@ export class Sim {
   }
   carryCap(u) {
     if (u.type !== 'villager') return UNITS[u.type].carry || 10;
-    return UNITS.villager.carry + (this.hasTech(u.owner, 'wheelbarrow') ? 3 : 0);
+    return UNITS.villager.carry + (this.hasTech(u.owner, 'wheelbarrow') ? 3 : 0) +
+      (u.order?.farm && this.hasTech(u.owner, 'heavy_plow') ? 1 : 0);
+  }
+  // Food in a farm planted now: the base plus every Mill technology researched.
+  farmFood(owner) {
+    let f = BUILDINGS.farm.food;
+    if (owner >= 0) for (const t of this.players[owner].techs) f += TECHS[t].farmFood || 0;
+    return f;
+  }
+  // A farm ran out. With a reseed queued at the Mill it is replanted and its farmer rebuilds it;
+  // otherwise it stays as a bare field that villagers can reseed with a right-click.
+  farmExhausted(t, u) {
+    const p = this.players[t.owner];
+    t.food = 0;
+    if (p && p.farmQueue > 0) { p.farmQueue--; this.reseed(t, u); return; }
+    t.dead = true;
+    if (t.owner === 0 || p) this.events.push({ e: 'farmdead', i: t.id, o: t.owner, x: t.x, z: t.z });
+  }
+  // Replant a farm: it becomes a foundation with a full field; the farmer (if any) builds it and
+  // goes back to farming (afterBuild). The order is given at the start of the next tick, outside
+  // the gathering code that noticed the farm running out.
+  reseed(t, u) {
+    t.dead = false; t.built = 0; t.hp = 1; t.food = this.farmFood(t.owner);
+    if (u && u.kind === 'unit' && u.type === 'villager') this.pendingReseed.push([t.id, u.id]);
   }
   // +1 attack and range for archers and towers per archery upgrade
   archery(owner) { return ['fletching', 'bodkin_arrow', 'bracer'].filter((t) => this.hasTech(owner, t)).length; }
@@ -290,7 +314,6 @@ export class Sim {
   gatherRate(u, res, farm, hunt) {
     let r = WORK_SPEED * (farm ? GATHER_RATE.farm : hunt ? GATHER_RATE.hunt : isNaval(u) ? GATHER_RATE.fish : GATHER_RATE[res]);
     if (res === 'wood' && this.hasTech(u.owner, 'double_axe')) r *= 1.2;
-    if (res === 'food' && this.hasTech(u.owner, 'crop_rotation')) r *= 1.2;
     if ((res === 'gold' || res === 'stone') && this.hasTech(u.owner, 'gold_mining')) r *= 1.2;
     return r;
   }
@@ -318,6 +341,30 @@ export class Sim {
         }
         break;
       }
+      case 'farmq': {
+        // queue (n > 0) or unqueue (n < 0) farm reseeds at a Mill; paid up front, refunded on unqueue
+        const b = this.ents.get(c.id);
+        if (!b || b.owner !== pid || b.kind !== 'building' || !BUILDINGS[b.type].farmQueue || b.built < 1) break;
+        const n = Math.max(-MAX_FARM_QUEUE, Math.min(MAX_FARM_QUEUE, Math.trunc(Number(c.n) || 0)));
+        const cost = BUILDINGS.farm.cost;
+        for (let i = 0; i < n && p.farmQueue < MAX_FARM_QUEUE && canAfford(p.res, cost); i++) { this.pay(p, cost); p.farmQueue++; }
+        for (let i = 0; i > n && p.farmQueue > 0; i--) { this.refund(p, cost, 1); p.farmQueue--; }
+        break;
+      }
+      case 'reseed': {
+        // the Reseed button on an exhausted farm: the nearest idle villager comes to build it
+        const t = this.ents.get(c.id);
+        if (!t || t.owner !== pid || !t.dead || !canAfford(p.res, BUILDINGS.farm.cost)) break;
+        this.pay(p, BUILDINGS.farm.cost);
+        let best = null, bd = 20;
+        for (const u of this.units) {
+          if (u.owner !== pid || u.type !== 'villager' || u.order.type !== 'idle') continue;
+          const d = Math.hypot(u.x - t.x, u.z - t.z);
+          if (d < bd) { bd = d; best = u; }
+        }
+        this.reseed(t, best);
+        break;
+      }
       case 'explore':
         for (const u of own(c.ids)) {
           if (isAnimal(u) || u.type === 'villager' || isNaval(u) || UNITS[u.type].monk) continue;
@@ -327,6 +374,12 @@ export class Sim {
       case 'target': {
         const t = this.ents.get(c.target);
         if (!t) break;
+        // villagers sent to an exhausted farm reseed it (paying a farm's wood) and build it
+        if (t.kind === 'building' && t.dead && t.owner === pid && own(c.ids).some((u) => u.type === 'villager')) {
+          if (!canAfford(p.res, BUILDINGS.farm.cost)) break;
+          this.pay(p, BUILDINGS.farm.cost);
+          this.reseed(t, null);
+        }
         for (const u of own(c.ids)) this.orderTarget(u, t);
         break;
       }
@@ -729,6 +782,8 @@ export class Sim {
     if (t.owner === u.owner) {
       if (t.kind === 'building') {
         if (isVil && t.built < 1) { u.order = { type: 'build', target: t.id }; return; }
+        if (isVil && t.dead) { u.order = { type: 'build', target: t.id }; return; } // reseeded by the 'target' command
+        if (isVil && BUILDINGS[t.type].farm && t.dead) { this.moveGroup([u], t.x, t.z, false); return; } // nothing to farm
         if (isVil && BUILDINGS[t.type].farm) { u.order = { type: 'gather', target: t.id, res: 'food', farm: true, lx: t.x, lz: t.z, skip: [] }; return; }
         if (isVil && u.carryAmt > 0 && (BUILDINGS[t.type].drop || []).includes(u.carry)) {
           u.order = { type: 'gather', target: 0, res: u.carry, phase: 'return', drop: t.id, idleAfter: true, lx: u.x, lz: u.z, skip: [] };
@@ -1266,7 +1321,7 @@ export class Sim {
       } else {
         amt = Math.min(amt, t.food);
         t.food -= amt; t.farmer = u.id; t.farmerTick = this.tickN;
-        if (t.food <= 0.001) t.hp = 0;
+        if (t.food <= 0.001) this.farmExhausted(t, u);
       }
       u.carryAmt += amt;
       o.lx = t.x; o.lz = t.z;
@@ -1547,6 +1602,11 @@ export class Sim {
     this.recount();
     this.buildHash();
     if (!this.legacyVillagers) this.vil.beginTick();
+    // farmers whose farm was just reseeded go and build it
+    for (const [fid, uid] of this.pendingReseed.splice(0)) {
+      const f = this.ents.get(fid), u = this.ents.get(uid);
+      if (f && u && u.hp > 0 && f.built < 1 && f.owner === u.owner) { u.carryAmt = u.carry === 'food' ? u.carryAmt : 0; this.orderTarget(u, f); }
+    }
     for (const ai of this.ais) if ((this.tickN + ai.pid * 5) % 10 === 0) ai.update();
     if (this.tickN % 10 === 0) this.markSeen();
 
@@ -1681,7 +1741,7 @@ export class Sim {
       return {
         i: e.id, t: e.type, o: e.owner, x: e.x, z: e.z, h: Math.ceil(e.hp), b: Math.floor(e.built * 100),
         q: e.queue.map((q) => q.type), p: Math.floor((e.prog / total) * 100), hs: e.housed ? 1 : 0,
-        r: e.rally ? [r2(e.rally.x), r2(e.rally.z)] : 0, f: Math.ceil(e.food), g: e.garrison.length,
+        r: e.rally ? [r2(e.rally.x), r2(e.rally.z)] : 0, f: Math.ceil(e.food), g: e.garrison.length, dd: e.dead ? 1 : 0,
       };
     }
     if (e.type === 'carcass') return { i: e.id, t: e.type, o: -1, x: e.x, z: e.z, m: Math.ceil(e.amount), an: e.an, a: r2(e.angle) };
@@ -1705,7 +1765,7 @@ export class Sim {
       tick: this.tickN,
       players: this.players.map((p) => ({
         n: p.name, c: p.color, r: [p.res.food, p.res.wood, p.res.gold, p.res.stone].map(Math.floor),
-        p: p.pop, m: p.cap, a: p.age, al: p.alive, bl: p.bell ? 1 : 0, te: [...p.techs], rs: [...p.researching], st: p.stats, pr: [p.prices.food, p.prices.wood, p.prices.stone],
+        p: p.pop, m: p.cap, fq: p.farmQueue, a: p.age, al: p.alive, bl: p.bell ? 1 : 0, te: [...p.techs], rs: [...p.researching], st: p.stats, pr: [p.prices.food, p.prices.wood, p.prices.stone],
       })),
       ents, rm: this.removed, gi: this.garrisoned, ev: this.events, over: this.over, winner: this.winner,
     };

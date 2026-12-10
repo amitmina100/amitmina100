@@ -230,6 +230,13 @@ export class Input {
       this.g.orderAck(units);
       return;
     }
+    // villagers on an exhausted farm of ours replant it; say so if the wood is not there
+    if (target && target.kind === 'building' && target.o === w.you && target.dd && units.some((u) => u.t === 'villager') &&
+      w.me().res[1] < BUILDINGS.farm.cost.wood) {
+      this.g.hud.notify(`You need ${BUILDINGS.farm.cost.wood} wood to reseed this farm`, 'warn');
+      this.g.sound?.('error');
+      return;
+    }
     const monks = units.some((u) => UNITS[u.t].monk);
     if (target && target.id !== units[0].id && (target.kind !== 'unit' || target.o !== w.you || (UNITS[target.t].animal && units.some((u) => u.t === 'villager')) ||
       (monks && !UNITS[target.t].animal && target.h < UNITS[target.t].hp))) { // monks heal a hurt unit of yours
