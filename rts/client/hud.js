@@ -205,9 +205,10 @@ export class HUD {
       if (td.advance && td.advance !== me.age + 1) continue;
       // a unit upgrade shows once the one before it is done
       if (td.req && !me.techs.includes(td.req)) continue;
+      // research from a later age stays hidden until you reach it
+      if (me.age < (td.age || 0)) continue;
       const busy = me.researching.includes(t);
-      const locked = me.age < (td.age || 0);
-      btns.push({ icon: td.icon, key: TECH_KEYS[t], label: td.name, cost: td.cost, locked, disabled: busy || locked || !canAfford(res, td.cost), tip: td.name + (busy ? ' (researching)' : locked ? ` (requires ${AGES[td.age]})` : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
+      btns.push({ icon: td.icon, key: TECH_KEYS[t], label: td.name, cost: td.cost, disabled: busy || !canAfford(res, td.cost), tip: td.name + (busy ? ' (researching)' : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
     }
     if (d.market && me.prices) {
       // AoE2 market: buy on the top row, sell below; prices move with every trade
