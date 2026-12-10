@@ -168,7 +168,7 @@ export const BUILDINGS = {
   },
   lumber_camp: {
     name: 'Lumber Camp', icon: '🪓', size: 2, hp: 600, armor: [1, 7], los: 4,
-    cost: { wood: 100 }, time: 35, drop: ['wood'], research: ['double_axe'],
+    cost: { wood: 100 }, time: 35, drop: ['wood'], research: ['double_axe', 'bow_saw', 'two_man_saw'],
     desc: 'Drop-off point for wood.',
   },
   mining_camp: {
@@ -262,7 +262,7 @@ export const BUILD_LIST = [...BUILD_MENU.eco, ...BUILD_MENU.mil];
 // Train hotkeys: C for a building's first unit, S for its second (shift = 5 at once).
 export const TRAIN_KEYS = ['C', 'S', 'V', 'X'];
 export const TECH_KEYS = {
-  feudal_age: 'A', castle_age: 'A', imperial_age: 'A', wheelbarrow: 'W', double_axe: 'D', horse_collar: 'C', heavy_plow: 'P', crop_rotation: 'R', gold_mining: 'D',
+  feudal_age: 'A', castle_age: 'A', imperial_age: 'A', wheelbarrow: 'W', double_axe: 'D', bow_saw: 'B', two_man_saw: 'T', horse_collar: 'C', heavy_plow: 'P', crop_rotation: 'R', gold_mining: 'D',
   forging: 'F', fletching: 'T', chain_mail: 'C', bodkin_arrow: 'B', barding: 'R', blast_furnace: 'U', bracer: 'E',
   masonry: 'M', treadmill_crane: 'T', chemistry: 'C',
   men_at_arms_up: 'E', long_swordsman_up: 'E', two_handed_up: 'E', champion_up: 'E', pikeman_up: 'P', halberdier_up: 'P',
@@ -303,9 +303,18 @@ export const TECHS = {
     name: 'Wheelbarrow', icon: '🛒', cost: { food: 150, wood: 50 }, time: 25,
     desc: 'Villagers move 10% faster and carry 3 more.',
   },
+  // Lumber Camp: each makes woodcutters faster (they multiply)
   double_axe: {
-    name: 'Double-Bit Axe', icon: '🪓', cost: { food: 100, wood: 50 }, time: 20,
-    desc: 'Villagers chop wood 20% faster.',
+    name: 'Double-Bit Axe', icon: '🪓', cost: { food: 100, wood: 50 }, time: 25, age: 1, woodRate: 0.2,
+    desc: 'A double-edged axe: villagers chop wood 20% faster. One of the most valuable early economic upgrades.',
+  },
+  bow_saw: {
+    name: 'Bow Saw', icon: '🪚', cost: { food: 150, wood: 100 }, time: 50, age: 2, req: 'double_axe', woodRate: 0.2,
+    desc: 'More sophisticated cutting tools: villagers chop wood 20% faster.',
+  },
+  two_man_saw: {
+    name: 'Two-Man Saw', icon: '🪵', cost: { food: 300, wood: 200 }, time: 100, age: 3, req: 'bow_saw', woodRate: 0.1,
+    desc: 'The final woodcutting improvement: villagers chop wood 10% faster. Does not need two villagers to work together.',
   },
   // Mill: each adds food to farms planted or reseeded afterwards
   horse_collar: {

@@ -334,7 +334,7 @@ export class Sim {
   }
   gatherRate(u, res, farm, hunt) {
     let r = WORK_SPEED * (farm ? GATHER_RATE.farm : hunt ? GATHER_RATE.hunt : isNaval(u) ? GATHER_RATE.fish : GATHER_RATE[res]);
-    if (res === 'wood' && this.hasTech(u.owner, 'double_axe')) r *= 1.2;
+    if (res === 'wood' && u.owner >= 0) for (const t of this.players[u.owner].techs) r *= 1 + (TECHS[t].woodRate || 0);
     if ((res === 'gold' || res === 'stone') && this.hasTech(u.owner, 'gold_mining')) r *= 1.2;
     return r;
   }
