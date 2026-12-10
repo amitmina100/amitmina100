@@ -148,7 +148,7 @@ def rider(r, M, armoured):
         P(loft('boot', [(0.47, 0.034, 0.06, y - 0.21), (0.5, 0.036, 0.062, y - 0.215), (0.54, 0.032, 0.04, y - 0.2),
                         (0.64, 0.033, 0.035, y - 0.19), (0.66, 0.039, 0.041, y - 0.19)], M['mail'] if armoured else M['dleather'],
                x=s_ * 0.166, seg=10), 'body')
-    P(loft('belt', [(0.438 + z, 0.116, 0.092, y), (0.478 + z, 0.112, 0.088, y)], M['leather'], seg=18), 'hips')
+    P(loft('belt', [(0.445 + z, 0.106, 0.082, y), (0.472 + z, 0.103, 0.079, y)], M['leather'], seg=18), 'hips')
     if armoured:
         # surcoat over mail, falling over the saddle front and back
         P(loft('surcoat', [(0.36 + z, 0.15, 0.17, y, 0.05), (0.44 + z, 0.112, 0.088, y, 0.0), (0.66 + z, 0.085, 0.066, y)],

@@ -88,9 +88,9 @@ def body(r, M, tunic='team', sleeve='team', legs='pants', boots='leather', hair=
         P(loft('skirt', [(0.29, 0.15, 0.125, 0, 0.07), (0.36, 0.132, 0.108, 0, 0.04), (0.43, 0.108, 0.084, 0, 0.0),
                          (0.47, 0.096, 0.072)], M[tunic], seg=24, folds=7, cap_bottom=False, cap_top=False), 'hips')
     P(loft('collar', [(0.68, 0.06, 0.054, 0.004), (0.705, 0.052, 0.048, 0.004)], M[tunic], seg=14, cap_top=False), 'spine')
-    P(loft('belt', [(0.438, 0.116, 0.092), (0.478, 0.112, 0.088)], M['leather'], seg=18), 'hips')
-    P(box('buckle', (0.03, 0.014, 0.026), (0, -0.094, 0.458), M['gold'], bevel=0.004), 'hips')
-    P(box('belt_end', (0.014, 0.01, 0.06), (0.022, -0.094, 0.42), M['leather'], bevel=0), 'hips')
+    P(loft('belt', [(0.445, 0.106, 0.082), (0.472, 0.103, 0.079)], M['leather'], seg=18), 'hips')
+    P(box('buckle', (0.03, 0.014, 0.026), (0, -0.085, 0.458), M['gold'], bevel=0.004), 'hips')
+    P(box('belt_end', (0.014, 0.01, 0.06), (0.022, -0.085, 0.42), M['leather'], bevel=0), 'hips')
     if face_on:
         A.face(P, M, HEAD, female=female, beard=beard, seed=seed)
     if hair:

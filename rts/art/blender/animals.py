@@ -39,27 +39,75 @@ def gait(k, amp=28, trot=True):
 
 
 # ------------------------------------------------------------------ sheep
+def fleece(name, centre, radii, mat, curl=0.07, seed=0):
+    """A woolly coat: an ellipsoid pushed out into lumpy locks and fine curls, tucked in below."""
+    import bmesh
+    from mathutils import Vector, noise
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=20, radius=1.0)
+    off = Vector((seed * 3.1, seed * 1.7, 0))
+    for v in bm.verts:
+        d = v.co.normalized()
+        locks = noise.noise(d * 3.2 + off) * 0.6 + noise.noise(d * 7.5 + off) * 0.4
+        curls = abs(noise.noise(d * 17 + off))
+        k = 1 + curl * (0.6 * locks + 0.5 * curls)
+        if d.z < -0.2:  # belly: tuck in so the legs show
+            k *= 1 + 0.35 * (d.z + 0.2)
+        v.co = Vector((d.x * radii[0] * k, d.y * radii[1] * k, d.z * radii[2] * k)) + Vector(centre)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    o.data.materials.append(mat)
+    return smooth(o)
+
+
 def sheep(r):
-    wool = flat('wool', (0.86, 0.84, 0.78), 1.0)
-    face = flat('face', (0.12, 0.1, 0.09))
-    hoof = flat('hoof', (0.1, 0.08, 0.07))
+    """A sheep: a dark-faced skinned body (head, neck, jointed legs) under a lumpy fleece, with a
+    woolly topknot, drooping ears, eyes, a team-coloured collar and a brass bell."""
+    import anatomy as A
+    from rig import loft
+    wool = flat('wool', (0.8, 0.77, 0.68), 1.0)
+    face = flat('face', (0.1, 0.085, 0.075))
+    hoof = flat('hoof', (0.08, 0.065, 0.055))
     team = material('team_cloth', color=(0.85, 0.85, 0.85), rough=0.9)
     eyes = flat('eyes', (0.02, 0.02, 0.02), 0.3)
+    eyewhite = flat('eyewhite', (0.55, 0.45, 0.25), 0.4)
+    nose = flat('nose', (0.05, 0.035, 0.035))
     skeleton(r, 0.36, -0.13, 0.14, (0, -0.2, 0.4), (0, -0.3, 0.46), (0, 0.24, 0.38), (0, 0.29, 0.28), 0.075)
     P = r.part
-    P(sphere('body', 0.2, (0, 0, 0.37), wool, seg=12, rings=8, scale=(0.85, 1.25, 0.8)), 'body')
-    for x, y, z, s in ((0.08, -0.1, 0.48, 0.09), (-0.08, -0.08, 0.47, 0.09), (0.06, 0.1, 0.47, 0.1), (-0.07, 0.12, 0.46, 0.09),
-                       (0, 0.0, 0.5, 0.1), (0.13, 0.03, 0.4, 0.08), (-0.13, 0.03, 0.4, 0.08), (0, 0.2, 0.42, 0.09)):
-        P(sphere('tuft', s, (x, y, z), wool, seg=8, rings=5), 'body')
-    P(sphere('topknot', 0.07, (0, -0.25, 0.5), wool, seg=8, rings=5), 'neck')
-    P(sphere('head', 0.065, (0, -0.31, 0.45), face, seg=8, rings=6, scale=(0.85, 1.35, 0.9)), 'neck')
-    for s in (1, -1):
-        P(box('ear', (0.07, 0.03, 0.025), (s * 0.07, -0.27, 0.47), face, bevel=0, rot=(0, s * 0.4, 0)), 'neck')
-        P(sphere('eye', 0.01, (s * 0.04, -0.37, 0.47), eyes, seg=5, rings=3), 'neck')
-    P(smooth(cyl('collar', 0.07, 0.07, 0.03, (0, -0.22, 0.42), team, seg=10, rot=(1.0, 0, 0))), 'neck')
-    P(sphere('bell', 0.022, (0, -0.25, 0.36), material('brass', color=(0.8, 0.6, 0.2), rough=0.35), seg=6, rings=4), 'neck')
-    P(sphere('tail', 0.05, (0, 0.27, 0.34), wool, seg=6, rings=4), 'tail')
-    legs(r, face, hoof, 0.075, -0.13, 0.14, 0.3, 0.025, 0.02)
+    N = [((0, -0.1, 0.38), (0.09, 0.09), 'body'),     # 0 chest (root)
+         ((0, -0.2, 0.43), (0.055, 0.055), 'neck'),   # 1 neck
+         ((0, -0.27, 0.48), (0.05, 0.05), 'neck'),    # 2 poll
+         ((0, -0.33, 0.46), (0.042, 0.046), 'neck'),  # 3 face
+         ((0, -0.385, 0.425), (0.028, 0.03), 'neck'), # 4 muzzle
+         ((0, 0.12, 0.38), (0.09, 0.09), 'body')]     # 5 rump
+    E = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5)]
+    for n, x, y in (('fl', 0.072, -0.13), ('fr', -0.072, -0.13), ('bl', 0.072, 0.14), ('br', -0.072, 0.14)):
+        k = len(N)
+        N += [((x, y, 0.3), (0.034, 0.034), n), ((x, y + (0.012 if n[0] == 'b' else -0.004), 0.17), (0.019, 0.019), n),
+              ((x, y, 0.05), (0.016, 0.016), n)]
+        E += [(0 if n[0] == 'f' else 5, k), (k, k + 1), (k + 1, k + 2)]
+        P(loft('hoof', [(0.0, 0.021, 0.025, -0.004), (0.035, 0.018, 0.02)], hoof, x=x, seg=8), n)
+        r.parts[-1].location.y = y
+        bpy.context.view_layer.update()
+        apply_transform(r.parts[-1])
+    A.skin_figure(r, 'sheepbody', N, E, lambda c, nrm: face)
+    P(fleece('fleece', (0, 0.01, 0.4), (0.16, 0.25, 0.14), wool, seed=1), 'body')
+    P(fleece('topknot', (0, -0.255, 0.515), (0.048, 0.05, 0.035), wool, curl=0.12, seed=2), 'neck')
+    P(fleece('tail', (0, 0.27, 0.37), (0.035, 0.04, 0.05), wool, curl=0.15, seed=3), 'tail')
+    for s_ in (1, -1):
+        # drooping ear, eye with an amber iris, nostril
+        P(A.tube_path('ear', [(s_ * 0.035, -0.27, 0.485), (s_ * 0.075, -0.27, 0.47), (s_ * 0.1, -0.275, 0.445)],
+                      [0.014, 0.016, 0.006], face, seg=6), 'neck')
+        r.parts[-1].scale = (1, 1, 0.55)
+        P(sphere('eyewhite', 0.011, (s_ * 0.036, -0.335, 0.48), eyewhite, seg=8, rings=5, scale=(0.7, 1, 0.8)), 'neck')
+        P(sphere('eye', 0.006, (s_ * 0.041, -0.338, 0.48), eyes, seg=6, rings=4, scale=(0.7, 1.3, 0.7)), 'neck')
+        P(sphere('nostril', 0.006, (s_ * 0.011, -0.41, 0.432), nose, seg=5, rings=3), 'neck')
+    P(A.tube_path('collar', [(0.0, -0.13, 0.47), (0.055, -0.17, 0.43), (0.0, -0.22, 0.37), (-0.055, -0.17, 0.43), (0.0, -0.13, 0.47)],
+                  [0.014] * 5, team, seg=6), 'neck')
+    P(sphere('bell', 0.02, (0, -0.225, 0.35), material('brass', color=(0.8, 0.6, 0.2), rough=0.35), seg=8, rings=6, scale=(1, 1, 1.2)), 'neck')
 
     def walk(k):
         return merge(gait(k, 26), {'neck': (4 * S(k * TAU * 2), 0, 0), 'lift': (0, 0, 0.012 * abs(S(k * TAU * 2)))})
@@ -165,7 +213,7 @@ def build(name):
     r.measure(up_bones=())
     r.bake(name, metal_names=())
     r.actions(FPS, spec)
-    export(os.path.join(OUT, name + '.glb'))
+    export(os.path.join(OUT, name + '.glb'), export_vertex_color='ACTIVE')
 
 
 if __name__ == '__main__':

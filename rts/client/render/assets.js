@@ -66,7 +66,7 @@ export function loadAssets() {
   const loader = new GLTFLoader();
   loading = Promise.all(MODEL_NAMES.map((name) => new Promise((resolve) => {
     const fail = (err) => { console.warn(`model ${name} not loaded, using built-in shape`, err?.message || err); resolve(); };
-    fetch(`./models/${name}.json`)
+    fetch(`./models/${name}.json`, { cache: 'no-cache' }) // revalidate: model files keep their names between releases
       .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((json) => loader.parse(toGlb(json), './models/', onLoad, fail))
       .catch(fail);
