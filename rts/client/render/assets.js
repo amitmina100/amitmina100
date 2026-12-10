@@ -92,9 +92,12 @@ export function loadAssets() {
 export function hasModel(name) { return !!gltfs[name]; }
 
 const teamMats = new Map();
-// Swap "team_*" materials for copies tinted in the owner's color.
-function tint(root, teamHex) {
+// Swap "team_*" materials for copies tinted in the owner's color. Villagers wear undyed homespun
+// with just a hint of it, so soldiers in full colours stand out from workers at a glance.
+const HOMESPUN = new THREE.Color(0x8c7458);
+function tint(root, teamHex, civilian = false) {
   const t = teamColors(teamHex);
+  if (civilian) t.main = HOMESPUN.clone().lerp(new THREE.Color(teamHex), 0.3).getHex();
   root.traverse((o) => {
     if (!o.isMesh || !o.material.name.startsWith('team')) return;
     const key = o.material.uuid + teamHex;
@@ -113,7 +116,7 @@ export function instantiate(name, teamHex) {
   const g = gltfs[name];
   const skinned = g.animations.length > 0;
   const root = skinned ? cloneSkinned(g.scene) : g.scene.clone(true);
-  tint(root, teamHex);
+  tint(root, teamHex, name.startsWith('villager'));
   let mixer = null, actions = null;
   if (skinned) {
     mixer = new THREE.AnimationMixer(root);
