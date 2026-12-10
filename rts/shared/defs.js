@@ -91,7 +91,8 @@ export const UNITS = {
   scout: {
     name: 'Scout Cavalry', icon: '🏇', hp: 45, speed: 4.2, atk: 3, range: 0.5, cd: 2,
     armor: [0, 2], los: 10, radius: 0.45, cost: { food: 80 }, time: 30, age: 1,
-    cls: ['cavalry'], desc: 'Very fast rider with a wide view. Explores the map; weak in battle.',
+    cls: ['cavalry'], passive: true,
+    desc: 'Very fast rider with a wide view. Explores the map and never starts a fight on its own: right-click an enemy to attack.',
   },
   knight: {
     name: 'Knight', icon: '🐎', hp: 110, speed: 3.4, atk: 10, range: 0.5, cd: 1.6,

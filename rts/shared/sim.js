@@ -1008,7 +1008,7 @@ export class Sim {
       return;
     }
     // retaliate
-    if (t.kind === 'unit' && t.hp > 0 && t.order.type === 'idle' && t.type !== 'villager') {
+    if (t.kind === 'unit' && t.hp > 0 && t.order.type === 'idle' && t.type !== 'villager' && !UNITS[t.type].passive) {
       const src = this.ents.get(srcId);
       if (src && src.owner !== t.owner && src.kind === 'unit' && this.canHit(t, src)) t.order = { type: 'attack', target: src.id, auto: true, ox: t.x, oz: t.z };
     }
@@ -1027,7 +1027,7 @@ export class Sim {
         if (isAnimal(u)) { this.animalIdle(u); break; }
         if (def.monk) { if ((this.tickN + u.id) % 10 === 0) this.monkLook(u); break; }
         if (!this.fights(u)) break;
-        if (u.type !== 'villager' && (this.tickN + u.id) % 6 === 0) {
+        if (u.type !== 'villager' && !def.passive && (this.tickN + u.id) % 6 === 0) {
           const en = this.findEnemy(u, UNITS[u.type].los, false);
           if (en) u.order = { type: 'attack', target: en.id, auto: true, ox: u.x, oz: u.z };
         }

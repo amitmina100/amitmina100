@@ -32,7 +32,7 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
   - Production: each unit button shows its letter (e.g. Barracks: **C** militia line, **S** spear line; the button always trains the newest upgrade); hold **Shift** to queue 5.
   - Research: **A** advance age, **W** wheelbarrow, **D** double-bit axe / deep shafts, **C** crop rotation; at the Blacksmith **F** forging, **T** fletching, **C** chain mail, **B** bodkin arrow, **R** barding, **U** blast furnace, **E** bracer; at the University **M** masonry, **T** treadmill crane, **C** chemistry; at the Barracks **E** next militia-line upgrade, **P** next spear-line upgrade, **U** Supplies, **Q** Squires, **R** Arson, **G** Gambesons; at the Archery Range **E** next archer-line upgrade, **P** Elite Skirmisher, **T** Thumb Ring.
   - Army: **A** attack-move, **S** stop, **Del** delete.
-- You start with a mounted **Scout** (press **,** to select it): right-click across the map to explore and uncover the fog of war.
+- You start with a mounted **Scout** (press **,** to select it): right-click across the map to explore and uncover the fog of war. Scouts never start a fight on their own (not even when shot at); right-click an enemy or use attack-move to make one attack.
 - **Food from animals**, as in Age of Empires II:
   - **Sheep** (100 food) belong to whoever sees them first. Four start at your Town Center; more stand around the map for the scout to find and lead home. Right-click a sheep with villagers to slaughter and eat it.
   - **Boar** (300 food) fight back. Villagers shoot them with bows; send two or three, or lure the boar to your Town Center, which shoots back.
