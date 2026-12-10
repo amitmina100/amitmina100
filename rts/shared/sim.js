@@ -475,11 +475,18 @@ export class Sim {
     const ang = Math.atan2(x - cx, z - cz);
     const fx = Math.sin(ang), fz = Math.cos(ang); // forward
     const rx = fz, rz = -fx; // right
+    // Front-most units take the front row, and within a row units keep their left-to-right order,
+    // so nobody has to cross the group to reach their spot.
     const side = (u) => { const [a, b] = from(u); return (a - cx) * rx + (b - cz) * rz; };
-    const sorted = us.slice().sort((a, b) => side(a) - side(b));
+    const ahead = (u) => { const [a, b] = from(u); return (a - cx) * fx + (b - cz) * fz; };
+    const byDepth = us.slice().sort((a, b) => ahead(b) - ahead(a));
+    const sorted = [];
+    for (let r = 0; r < rows; r++) sorted.push(...byDepth.slice(r * cols, (r + 1) * cols).sort((a, b) => side(a) - side(b)));
     return sorted.map((u, i) => {
-      const col = i % cols, row = Math.floor(i / cols);
-      const ox = (col - (cols - 1) / 2) * sp, oz = -(row - (rows - 1) / 2) * sp;
+      const row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols);
+      const col = i - row * cols;
+      // a short last row is centred rather than left-aligned
+      const ox = (col - (inRow - 1) / 2) * sp, oz = -(row - (rows - 1) / 2) * sp;
       let dx = x + rx * ox + fx * oz, dz = z + rz * ox + fz * oz;
       dx = Math.max(0.5, Math.min(this.size - 0.5, dx));
       dz = Math.max(0.5, Math.min(this.size - 0.5, dz));
