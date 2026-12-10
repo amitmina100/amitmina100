@@ -150,7 +150,7 @@ export const BUILD_RATE = 1; // seconds of build time contributed per second per
 export const TECHS = {
   // Ages: each advance sets the player's age to `advance`; only the next one is offered.
   feudal_age: {
-    name: 'Advance to Feudal Age', icon: '🏯', cost: { food: 400, gold: 100 }, time: 40, advance: 1,
+    name: 'Advance to Feudal Age', icon: '🏯', cost: { food: 500, gold: 200 }, time: 40, advance: 1,
     desc: 'Unlocks the Archery Range, Stable (Scout), Watch Tower, Forging and Fletching.',
   },
   castle_age: {
@@ -158,7 +158,7 @@ export const TECHS = {
     desc: 'Unlocks the Knight, Chain Mail, Bodkin Arrow and Barding.',
   },
   imperial_age: {
-    name: 'Advance to Imperial Age', icon: '👑', cost: { food: 1000, gold: 800 }, time: 80, age: 2, advance: 3,
+    name: 'Advance to Imperial Age', icon: '👑', cost: { food: 1500, gold: 800 }, time: 80, age: 2, advance: 3,
     desc: 'Unlocks Blast Furnace and Bracer.',
   },
   wheelbarrow: {
