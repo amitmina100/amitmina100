@@ -11,6 +11,7 @@ import { loadGround } from './render/ground.js';
 import { setGraphicsHigh } from './render/post.js';
 import { MouseLock } from './mouselock.js';
 import { audio } from './audio.js';
+import { VilDebug } from './vildebug.js';
 import { UNITS, BUILDINGS, TECHS, AGES, defOf } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -70,6 +71,7 @@ class Game {
     this.sound = sound;
     this.hud = new HUD(this);
     this.input = new Input(this);
+    this.vilDebug = new VilDebug(this);
     this.overlay = $('overlay');
     this.octx = this.overlay.getContext('2d');
     this.flashes = [];
@@ -299,6 +301,7 @@ class Game {
       c.lineWidth = 2;
       c.beginPath(); c.ellipse(p.x, p.y, r, r * 0.55, 0, 0, Math.PI * 2); c.stroke();
     }
+    this.vilDebug.draw(c, dt);
     // drag box
     const d = this.input.drag;
     if (d && (Math.abs(d.x1 - d.x0) > 5 || Math.abs(d.y1 - d.y0) > 5)) {

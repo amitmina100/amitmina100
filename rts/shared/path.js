@@ -84,7 +84,8 @@ export class PathFinder {
 
   // goal(tx, tz) -> bool. (hx, hz) is the heuristic target in tiles.
   // Returns an array of [x, z] tile centres, or the path to the closest node found.
-  find(sx, sz, goal, hx, hz, maxNodes = 6000) {
+  // extra(i), if given, adds a cost for stepping onto tile i (used to route round crowds).
+  find(sx, sz, goal, hx, hz, maxNodes = 6000, extra = null) {
     const S = this.size;
     const gen = ++this.gen;
     const sxi = Math.max(0, Math.min(S - 1, Math.floor(sx)));
@@ -142,7 +143,7 @@ export class PathFinder {
         if (dx !== 0 && dz !== 0 && (!this.passable(cx + dx, cz) || !this.passable(cx, cz + dz))) continue;
         const ni = nz * S + nx;
         if (closed[ni] === gen) continue;
-        const ng = g[cur] + cost;
+        const ng = g[cur] + cost + (extra ? extra(ni) : 0);
         if (stamp[ni] !== gen || ng < g[ni]) {
           stamp[ni] = gen; g[ni] = ng; parent[ni] = cur;
           f[ni] = ng + h(nx, nz) * 1.05;

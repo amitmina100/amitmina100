@@ -9,6 +9,7 @@ import {
 import { generateMap } from './map.js';
 import { PathFinder } from './path.js';
 import { AI } from './ai.js';
+import { VillagerEngine } from './villagers.js';
 
 export const T_FREE = 0, T_WATER = 1, T_RES = 2, T_BUILD = 3, T_FARM = 4, T_GATE = 5;
 
@@ -68,6 +69,9 @@ export class Sim {
     this.winner = -1;
     this.units = [];
     this.buildings = [];
+    this.gridVer = 0; // bumped whenever passability changes
+    this.legacyVillagers = false; // true: the old nearest-target gatherer (kept for comparison)
+    this.vil = new VillagerEngine(this);
 
     this.players = players.slice(0, this.map.starts.length).map((p, i) => ({
       id: i, name: p.name || `Player ${i + 1}`, color: p.color || PLAYER_COLORS[i], ai: !!p.ai,
@@ -126,7 +130,7 @@ export class Sim {
   pfOf(u) { return isNaval(u) ? this.pfw : this.pfLand(u.owner); }
   tileOk(u) { return isNaval(u) ? (x, z) => this.waterTile(x, z) : (x, z) => this.passFor(u.owner, x, z); }
   canStand(u, x, z) { return isNaval(u) ? this.waterTile(Math.floor(x), Math.floor(z)) : this.passFor(u.owner, Math.floor(x), Math.floor(z)); }
-  invalidatePaths() { this.pf.invalidate(); this.pfw.invalidate(); for (const p of this.pfp) p?.invalidate(); }
+  invalidatePaths() { this.gridVer++; this.pf.invalidate(); this.pfw.invalidate(); for (const p of this.pfp) p?.invalidate(); }
   // what lies under a tile once a building or resource on it is gone
   bareTile(i) { return this.map.tiles[i] ? T_WATER : T_FREE; }
 
@@ -222,6 +226,8 @@ export class Sim {
     this.ents.delete(e.id);
     this.removed.push(e.id);
     this.lastSig.delete(e.id);
+    if (e.kind === 'unit') this.vil.release(e);
+    else this.vil.forgetTarget(e.id);
     if (e.kind === 'resource') this.resources.delete(e.id);
     if (e.kind !== 'unit') {
       for (let z = e.tz; z < e.tz + e.size; z++)
@@ -449,6 +455,10 @@ export class Sim {
       }
       case 'bell':
         this.ringBell(pid, !p.bell);
+        break;
+      case 'autojobs':
+        // villagers with nothing left to do take up a new trade by themselves (off by default)
+        p.autoJobs = !!c.on;
         break;
       case 'delete':
         for (const id of c.ids || []) {
@@ -719,6 +729,8 @@ export class Sim {
           u.order = { type: 'gather', target: 0, res: u.carry, phase: 'return', drop: t.id, idleAfter: true, lx: u.x, lz: u.z, skip: [] };
           return;
         }
+        // a damaged building: repair it (half its cost for a full repair, paid as the work goes)
+        if (isVil && t.built >= 1 && t.hp < t.maxHp && !BUILDINGS[t.type].farm) { u.order = { type: 'repair', target: t.id }; return; }
       }
       this.moveGroup([u], t.x, t.z, false);
       return;
@@ -1048,9 +1060,10 @@ export class Sim {
         break;
       }
       case 'attack': this.doAttack(u); break;
-      case 'gather': this.doGather(u); break;
+      case 'gather': if (this.legacyVillagers) this.doGather(u); else this.vil.gather(u); break;
       case 'hunt': this.doHunt(u); break;
-      case 'build': this.doBuild(u); break;
+      case 'build': if (this.legacyVillagers) this.doBuild(u); else this.vil.build(u, false); break;
+      case 'repair': this.vil.build(u, true); break;
       case 'garrison': this.doGarrison(u); break;
       case 'explore': this.doExplore(u); break;
       case 'heal': this.doHeal(u); break;
@@ -1482,6 +1495,7 @@ export class Sim {
     this.tickN++;
     this.recount();
     this.buildHash();
+    if (!this.legacyVillagers) this.vil.beginTick();
     for (const ai of this.ais) if ((this.tickN + ai.pid * 5) % 10 === 0) ai.update();
     if (this.tickN % 10 === 0) this.markSeen();
 
@@ -1560,15 +1574,16 @@ export class Sim {
             px += hz * side * 1.5; pz += -hx * side * 1.5;
             const l = Math.hypot(px, pz); px /= l; pz /= l;
           }
-          const k = (min - d) * (o.anim === 'i' ? 0.6 : 0.15);
+          // a villager working at its reserved spot holds its ground; idle units make way
+          const k = (min - d) * (o.anim === 'i' ? 0.6 : o.vanchor ? 0.03 : 0.15);
           this.tryMove(o, o.x + px * k, o.z + pz * k);
           return;
         }
         // villagers about their work slip past one another instead of jamming at drop sites
         const soft = a.type === 'villager' && b.type === 'villager' && (aw || bw);
         const push = (min - d) * (soft ? 0.12 : 0.5);
-        const wa = a.anim === 'i' || aw ? 1 : 0.15;
-        const wb = b.anim === 'i' || bw ? 1 : 0.15;
+        const wa = a.anim === 'i' || aw ? 1 : a.vanchor ? 0.03 : 0.15;
+        const wb = b.anim === 'i' || bw ? 1 : b.vanchor ? 0.03 : 0.15;
         const tot = wa + wb;
         this.tryMove(a, a.x - nx * push * (wa / tot) * 2, a.z - nz * push * (wa / tot) * 2);
         this.tryMove(b, b.x + nx * push * (wb / tot) * 2, b.z + nz * push * (wb / tot) * 2);

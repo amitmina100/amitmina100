@@ -9,7 +9,9 @@
     "build": "vite build",
     "start": "node server/server.js",
     "serve": "npm run build && npm start",
-    "test": "node shared/selftest.js"
+    "test": "node shared/selftest.js",
+    "test:villagers": "node test/villagers.test.mjs",
+    "bench:villagers": "node test/vilbench.mjs"
   },
   "dependencies": {
     "three": "^0.170.0",

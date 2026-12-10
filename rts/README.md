@@ -19,7 +19,7 @@ npm run dev
 
 This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSocket traffic is proxied to the server).
 
-`npm test` runs a headless match between two AIs and prints a per-minute summary.
+`npm test` runs a headless match between two AIs and prints a per-minute summary. `npm run test:villagers` runs the villager-engine tests, and `npm run bench:villagers` measures 10, 20, 50, 100 and 200 villagers working a full economy (add `-- --compare` to run the old nearest-target gatherer alongside).
 
 ## How to play
 
@@ -38,6 +38,7 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
   - **Boar** (300 food) fight back. Villagers shoot them with bows; send two or three, or lure the boar to your Town Center, which shoots back.
   - **Deer** (140 food) run when shot, so villagers chase them with bows.
   - A kill leaves a carcass. Hunters gather from it and carry the food to a Town Center or mill. An abandoned carcass slowly rots.
+- **Villagers spread out**: each one reserves its own spot at a tree, mine, bush, carcass, field or building before walking there, so a group sent to one tree fans out along the forest edge, two to a tree, and the rest queue rather than pile up. They unload at the least busy side of the drop site and go back to their own spot. When a tree or mine runs out they find another of the same kind; they never switch trades by themselves. **Right-click a damaged building** with villagers to repair it (half the building's cost for a full repair, paid as they go). **F9** shows what every villager is doing (in games against the computer).
 - **Waypoints**: hold **Shift** and right-click to drop flags on the map (on the minimap too). The selected units follow the flags in order, and a dashed trail shows the route. Shift with attack-move queues fighting legs.
 - **Auto-explore**: select a Scout (or any soldier) and press **X**. It keeps riding to land you haven't seen, working outwards from home and keeping clear of enemy towers and Town Centers, then rides back when the map is fully explored.
 - **Town Bell**: select the Town Center and press **B**. Every villager runs into the nearest Town Center (room for 15) or Watch Tower (room for 5), dropping off what they carry. Each unit inside adds an arrow to the building's volley and slowly heals. Press **B** again for the all clear: they come out and go back to the job they left. **U** empties a building; **Alt + right-click** a Town Center or tower garrisons the selected units.
@@ -67,14 +68,24 @@ shared/   game rules and simulation, used by both server and browser
   map.js      deterministic, mirrored map generation from a seed
   path.js     A* pathfinding on the tile grid, region map of what can reach what
   sim.js      authoritative simulation (20 ticks/s), commands in, snapshots out
+  villagers.js villager behaviour engine: work slots, allocation, trades, drop-off, steering
   ai.js       computer opponent (plays through the same command API)
 server/   Node HTTP + WebSocket server: lobbies, one Sim per match
+test/     villager-engine tests and benchmark (headless)
 client/   browser: rendering (Three.js), HUD, input
 ```
 
 The simulation is **server-authoritative**: clients only send commands (`move`, `target`, `build`, `train`, ...) and receive delta-compressed snapshots 10 times a second (about 3 KB each). The client draws units about 130 ms in the past from a short buffer of snapshots, on a playback clock that follows the game speed and widens its delay when snapshots arrive unevenly, so motion stays smooth; units turn at a natural rate instead of snapping round.
 
 Movement: A* paths are straightened by line of sight, and units round corners and skip turning points they can already see past. A region map (which tiles can reach which) means a move to an unreachable spot heads for the nearest reachable tile, and villagers never pick a tree they cannot get to. A unit walking into a standing one makes it step aside off its line; villagers at work slip past each other instead of jamming at drop sites. A group order spreads the units into a formation at the destination: the front-most units take the front row and each row keeps its left-to-right order, so units don't cut across each other to reach their spots. Games against the computer run the very same simulation inside the browser, so single-player needs no server.
+
+**Villager engine** (`shared/villagers.js`, rendering-free, driven by the sim each tick):
+- *Interaction slots*: every work target has fixed standing spots (round a tree or mine tile, a ring round a carcass or fish, one in a field, along the walls of a foundation or drop site). A worker reserves a spot before it sets off; no two workers share one or stand within a body width of each other's. Reservations are checked lazily (a spot is held only while its holder exists and still points at it), so death, garrisoning, a new order or a depleted target free it at once; spots are re-checked whenever the tile grid changes.
+- *Allocation*: candidates of the same kind are scored by path distance (a Dijkstra field from the worker, capped at 24 tiles), path distance on to the drop site (a cached field per player and resource), workers already holding or heading to it, free spots and what is left. Workers keep their target unless another saves at least 4 seconds a trip. When everything nearby is fully manned they queue at the nearest one.
+- *Occupations*: lumberjack, miner, forager, farmer, shepherd, hunter, fisherman, builder and repairer, as states `go`, `work`, `carry`, `wait`. A trade only changes by itself if the player turns on auto jobs (`{c:'autojobs', on:true}`).
+- *Drop-off*: deposit points round each drop site, chosen by estimated travel time plus the carriers already heading there, re-checked every 3 seconds while far away.
+- *Movement*: easing in on arrival, local avoidance (swerve round standing people, keep right on a head-on meeting, follow people going the same way), workers at their spot hold their ground, paths planned once per goal. A stalled walk sidesteps, then re-routes with crowded tiles costing extra, then drops the spot (blocked for 10 seconds) and takes another.
+- `sim.legacyVillagers = true` switches back to the old gatherer for comparison.
 
 Graphics are fully procedural — no image or model files. Units and buildings are built from low-poly primitives merged into a few vertex-coloured meshes each; trees and ground clutter are instanced; the fog of war is a texture sampled by every world material; the water shader shows depth, foam and sun glints.
 
