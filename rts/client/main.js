@@ -361,6 +361,7 @@ class Game {
       if (Math.floor(f.t * 8) % 2) continue;
       const x = e.rx ?? e.x, z = e.rz ?? e.z;
       const p = s3d.toScreen(x, s3d.heightAt(x, z) + 0.3, z);
+      if (p.behind) continue;
       const r = e.kind === 'building' ? e.size * 14 : 16;
       c.strokeStyle = f.kind === 'enemy' ? '#ff5a4a' : f.kind === 'neutral' ? '#ffe27a' : '#7dff8a';
       c.lineWidth = 2;

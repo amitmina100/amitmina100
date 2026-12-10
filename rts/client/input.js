@@ -10,6 +10,13 @@ const EDGE_KEEP = 40; // leaving the page this close to an edge keeps scrolling
 const PAN_ACCEL = 9;  // how quickly scrolling eases in (per second; higher = snappier)
 const PAN_DECEL = 13; // and eases out when the cursor leaves the edge
 
+// Screen-space picking only trusts points that project inside the window: anything behind the
+// camera or just below the view projects far off screen with a huge on-screen size, which made
+// trees and units near the camera "catch" clicks anywhere (an army sent into the enemy base walked
+// back home instead).
+const MAX_PICK = 70; // px
+const offScreen = (p) => p.behind || p.x < -40 || p.y < -40 || p.x > window.innerWidth + 40 || p.y > window.innerHeight + 40;
+
 export class Input {
   constructor(game) {
     this.g = game;
@@ -81,8 +88,9 @@ export class Input {
       const y = s3d.heightAt(at.x, at.z);
       const p = s3d.toScreen(at.x, y + 0.45, at.z);
       const p2 = s3d.toScreen(at.x, y + 1.45, at.z);
+      if (offScreen(p)) continue;
       const scale = Math.abs(p.y - p2.y);
-      const r = Math.max(10, (UNITS[e.t].radius + 0.18) * scale * 1.3);
+      const r = Math.min(MAX_PICK, Math.max(10, (UNITS[e.t].radius + 0.18) * scale * 1.3));
       const d = Math.hypot(p.x - px, p.y - py);
       if (d < r && d < bd) { bd = d; best = e; }
     }
@@ -93,9 +101,10 @@ export class Input {
       const y = s3d.heightAt(e.x, e.z);
       const p = s3d.toScreen(e.x, y + e.size * 0.35, e.z);
       const p2 = s3d.toScreen(e.x, y + 1 + e.size * 0.35, e.z);
+      if (offScreen(p)) continue;
       const scale = Math.abs(p.y - p2.y);
       const d = Math.hypot(p.x - px, p.y - py);
-      if (d < e.size * 0.4 * scale && d < bd) { bd = d; best = e; }
+      if (d < Math.min(MAX_PICK * e.size, e.size * 0.4 * scale) && d < bd) { bd = d; best = e; }
     }
     if (best) return best;
     for (const e of w.ents.values()) {
@@ -112,8 +121,9 @@ export class Input {
       const y = s3d.heightAt(e.x, e.z);
       const p = s3d.toScreen(e.x, y + 1.0, e.z);
       const p2 = s3d.toScreen(e.x, y + 2.0, e.z);
+      if (offScreen(p)) continue;
       const d = Math.hypot(p.x - px, p.y - py);
-      if (d < Math.abs(p.y - p2.y) * 0.4 && d < bd) { bd = d; best = e; }
+      if (d < Math.min(MAX_PICK, Math.abs(p.y - p2.y) * 0.4) && d < bd) { bd = d; best = e; }
     }
     return best;
   }
@@ -190,7 +200,7 @@ export class Input {
     for (const e of w.ents.values()) {
       if (e.kind !== 'unit' || e.o !== w.you || !filter(e)) continue;
       const p = s3d.toScreen(e.rx, s3d.heightAt(e.rx, e.rz) + 0.4, e.rz);
-      if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) ids.push(e.id);
+      if (!offScreen(p) && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) ids.push(e.id);
     }
     return ids;
   }
