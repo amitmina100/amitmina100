@@ -22,17 +22,17 @@
   /* header + search */
   header .row { display:flex; align-items:center; gap:18px; padding:20px 0 16px; border-bottom:1px solid var(--line); }
   .logo { font:500 24px/1 Jost, Inter, sans-serif; letter-spacing:.17em; white-space:nowrap; }
-  form#f { flex:1; display:flex; align-items:center; gap:10px; min-width:0; }
-  .search { flex:1; display:flex; align-items:center; gap:10px; background:var(--soft); border-radius:2px; padding:0 14px; height:42px; min-width:0; border:1px solid transparent; }
-  .search:focus-within { border-color:var(--ink); background:#fff; }
-  .search input { border:0; background:none; flex:1; outline:none; min-width:0; font-size:14px; }
-  .upload { display:flex; align-items:center; gap:8px; border:1px solid var(--ink); border-radius:2px; height:42px; padding:0 12px; font-weight:500; font-size:13px; cursor:pointer; background:#fff; white-space:nowrap; }
-  .upload .thumb { width:22px; height:22px; display:flex; align-items:center; justify-content:center; background-size:cover; background-position:center; border-radius:2px; }
+  form#f { display:flex; align-items:stretch; gap:10px; max-width:860px; margin:0 auto; }
+  .search { flex:1; display:flex; align-items:center; gap:12px; background:#fff; border-radius:2px; padding:0 18px; height:64px; min-width:0; border:1.5px solid var(--ink); box-shadow:0 2px 10px rgba(0,0,0,.05); }
+  .search:focus-within { box-shadow:0 0 0 3px rgba(25,25,25,.12); }
+  .search input { border:0; background:none; flex:1; outline:none; min-width:0; font-size:17px; }
+  .upload { display:flex; align-items:center; gap:8px; border:1px solid var(--ink); border-radius:2px; height:64px; padding:0 18px; font-weight:500; font-size:14px; cursor:pointer; background:#fff; white-space:nowrap; }
+  .upload .thumb { width:26px; height:26px; display:flex; align-items:center; justify-content:center; background-size:cover; background-position:center; border-radius:2px; }
   .upload .thumb.has svg { display:none; }
   #image { display:none; }
-  #go { height:42px; padding:0 20px; border:0; border-radius:2px; background:var(--ink); color:#fff; font-weight:500; font-size:13px; cursor:pointer; white-space:nowrap; }
+  #go { height:64px; padding:0 28px; border:0; border-radius:2px; background:var(--ink); color:#fff; font-weight:500; font-size:15px; cursor:pointer; white-space:nowrap; }
   #go:disabled { background:#8a8a8a; cursor:default; }
-  form#f.drag .search { border:1px dashed var(--ink); background:#fff; }
+  form#f.drag .search { border-style:dashed; background:var(--soft); }
   .right { display:flex; align-items:center; gap:20px; font-size:13px; font-weight:500; white-space:nowrap; }
   .live { display:flex; align-items:center; gap:7px; }
   .live i { width:8px; height:8px; border-radius:50%; background:#bbb; }
@@ -41,21 +41,16 @@
 
 
   /* page head */
-  .crumb { font-size:12px; color:var(--muted); margin:30px 0 14px; }
-  .crumb span { margin:0 6px; color:#999; }
-  h1 { font:600 24px/1.25 Inter, sans-serif; letter-spacing:-.01em; margin:0; }
+  h1 { font:600 40px/1.15 Inter, sans-serif; letter-spacing:-.02em; margin:0; }
+  .hero { text-align:center; padding:72px 20px 56px; border-bottom:1px solid #ececec; margin-bottom:40px; }
+  .hero .sub { font-size:16px; color:#333; margin:14px auto 32px; max-width:620px; }
+  .hero .count { margin:16px 0 0; }
+  .rhead { margin-bottom:22px; }
+  .rhead h2 { font:600 22px/1.25 Inter, sans-serif; letter-spacing:-.01em; margin:0; }
+  .rhead p { font-size:13px; color:#333; margin:8px 0 0; }
   .count { font-size:13px; margin:10px 0 24px; color:#333; min-height:19px; }
   .count.err { color:var(--sale); }
 
-  .filters { display:flex; gap:10px; margin-bottom:26px; flex-wrap:wrap; }
-  .f { display:flex; align-items:center; gap:6px; border:1px solid var(--ink); border-radius:2px; height:38px; padding:0 12px; font-size:13px; background:#fff; position:relative; }
-  .f.active { background:var(--ink); color:#fff; }
-  .f select, .f input { border:0; background:transparent; outline:none; font-size:13px; cursor:pointer; color:inherit; }
-  .f select { appearance:none; -webkit-appearance:none; padding-right:16px; background:no-repeat right center / 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23191919' stroke-width='1.5'/%3E%3C/svg%3E"); }
-  .f.active select { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3C/svg%3E"); }
-  .f.active option { color:var(--ink); }
-  .f input { width:70px; cursor:text; }
-  .f input::placeholder { color:inherit; opacity:.6; }
 
   /* grid + cards */
   .grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:18px; }
@@ -121,19 +116,19 @@
     header .row { flex-wrap:wrap; gap:12px; padding:16px 0 12px; }
     .logo { font-size:20px; }
     .right { margin-left:auto; }
-    form#f { order:3; flex-basis:100%; flex-wrap:wrap; }
+    form#f { flex-wrap:wrap; }
+    .hero { padding:36px 20px 32px; }
+    .hero .sub { font-size:14.5px; margin:10px auto 22px; }
+    .search, .upload, #go { height:54px; }
     .search { flex-basis:100%; }
     .upload, #go { flex:1; justify-content:center; }
-      h1 { font-size:20px; }
+      h1 { font-size:27px; }
     .grid { grid-template-columns:repeat(2, 1fr); gap:12px; }
     .pick { grid-template-columns:1fr; }
     .pick .img { height:auto; aspect-ratio:3/4; min-height:0; }
     .how, .labels .list { grid-template-columns:1fr 1fr; }
     .how { grid-template-columns:1fr; }
-    .filters { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-    .f { min-width:0; overflow:hidden; }
-    .f select, .f input { flex:1; min-width:0; width:100%; }
-  }
+        }
 </style>
 </head>
 <body>
@@ -141,41 +136,36 @@
 <header class="wrap">
   <div class="row">
     <a class="logo" href="./">STYLE MATCH</a>
-    <form id="f">
-      <label class="search">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-        <input type="url" id="url" placeholder="Paste a product link from any brand" autocomplete="off">
-      </label>
-      <label class="upload" for="image" title="or drop a screenshot onto the search bar">
-        <span class="thumb" id="thumb"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/></svg></span>
-        <span id="upname">Upload photo</span>
-      </label>
-      <input type="file" id="image" accept="image/*">
-      <button id="go" type="submit">Find similar</button>
-    </form>
     <div class="right">
       <span class="live" id="live"><i></i><span id="livetxt">Connecting…</span></span>
     </div>
   </div>
 </header>
 
+<section class="hero wrap">
+  <h1>Love the look? Find it from another label.</h1>
+  <p class="sub">Paste a product link or upload a photo. We search independent Indian labels for pieces that look the same, often for less.</p>
+  <form id="f">
+    <label class="search">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input type="url" id="url" placeholder="Paste a product link from any brand" autocomplete="off">
+    </label>
+    <label class="upload" for="image" title="or drop a screenshot onto the search box">
+      <span class="thumb" id="thumb"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/></svg></span>
+      <span id="upname">Upload photo</span>
+    </label>
+    <input type="file" id="image" accept="image/*">
+    <button id="go" type="submit">Find similar</button>
+  </form>
+  <p class="count" id="status">You can also drop a screenshot onto the search box.</p>
+</section>
+
 <main class="wrap">
-  <div class="crumb" id="crumb">Home<span>/</span>Visual search</div>
-  <h1 id="h1">Love the look? Find it from another label.</h1>
-  <p class="count" id="status">Paste a product link or upload a photo. We search independent Indian labels for pieces that look the same, often for less.</p>
-  <div class="filters">
-    <label class="f" id="fcat">Category <select id="category"><option value="">Automatic</option></select></label>
-    <label class="f" id="fgen">For <select id="gender">
-      <option value="">Automatic</option><option value="women">Women</option>
-      <option value="men">Men</option><option value="any">Anyone</option></select></label>
-    <label class="f" id="fprice">Under ₹ <input type="number" id="max_price" min="0" step="100" placeholder="any"></label>
-    <label class="f">Sort <select disabled><option>Best match</option></select></label>
-  </div>
   <div id="out">
     <div class="how">
       <div><span class="eyebrow">Step 1</span><b>Spot it</b><p>Found something you love on a brand's site, Instagram or Pinterest? Copy the product link, or take a screenshot.</p></div>
       <div><span class="eyebrow">Step 2</span><b>Search</b><p>We read the photo (the cut, colour and print) and compare it with thousands of pieces from other labels.</p></div>
-      <div><span class="eyebrow">Step 3</span><b>Shop</b><p>Set a budget, pick your favourite match and buy it straight from the label's own store.</p></div>
+      <div><span class="eyebrow">Step 3</span><b>Shop</b><p>Pick your favourite match and buy it straight from the label's own store.</p></div>
     </div>
     <div class="labels" id="labels" hidden><h3>Labels we search</h3><div class="list" id="track"></div></div>
   </div>
@@ -204,7 +194,6 @@ let labelCount = 0;
     $("stat").textContent = `${d.brands.length} Indian labels, ${Math.round(d.products / 1000)}k pieces`;
     $("track").innerHTML = [...d.brands].sort((a, b) => a.localeCompare(b)).map(b => `<span>${esc(b)}</span>`).join("");
     $("labels").hidden = false;
-    for (const c of d.categories) $("category").insertAdjacentHTML("beforeend", `<option value="${c}">${nice(c).replace(/^./, m => m.toUpperCase())}</option>`);
     $("live").classList.add("on"); $("livetxt").textContent = "Engine live";
     $("go").disabled = false;
     if ($("status").dataset.waking) { $("status").textContent = INTRO; delete $("status").dataset.waking; }
@@ -222,13 +211,6 @@ let labelCount = 0;
   }
 })();
 
-// Filters: chips turn black when set, like active filters on a store.
-function syncChips() {
-  $("fcat").classList.toggle("active", !!$("category").value);
-  $("fgen").classList.toggle("active", !!$("gender").value);
-  $("fprice").classList.toggle("active", !!$("max_price").value);
-}
-["category", "gender", "max_price"].forEach(id => $(id).addEventListener("input", syncChips));
 
 function showFile(file) {
   const t = $("thumb");
@@ -265,7 +247,6 @@ form.addEventListener("submit", async e => {
   const file = $("image").files[0];
   if (!file && !$("url").value.trim()) { $("status").className = "count err"; $("status").textContent = "Paste a product link or add a photo first."; $("url").focus(); return; }
   if (file) fd.append("image", file); else fd.append("url", $("url").value.trim());
-  for (const k of ["max_price", "category", "gender"]) if ($(k).value) fd.append(k, $(k).value);
   fd.append("k", "10");
   $("go").disabled = true; $("status").className = "count"; $("status").textContent = "Searching…"; const before = $("out").innerHTML; $("out").innerHTML = skeleton();
   const t = performance.now();
@@ -276,9 +257,8 @@ form.addEventListener("submit", async e => {
     const q = d.query, R = d.results;
     const qimg = file ? URL.createObjectURL(file) : thumb(q.image_url);
     const labels = new Set(R.map(x => x.brand_name)).size;
-    $("crumb").innerHTML = `Home<span>/</span>${esc(q.gender ? q.gender.replace(/^./, m => m.toUpperCase()) : "Search")}<span>/</span>${esc(cap(q.category))}<span>/</span>Similar to ${esc(q.brand_name || "your photo")}`;
-    $("h1").textContent = q.title ? `Similar to: ${q.title}` : "Similar to your photo";
-    $("status").textContent = `${R.length} matches from ${labels} other label${labels === 1 ? "" : "s"} · ${d.candidates.toLocaleString("en-IN")} pieces compared in ${((performance.now() - t) / 1000).toFixed(1)}s`;
+    $("status").textContent = "";
+    const summary = `${R.length} matches from ${labels} other label${labels === 1 ? "" : "s"} · ${d.candidates.toLocaleString("en-IN")} pieces compared in ${((performance.now() - t) / 1000).toFixed(1)}s`;
     // Scores aren't comparable across searches, so "weaker" is relative to this search's best match.
     const best = R.length ? R[0].similarity : 0;
     const guessed = q.category_guessed_confidence != null ? ` (guessed, ${Math.round(q.category_guessed_confidence * 100)}%)` : "";
@@ -314,8 +294,10 @@ form.addEventListener("submit", async e => {
           <div class="meta">Shop at <b>${esc(it.brand_name)}</b></div>
         </div></a>`;
     }).join("");
-    $("out").innerHTML = `<div class="grid">${pick}${cards || `<div class="empty">No matches yet. Try a higher budget or another category.</div>`}</div>
+    $("out").innerHTML = `<div class="rhead"><h2>${esc(q.title ? "Similar to: " + q.title : "Similar to your photo")}</h2><p>${esc(summary)}</p></div>
+      <div class="grid">${pick}${cards || `<div class="empty">No close matches yet. Try another photo of the piece.</div>`}</div>
       ${R.length ? `<p class="legend">Match % is how alike the photos look (100% = identical). Around 80% and above is a strong match; faded pieces are clearly weaker than the best one.</p>` : ""}`;
+    $("out").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (err) {
     $("out").innerHTML = before;
     $("status").className = "count err"; $("status").textContent = err.message;
