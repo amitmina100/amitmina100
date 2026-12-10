@@ -139,7 +139,7 @@ export class Views {
     this.views.set(e.id, v);
   }
 
-  // The Town Center is a camp of tents in the Dawn Age and a castle from the Iron Age on.
+  // The Town Center is a camp of tents in the Dark Age and a castle from the Feudal Age on.
   variantOf(e) {
     return e.t === 'town_center' && (this.world.players[e.o]?.age || 0) === 0 ? 'town_center_dawn' : null;
   }

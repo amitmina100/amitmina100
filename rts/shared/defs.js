@@ -9,7 +9,7 @@ export const MAX_QUEUE = 5;
 export const RES = ['food', 'wood', 'gold', 'stone'];
 export const START_RES = { food: 200, wood: 200, gold: 100, stone: 150 };
 
-export const AGES = ['Dawn Age', 'Iron Age'];
+export const AGES = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
 
 export const PLAYER_COLORS = ['#2f6fe0', '#d23a32', '#e3b72a', '#3aa655'];
 
@@ -42,7 +42,7 @@ export const UNITS = {
   },
   knight: {
     name: 'Knight', icon: '🐎', hp: 110, speed: 3.4, atk: 10, range: 0.5, cd: 1.6,
-    armor: [2, 2], los: 7, radius: 0.48, cost: { food: 60, gold: 75 }, time: 18,
+    armor: [2, 2], los: 7, radius: 0.48, cost: { food: 60, gold: 75 }, time: 18, age: 2,
     cls: ['cavalry'], bonus: { archer: 4 }, desc: 'Fast, heavy cavalry. Hunts archers.',
   },
 };
@@ -74,7 +74,7 @@ export const BUILDINGS = {
   town_center: {
     name: 'Town Center', icon: '🏰', size: 4, hp: 2400, armor: [3, 8], los: 9, pop: 5,
     cost: { wood: 275, stone: 100 }, time: 120, drop: ['food', 'wood', 'gold', 'stone'],
-    trains: ['villager'], research: ['iron_age', 'wheelbarrow'],
+    trains: ['villager'], research: ['feudal_age', 'castle_age', 'imperial_age', 'wheelbarrow'],
     attack: { atk: 5, range: 7, cd: 2 }, garrison: 15, buildable: false,
     desc: 'Trains villagers, accepts all resources and advances your age. Ring the Town Bell (B) to shelter villagers inside: each one adds an arrow.',
   },
@@ -103,17 +103,17 @@ export const BUILDINGS = {
   },
   barracks: {
     name: 'Barracks', icon: '🛡️', size: 3, hp: 1200, armor: [1, 7], los: 5,
-    cost: { wood: 150 }, time: 30, trains: ['swordsman', 'spearman'], research: ['forging'],
+    cost: { wood: 150 }, time: 30, trains: ['swordsman', 'spearman'], research: ['forging', 'chain_mail', 'blast_furnace'],
     desc: 'Trains infantry.',
   },
   archery_range: {
     name: 'Archery Range', icon: '🎯', size: 3, hp: 1200, armor: [1, 7], los: 5, age: 1,
-    cost: { wood: 175 }, time: 30, trains: ['archer'], research: ['fletching'],
+    cost: { wood: 175 }, time: 30, trains: ['archer'], research: ['fletching', 'bodkin_arrow', 'bracer'],
     desc: 'Trains archers.',
   },
   stable: {
     name: 'Stable', icon: '🐴', size: 3, hp: 1200, armor: [1, 7], los: 5, age: 1,
-    cost: { wood: 175 }, time: 30, trains: ['scout', 'knight'], desc: 'Trains cavalry.',
+    cost: { wood: 175 }, time: 30, trains: ['scout', 'knight'], research: ['barding'], desc: 'Trains cavalry.',
   },
   tower: {
     name: 'Watch Tower', icon: '🗼', size: 2, hp: 900, armor: [2, 7], los: 10, age: 1,
@@ -132,7 +132,8 @@ export const BUILD_MENU = {
 // Train hotkeys: C for a building's first unit, S for its second (shift = 5 at once).
 export const TRAIN_KEYS = ['C', 'S', 'V', 'X'];
 export const TECH_KEYS = {
-  iron_age: 'A', wheelbarrow: 'W', double_axe: 'D', crop_rotation: 'C', gold_mining: 'D', forging: 'F', fletching: 'F',
+  feudal_age: 'A', castle_age: 'A', imperial_age: 'A', wheelbarrow: 'W', double_axe: 'D', crop_rotation: 'C', gold_mining: 'D',
+  forging: 'F', fletching: 'F', chain_mail: 'R', bodkin_arrow: 'R', barding: 'R', blast_furnace: 'U', bracer: 'U',
 };
 
 export const RESOURCES = {
@@ -147,9 +148,18 @@ export const GATHER_RATE = { wood: 0.65, food: 0.7, farm: 0.6, hunt: 0.9, gold: 
 export const BUILD_RATE = 1; // seconds of build time contributed per second per villager
 
 export const TECHS = {
-  iron_age: {
-    name: 'Advance to Iron Age', icon: '👑', cost: { food: 400, gold: 100 }, time: 40,
-    desc: 'Unlocks the Archery Range, Stable, Watch Tower and new upgrades.',
+  // Ages: each advance sets the player's age to `advance`; only the next one is offered.
+  feudal_age: {
+    name: 'Advance to Feudal Age', icon: '🏯', cost: { food: 400, gold: 100 }, time: 40, advance: 1,
+    desc: 'Unlocks the Archery Range, Stable (Scout), Watch Tower, Forging and Fletching.',
+  },
+  castle_age: {
+    name: 'Advance to Castle Age', icon: '🏰', cost: { food: 800, gold: 200 }, time: 60, age: 1, advance: 2,
+    desc: 'Unlocks the Knight, Chain Mail, Bodkin Arrow and Barding.',
+  },
+  imperial_age: {
+    name: 'Advance to Imperial Age', icon: '👑', cost: { food: 1000, gold: 800 }, time: 80, age: 2, advance: 3,
+    desc: 'Unlocks Blast Furnace and Bracer.',
   },
   wheelbarrow: {
     name: 'Wheelbarrow', icon: '🛒', cost: { food: 150, wood: 50 }, time: 25,
@@ -173,6 +183,26 @@ export const TECHS = {
   },
   fletching: {
     name: 'Fletching', icon: '🪶', cost: { food: 100, gold: 50 }, time: 25, age: 1,
+    desc: 'Archers and towers get +1 attack and +1 range.',
+  },
+  chain_mail: {
+    name: 'Chain Mail', icon: '⛓️', cost: { food: 200, gold: 100 }, time: 35, age: 2,
+    desc: 'Infantry get +1 armour against melee and +1 against arrows.',
+  },
+  bodkin_arrow: {
+    name: 'Bodkin Arrow', icon: '🎯', cost: { food: 200, gold: 100 }, time: 35, age: 2,
+    desc: 'Archers and towers get +1 attack and +1 range.',
+  },
+  barding: {
+    name: 'Barding', icon: '🛡️', cost: { food: 250, gold: 150 }, time: 40, age: 2,
+    desc: 'Cavalry get +1 armour against melee and +1 against arrows.',
+  },
+  blast_furnace: {
+    name: 'Blast Furnace', icon: '🔥', cost: { food: 275, gold: 225 }, time: 50, age: 3,
+    desc: 'Infantry and cavalry get +2 attack.',
+  },
+  bracer: {
+    name: 'Bracer', icon: '🏹', cost: { food: 300, gold: 200 }, time: 50, age: 3,
     desc: 'Archers and towers get +1 attack and +1 range.',
   },
 };

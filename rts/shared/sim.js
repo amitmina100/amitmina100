@@ -200,16 +200,28 @@ export class Sim {
     return s;
   }
   carryCap(u) { return UNITS.villager.carry + (this.hasTech(u.owner, 'wheelbarrow') ? 3 : 0); }
+  // +1 attack and range for archers and towers per archery upgrade
+  archery(owner) { return ['fletching', 'bodkin_arrow', 'bracer'].filter((t) => this.hasTech(owner, t)).length; }
   attackOf(u) {
     const def = UNITS[u.type];
     let a = def.atk;
-    if (this.hasTech(u.owner, 'forging') && (def.cls.includes('infantry') || def.cls.includes('cavalry'))) a += 1;
-    if (this.hasTech(u.owner, 'fletching') && def.cls.includes('archer')) a += 1;
+    if (def.cls.includes('infantry') || def.cls.includes('cavalry')) {
+      if (this.hasTech(u.owner, 'forging')) a += 1;
+      if (this.hasTech(u.owner, 'blast_furnace')) a += 2;
+    }
+    if (def.cls.includes('archer')) a += this.archery(u.owner);
     return a;
   }
   rangeOf(u) {
     const def = UNITS[u.type];
-    return def.range + (def.ranged && this.hasTech(u.owner, 'fletching') ? 1 : 0);
+    return def.range + (def.ranged ? this.archery(u.owner) : 0);
+  }
+  // armour from Chain Mail (infantry) and Barding (cavalry), against melee and arrows alike
+  armorBonus(t) {
+    if (t.kind !== 'unit' || t.owner < 0) return 0;
+    const cls = UNITS[t.type].cls;
+    return (cls.includes('infantry') && this.hasTech(t.owner, 'chain_mail') ? 1 : 0) +
+      (cls.includes('cavalry') && this.hasTech(t.owner, 'barding') ? 1 : 0);
   }
   gatherRate(u, res, farm, hunt) {
     let r = farm ? GATHER_RATE.farm : hunt ? GATHER_RATE.hunt : GATHER_RATE[res];
@@ -271,7 +283,7 @@ export class Sim {
         const ud = UNITS[c.type];
         if (!b || b.owner !== pid || b.kind !== 'building' || b.built < 1 || !ud) break;
         const bd = BUILDINGS[b.type];
-        if (!bd.trains || !bd.trains.includes(c.type)) break;
+        if (!bd.trains || !bd.trains.includes(c.type) || p.age < (ud.age || 0)) break;
         const n = Math.max(1, Math.min(MAX_QUEUE, c.n | 0 || 1));
         for (let k = 0; k < n; k++) {
           if (b.queue.length >= MAX_QUEUE || !canAfford(p.res, ud.cost)) break;
@@ -784,7 +796,7 @@ export class Sim {
   damage(owner, srcId, t, atk, ranged, bonus) {
     if (t.hp <= 0) return;
     const tdef = defOf(t.type);
-    const armor = tdef.armor ? tdef.armor[ranged ? 1 : 0] : 0;
+    const armor = (tdef.armor ? tdef.armor[ranged ? 1 : 0] : 0) + this.armorBonus(t);
     let extra = 0;
     if (bonus) {
       const cls = t.kind === 'building' ? ['building'] : tdef.cls;
@@ -1143,7 +1155,7 @@ export class Sim {
           } else {
             p.techs.add(item.type);
             p.researching.delete(item.type);
-            if (item.type === 'iron_age') p.age = 1;
+            if (TECHS[item.type].advance) p.age = TECHS[item.type].advance;
             this.events.push({ e: 'tech', p: b.owner, t: item.type });
           }
         }
@@ -1152,7 +1164,7 @@ export class Sim {
     if (def.attack) {
       if (b.cd > 0) b.cd -= DT;
       if (b.cd <= 0) {
-        const fl = this.hasTech(b.owner, 'fletching') ? 1 : 0;
+        const fl = this.archery(b.owner);
         const en = this.findEnemy(b, def.attack.range + fl, false);
         if (en) {
           b.cd = def.attack.cd;

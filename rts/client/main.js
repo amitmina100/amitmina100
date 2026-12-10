@@ -163,10 +163,10 @@ class Game {
   onEvent(ev) {
     const w = this.world, me = w.you;
     if (ev.e === 'tech' && ev.p === me) {
-      if (ev.t === 'iron_age') { this.hud.notify('You have advanced to the Iron Age!', 'good'); audio.play('fanfare'); }
+      if (TECHS[ev.t].advance) { this.hud.notify(`You have advanced to the ${AGES[TECHS[ev.t].advance]}!`, 'good'); audio.play('fanfare'); }
       else { this.hud.notify(`${TECHS[ev.t].name} researched`, 'good'); sound('done'); }
-    } else if (ev.e === 'tech' && ev.t === 'iron_age') {
-      this.hud.notify(`${w.players[ev.p].name} has reached the Iron Age`);
+    } else if (ev.e === 'tech' && TECHS[ev.t].advance) {
+      this.hud.notify(`${w.players[ev.p].name} has reached the ${AGES[TECHS[ev.t].advance]}`);
     } else if (ev.e === 'built') {
       const b = w.ents.get(ev.i);
       if (b && b.o === me && w.tick > 5) { this.hud.notify(`${BUILDINGS[b.t].name} completed`); audio.play('complete'); }

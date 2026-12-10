@@ -41,7 +41,11 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
 - **Waypoints**: hold **Shift** and right-click to drop flags on the map (on the minimap too). The selected units follow the flags in order, and a dashed trail shows the route. Shift with attack-move queues fighting legs.
 - **Auto-explore**: select a Scout (or any soldier) and press **X**. It keeps riding to land you haven't seen, working outwards from home and keeping clear of enemy towers and Town Centers, then rides back when the map is fully explored.
 - **Town Bell**: select the Town Center and press **B**. Every villager runs into the nearest Town Center (room for 15) or Watch Tower (room for 5), dropping off what they carry. Each unit inside adds an arrow to the building's volley and slowly heals. Press **B** again for the all clear: they come out and go back to the job they left. **U** empties a building; **Alt + right-click** a Town Center or tower garrisons the selected units.
-- Advance to the **Iron Age** at the Town Center to unlock archers, knights, towers and new upgrades.
+- Four ages, advanced at the Town Center:
+  - **Dark Age**: villagers, Barracks (Swordsman, Spearman).
+  - **Feudal Age** (400 food, 100 gold): Archery Range (Archer), Stable (Scout), Watch Tower, Forging, Fletching.
+  - **Castle Age** (800 food, 200 gold): Knight, Chain Mail (infantry armour), Bodkin Arrow (archers and towers), Barding (cavalry armour).
+  - **Imperial Age** (1000 food, 800 gold): Blast Furnace (+2 infantry and cavalry attack), Bracer (archers and towers).
 - Camera: move the mouse to a screen edge (scrolling eases in and out, and goes faster the closer the cursor is to the edge; it keeps going if the cursor slips past the edge of the page), arrow keys or middle-drag; mouse wheel to zoom (glides smoothly). On a slow machine the game turns the extra lighting off by itself to keep scrolling smooth.
 - Several monitors? Click the 🖱 button (top right, or Menu > Keep mouse in game) to keep the cursor inside the game so it can't slide onto another screen. The game then draws its own cursor. Esc releases the mouse (right-click cancels building placement instead), and with the option on, the next click on the map locks it again. Full screen (⛶ or F11) takes the lock too.
 - **H** town center (again to cycle) · **.** next idle villager · **,** next idle military unit · **Ctrl+1–9** set a group, **1–9** recall it (twice to jump) · **Space** centre on selection · **Esc** menu.
@@ -88,7 +92,7 @@ python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a
 .venv/bin/python art/blender/props.py        # prop library: crates, barrels, carts, logs, rocks, bushes, ferns, reeds... -> public/models/props.json
 .venv/bin/python art/blender/catalog.py public/models/props.json props.png   # labelled catalogue sheet of a library
 .venv/bin/python art/blender/house.py        # -> public/models/house.json
-.venv/bin/python art/blender/buildings.py    # town center (Dawn Age camp + Iron Age castle), mill, camps, farm, barracks, range, stable, tower
+.venv/bin/python art/blender/buildings.py    # town center (Dark Age camp + castle from the Feudal Age), mill, camps, farm, barracks, range, stable, tower
 .venv/bin/python art/blender/units.py        # villager (+ villager_b, villager_f looks), swordsman, spearman, archer
 .venv/bin/python art/blender/cavalry.py      # scout and knight: horse + rider rig, gallop/attack/idle
 .venv/bin/python art/blender/preview.py public/models/house.json preview.png   # Cycles render
@@ -107,7 +111,7 @@ The sound effects in `public/sounds` are original clips generated with the [Elev
 - Gathering sounds play as each tool lands: axe, pick, hoe, berry bush, hammer.
 - Combat sounds: sword, spear and boar hits; bowstrings, and arrows landing.
 - Deaths, building collapses, sheep, boar and horses.
-- Alerts: the Town Bell, an alarm horn when you're attacked, and a fanfare when you reach the Iron Age.
+- Alerts: the Town Bell, an alarm horn when you're attacked, and a fanfare when you reach a new age.
 - A wind-and-birds ambient loop runs under everything.
 
 Sounds in the world are louder near the centre of the view and panned left and right. Off-screen sounds are silent, and each sound is rate-limited so big fights stay readable. Menu → Sound turns everything off.

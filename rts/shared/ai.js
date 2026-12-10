@@ -4,9 +4,13 @@
 import { UNITS, BUILDINGS, TECHS, RESOURCES, canAfford } from './defs.js';
 
 const RATIOS = [
-  { food: 0.5, wood: 0.4, gold: 0.1, stone: 0 },        // Dawn Age
-  { food: 0.42, wood: 0.3, gold: 0.22, stone: 0.06 },   // Iron Age
+  { food: 0.5, wood: 0.4, gold: 0.1, stone: 0 },        // Dark Age
+  { food: 0.42, wood: 0.3, gold: 0.22, stone: 0.06 },   // Feudal Age
+  { food: 0.42, wood: 0.24, gold: 0.3, stone: 0.04 },   // Castle Age
+  { food: 0.4, wood: 0.22, gold: 0.34, stone: 0.04 },   // Imperial Age
 ];
+// next age: the tech, how many villagers first, and the building that must stand
+const NEXT_AGE = [['feudal_age', 18, 'barracks'], ['castle_age', 26, 'archery_range'], ['imperial_age', 30, 'stable']];
 
 export class AI {
   constructor(sim, pid) {
@@ -86,7 +90,7 @@ export class AI {
     }
     if (p.age >= 1) {
       if (!all('archery_range').length && res.wood >= 175) this.build('archery_range', this.home.x, this.home.z, 8, mine.vils);
-      else if (!all('stable').length && res.wood >= 175 && all('archery_range').length) this.build('stable', this.home.x, this.home.z, 8, mine.vils);
+      else if (!all('stable').length && res.wood >= 175 && all('archery_range').length && p.age >= 2) this.build('stable', this.home.x, this.home.z, 8, mine.vils);
       else if (all('barracks').length < 2 && vilN >= 26 && res.wood >= 250) this.build('barracks', this.home.x, this.home.z, 9, mine.vils);
     }
 
@@ -101,8 +105,10 @@ export class AI {
     }
 
     // --- research ---
-    if (tc && tc.built >= 1 && p.age === 0 && !p.researching.has('iron_age') && vilN >= 18 && canAfford(res, TECHS.iron_age.cost) && done('barracks').length) {
-      this.cmd({ c: 'research', id: tc.id, tech: 'iron_age' });
+    const next = NEXT_AGE[p.age];
+    const agingUp = next && p.researching.has(next[0]);
+    if (tc && tc.built >= 1 && next && !agingUp && vilN >= next[1] && canAfford(res, TECHS[next[0]].cost) && done(next[2]).length) {
+      this.cmd({ c: 'research', id: tc.id, tech: next[0] });
     }
     const tryTech = (bt, tech, buffer = 50) => {
       const b = done(bt)[0];
@@ -118,10 +124,15 @@ export class AI {
       tryTech('barracks', 'forging', 100);
       tryTech('archery_range', 'fletching', 100);
       tryTech('mining_camp', 'gold_mining', 150);
+      tryTech('barracks', 'chain_mail', 150);
+      tryTech('archery_range', 'bodkin_arrow', 150);
+      tryTech('stable', 'barding', 150);
+      tryTech('barracks', 'blast_furnace', 200);
+      tryTech('archery_range', 'bracer', 200);
     }
 
     // --- military production ---
-    const reserve = p.age === 0 && !p.researching.has('iron_age') && vilN >= 16 ? { food: 400, gold: 100 } : {};
+    const reserve = next && !agingUp && vilN >= next[1] - 2 && done(next[2]).length ? TECHS[next[0]].cost : {};
     const spare = (cost) => canAfford(res, Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, v + (reserve[k] || 0)])));
     const enemyKnights = s.units.filter((u) => u.owner !== this.pid && u.type === 'knight').length;
     for (const b of done('barracks')) {
@@ -130,7 +141,7 @@ export class AI {
       if (spare(UNITS[pick].cost)) this.cmd({ c: 'train', id: b.id, type: pick });
     }
     for (const b of done('archery_range')) if (b.queue.length < 2 && spare(UNITS.archer.cost)) this.cmd({ c: 'train', id: b.id, type: 'archer' });
-    for (const b of done('stable')) if (b.queue.length < 2 && spare(UNITS.knight.cost)) this.cmd({ c: 'train', id: b.id, type: 'knight' });
+    for (const b of done('stable')) if (p.age >= 2 && b.queue.length < 2 && spare(UNITS.knight.cost)) this.cmd({ c: 'train', id: b.id, type: 'knight' });
 
     // --- rebalance when one resource piles up while another runs dry ---
     if ((s.tickN / 10) % 6 === 0) {
