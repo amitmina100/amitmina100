@@ -3,6 +3,7 @@
 import { audio } from '../audio.js';
 import * as THREE from 'three';
 import { createUnit, createBuilding, createResource, createCarcass, createWallLink } from './models.js';
+import { hasSprite, createSprite } from './sprites.js';
 import { UNITS, BUILDINGS, RESOURCES, HUNT } from '../../shared/defs.js';
 import { WATER_LEVEL } from '../../shared/map.js';
 
@@ -124,6 +125,12 @@ export class Views {
       else if (BUILDINGS[e.t].wall) y = this.s3d.heightAt(e.x, e.z) - 0.04; // walls follow the ground, joined to their neighbours below
       else if (e.o === 1) group.rotation.y = Math.PI; // face the centre-ish
       group.position.set(e.x, y + 0.02, e.z);
+      // development toggle (?sprites=1): the finished building is drawn from a pre-rendered sprite
+      if (hasSprite(variant)) {
+        parts.sprite = createSprite(variant, this.color(e.o), this.s3d.cam.yaw, group.rotation.y);
+        parts.sprite.visible = false;
+        group.add(parts.sprite);
+      }
       scene.add(group);
       v = { e, group, parts, built: -1, variant, bare: false };
       if (BUILDINGS[e.t].wall) { this.views.set(e.id, v); this.wallAt.set(e.tz * this.world.size + e.tx, e.id); this.relinkAround(e.tx, e.tz); }
@@ -346,7 +353,8 @@ export class Views {
           v.built = e.b;
           v.parts.main.scale.y = Math.max(0.06, b);
           if (v.links) v.links.scale.y = v.parts.main.scale.y;
-          v.parts.main.visible = b > 0;
+          v.parts.main.visible = b > 0 && !(v.parts.sprite && b >= 1);
+          if (v.parts.sprite) v.parts.sprite.visible = b >= 1;
           v.parts.scaffold.visible = b < 1;
           if (v.parts.dressing) for (const o of v.parts.dressing) o.visible = b >= 1;
         }

@@ -13,6 +13,7 @@ import { Input } from './input.js';
 import { LocalConnection, NetConnection } from './net.js';
 import { renderHotkeys } from './hotkeys.js';
 import { loadAssets } from './render/assets.js';
+import { loadSprites } from './render/sprites.js';
 import { loadGround } from './render/ground.js';
 import { setGraphicsHigh } from './render/post.js';
 import { MouseLock } from './mouselock.js';
@@ -431,7 +432,7 @@ let conn = null, game = null;
 let pendingSnaps = [];
 async function startGame(info) {
   $('menu-msg').textContent = 'Loading models…';
-  await Promise.all([loadAssets(), loadGround()]);
+  await Promise.all([loadAssets(), loadGround(), loadSprites()]);
   $('screens').classList.add('hidden');
   game = new Game(conn, info);
   window.__game = game;
@@ -569,6 +570,7 @@ export function hideHotkeys() {
 }
 
 initMenu();
+loadSprites();
 loadAssets(); // start downloading models and textures while the player is in the menu
 loadGround();
 
