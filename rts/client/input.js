@@ -1,5 +1,6 @@
 // Mouse and keyboard: selection, orders, building placement, camera.
 
+import { lacking } from './hud.js';
 import { UNITS, BUILDINGS, canAfford } from '../shared/defs.js';
 import { createGhost } from './render/models.js';
 import { showHotkeys, hideHotkeys, hotkeysOpen } from './main.js';
@@ -280,7 +281,7 @@ export class Input {
     const me = w.me();
     const def = BUILDINGS[this.mode.btype];
     if (!w.canPlace(this.mode.btype, spot.tx, spot.tz)) { this.g.hud.notify("Can't build there", 'warn'); this.g.sound('error'); return; }
-    if (!canAfford({ food: me.res[0], wood: me.res[1], gold: me.res[2], stone: me.res[3] }, def.cost)) { this.g.hud.notify('Not enough resources', 'warn'); this.g.sound('error'); return; }
+    if (!canAfford({ food: me.res[0], wood: me.res[1], gold: me.res[2], stone: me.res[3] }, def.cost)) { this.g.hud.notify(lacking({ food: me.res[0], wood: me.res[1], gold: me.res[2], stone: me.res[3] }, def.cost), 'warn'); this.g.sound('error'); return; }
     const vils = this.g.selectedEnts().filter((u) => u.t === 'villager' && u.o === w.you);
     if (!vils.length) { this.cancelMode(); return; }
     this.g.send({ c: 'build', type: this.mode.btype, tx: spot.tx, tz: spot.tz, ids: vils.map((v) => v.id) });
@@ -309,7 +310,7 @@ export class Input {
     const tiles = this.wallTiles().filter(([x, z]) => w.canPlace(type, x, z));
     this.mode.start = null;
     if (!tiles.length) { this.g.hud.notify("Can't build there", 'warn'); this.g.sound('error'); return; }
-    if (!canAfford({ food: me.res[0], wood: me.res[1], gold: me.res[2], stone: me.res[3] }, def.cost)) { this.g.hud.notify('Not enough resources', 'warn'); this.g.sound('error'); return; }
+    if (!canAfford({ food: me.res[0], wood: me.res[1], gold: me.res[2], stone: me.res[3] }, def.cost)) { this.g.hud.notify(lacking({ food: me.res[0], wood: me.res[1], gold: me.res[2], stone: me.res[3] }, def.cost), 'warn'); this.g.sound('error'); return; }
     const vils = this.g.selectedEnts().filter((u) => u.t === 'villager' && u.o === w.you);
     if (!vils.length) { this.cancelMode(); return; }
     const afford = Math.floor(me.res[1] / (def.cost.wood || 1));

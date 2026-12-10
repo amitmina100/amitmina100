@@ -5,6 +5,12 @@ import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_KEY, BUILD_
 const $ = (id) => document.getElementById(id);
 const RES_KEYS = ['food', 'wood', 'gold', 'stone'];
 
+// What is missing to pay for a cost, e.g. "Need 40 more food and 15 more gold"; null if affordable.
+export function lacking(res, cost) {
+  const short = Object.entries(cost || {}).filter(([r, n]) => (res[r] || 0) < n).map(([r, n]) => `${Math.ceil(n - (res[r] || 0))} more ${r}`);
+  return short.length ? 'Need ' + short.join(' and ') : null;
+}
+
 export class HUD {
   constructor(game) {
     this.g = game;
@@ -161,7 +167,7 @@ export class HUD {
             const d = BUILDINGS[type];
             const locked = me.age < (d.age || 0);
             btns.push({
-              icon: d.icon, img: `./icons/${type}.png`, key, label: d.name, cost: d.cost, locked, disabled: locked || !canAfford(res, d.cost),
+              icon: d.icon, img: `./icons/${type}.png`, key, label: d.name, cost: d.cost, locked, disabled: locked || !canAfford(res, d.cost), why: lacking(res, d.cost),
               tip: `${d.name}${locked ? ` (requires ${AGES[d.age]})` : ''}`, desc: d.desc,
               run: () => { this.page = null; this.g.input.startPlacing(type); }, slot,
             });
@@ -195,7 +201,7 @@ export class HUD {
       const u = UNITS[currentType(t, has)], ucost = unitCost(currentType(t, has), has);
       const qfull = (b.q || []).length >= MAX_QUEUE;
       const uLocked = me.age < (UNITS[t].age || 0);
-      btns.push({ icon: u.icon, key: TRAIN_KEYS[ki++], label: u.name, cost: ucost, locked: uLocked, disabled: qfull || uLocked || !canAfford(res, ucost), tip: `Train ${u.name}${uLocked ? ` (requires ${AGES[u.age]})` : ''}`, desc: u.desc + ' Shift-click (or Shift + key) to queue 5.', run: (ev) => this.g.send({ c: 'train', id: b.id, type: t, n: ev?.shiftKey ? 5 : 1 }), count: (b.q || []).filter((q) => q === t).length });
+      btns.push({ icon: u.icon, key: TRAIN_KEYS[ki++], label: u.name, cost: ucost, locked: uLocked, disabled: qfull || uLocked || !canAfford(res, ucost), why: qfull ? `The queue is full (${MAX_QUEUE} at a time)` : lacking(res, ucost), tip: `Train ${u.name}${uLocked ? ` (requires ${AGES[u.age]})` : ''}`, desc: u.desc + ' Shift-click (or Shift + key) to queue 5.', run: (ev) => this.g.send({ c: 'train', id: b.id, type: t, n: ev?.shiftKey ? 5 : 1 }), count: (b.q || []).filter((q) => q === t).length });
     }
     let ri = 0;
     for (const t of d.research || []) {
@@ -208,7 +214,7 @@ export class HUD {
       // research from a later age stays hidden until you reach it
       if (me.age < (td.age || 0)) continue;
       const busy = me.researching.includes(t);
-      btns.push({ icon: td.icon, key: TECH_KEYS[t], label: td.name, cost: td.cost, disabled: busy || !canAfford(res, td.cost), tip: td.name + (busy ? ' (researching)' : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
+      btns.push({ icon: td.icon, key: TECH_KEYS[t], label: td.name, cost: td.cost, disabled: busy || !canAfford(res, td.cost), why: busy ? `${td.name} is already being researched` : lacking(res, td.cost), tip: td.name + (busy ? ' (researching)' : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
     }
     if (d.market && me.prices) {
       // AoE2 market: buy on the top row, sell below; prices move with every trade
@@ -216,8 +222,8 @@ export class HUD {
       RES.forEach(([r, icon, ri, key], i) => {
         const price = me.prices[i];
         const buy = Math.round(price * 1.3), sell = Math.round(price * 0.7);
-        btns.push({ icon, key, label: `Buy ${r}`, cost: { gold: buy }, disabled: res.gold < buy, tip: `Buy 100 ${r} for ${buy} gold`, desc: 'Each purchase raises the price.', run: () => this.g.send({ c: 'trade', id: b.id, res: r, buy: true }), slot: 5 + i });
-        btns.push({ icon, key: 'Shift+' + key, label: `Sell ${r}`, disabled: me.res[ri] < 100, tip: `Sell 100 ${r} for ${sell} gold`, desc: 'Shift + key. Each sale lowers the price.', run: () => this.g.send({ c: 'trade', id: b.id, res: r, buy: false }), slot: 10 + i, sell: true });
+        btns.push({ icon, key, label: `Buy ${r}`, cost: { gold: buy }, disabled: res.gold < buy, why: lacking(res, { gold: buy }), tip: `Buy 100 ${r} for ${buy} gold`, desc: 'Each purchase raises the price.', run: () => this.g.send({ c: 'trade', id: b.id, res: r, buy: true }), slot: 5 + i });
+        btns.push({ icon, key: 'Shift+' + key, label: `Sell ${r}`, disabled: me.res[ri] < 100, why: `You need 100 ${r} to sell`, tip: `Sell 100 ${r} for ${sell} gold`, desc: 'Shift + key. Each sale lowers the price.', run: () => this.g.send({ c: 'trade', id: b.id, res: r, buy: false }), slot: 10 + i, sell: true });
       });
     }
     if (b.t === 'town_center') {
@@ -270,8 +276,10 @@ export class HUD {
 
   press(b, ev) {
     if (b.locked) { this.notify(b.tip, 'warn'); return; }
-    if (b.disabled && b.cost) { this.notify('Not enough resources', 'warn'); this.g.sound?.('error'); return; }
-    if (b.disabled) return;
+    if (b.disabled) { // say why: a full queue or a research under way is not a lack of resources
+      if (b.why) { this.notify(b.why, 'warn'); this.g.sound?.('error'); }
+      return;
+    }
     this.g.sound?.('click');
     b.run(ev);
   }

@@ -4,7 +4,7 @@ export const TICK_RATE = 20;
 export const DT = 1 / TICK_RATE;
 export const SNAP_EVERY = 2; // a snapshot every 2 ticks = 10 per second
 export const MAX_POP = 200;
-export const MAX_QUEUE = 5;
+export const MAX_QUEUE = 15; // units or techs waiting at one building, as in AoE2
 
 export const RES = ['food', 'wood', 'gold', 'stone'];
 export const START_RES = { food: 200, wood: 200, gold: 100, stone: 150 };

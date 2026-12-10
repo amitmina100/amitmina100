@@ -68,7 +68,7 @@ body.amove canvas#gl { cursor: crosshair; }
 #info .stats { display: flex; gap: 14px; margin-top: 6px; font-size: 13px; color: var(--dim); }
 #info .carry { margin-top: 6px; font-size: 13px; color: var(--text); text-transform: capitalize; }
 .warn-text { color: #ff8a7a; font-size: 13px; margin-top: 4px; }
-.queue { display: flex; gap: 4px; margin-top: 8px; }
+.queue { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .qitem { position: relative; width: 34px; height: 34px; display: grid; place-items: center; font-size: 20px; background: #2b2216; border: 1px solid var(--panel-edge); border-radius: 4px; cursor: pointer; overflow: hidden; }
 .qitem i { position: absolute; left: 0; bottom: 0; width: 100%; background: rgba(232,196,106,.35); }
 .qitem:hover { border-color: #c0392b; }
