@@ -57,8 +57,35 @@ export class HUD {
     popEl.textContent = `${me.pop}/${me.cap}`;
     popEl.parentElement.classList.toggle('warn', me.pop >= me.cap && me.cap < 200);
     $('age').textContent = AGES[me.age];
+    this.updateAgeProgress(me);
     const secs = Math.floor(this.world.tick / 20);
     $('clock').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  }
+
+  // A bar in the middle of the top bar while one of your Town Centers advances the age.
+  updateAgeProgress(me) {
+    const el = $('ageprog');
+    const tech = (me.researching || []).find((t) => TECHS[t]?.advance);
+    let tc = null, idx = -1;
+    if (tech) {
+      for (const e of this.world.ents.values()) {
+        if (e.kind !== 'building' || e.o !== this.world.you || !e.q) continue;
+        const i = e.q.indexOf(tech);
+        if (i >= 0) { tc = e; idx = i; break; }
+      }
+    }
+    if (!tc) { el.classList.add('hidden'); return; }
+    const td = TECHS[tech], name = AGES[td.advance];
+    const pct = idx === 0 ? Math.max(0, Math.min(100, tc.p || 0)) : 0;
+    const left = Math.ceil(td.time * (1 - pct / 100));
+    el.classList.remove('hidden');
+    el.classList.toggle('waiting', idx > 0);
+    el.title = 'Click to show the Town Center';
+    el.onclick = () => { this.g.select([tc.id]); this.g.centerOnSelection(); };
+    el.querySelector('.fill').style.width = pct + '%';
+    el.querySelector('span').textContent = idx > 0
+      ? `${name}: waiting in the Town Center queue`
+      : `Advancing to the ${name} · ${pct}% · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   }
 
   selection() { return this.g.selectedEnts(); }

@@ -34,6 +34,12 @@ body.amove canvas#gl { cursor: crosshair; }
 #topbar .res.warn { border-color: #c0392b; color: #ff9a8a; animation: pulse 1s infinite alternate; }
 @keyframes pulse { to { background: rgba(192,57,43,.35); } }
 #topbar .spacer { flex: 1; }
+#ageprog { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); width: 340px; height: 24px; border: 1px solid var(--gold);
+  border-radius: 4px; background: rgba(0,0,0,.55); overflow: hidden; cursor: pointer; box-shadow: 0 0 10px rgba(232,196,106,.25); }
+#ageprog .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(#c9a24a, #8a6a24); transition: width .3s linear; }
+#ageprog span { position: relative; display: block; text-align: center; line-height: 22px; font-size: 13px; color: #fff4d6; text-shadow: 0 1px 2px #000; font-family: var(--serif); white-space: nowrap; }
+#ageprog.waiting { border-color: var(--panel-edge); }
+#ageprog.hidden { display: none; }
 #age { font-family: var(--serif); color: var(--gold); font-size: 17px; letter-spacing: .5px; }
 #clock { font-variant-numeric: tabular-nums; color: var(--dim); min-width: 48px; text-align: right; }
 #fs-btn, #lock-btn { margin-right: 6px; }
