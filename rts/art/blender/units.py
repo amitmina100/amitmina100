@@ -312,7 +312,10 @@ def spearman(r, M):
     P(cyl('rshield', 0.15, 0.15, 0.025, (0.2, -0.02, 0.45), M['team'], seg=16, rot=(0, math.pi / 2, 0)), 'arm.L')
     P(cyl('rrim', 0.155, 0.155, 0.018, (0.196, -0.02, 0.45), M['dwood'], seg=16, rot=(0, math.pi / 2, 0)), 'arm.L')
     P(sphere('boss', 0.04, (0.215, -0.02, 0.45), M['iron'], seg=8, rings=5), 'arm.L')
+    return spear_actions()
 
+
+def spear_actions():
     def carry(k=0.0):
         return {'arm.R': (12, 0, 6), 'weapon': (70, 0, 0), 'arm.L': (28, 0, 8)}
 
@@ -470,8 +473,170 @@ def monk(r, M):
     return {'walk': (22, 8, walk), 'attack': (24, 12, attack), 'idle': (72, 4, idle)}
 
 
+# ------------------------------------------------------------------ the militia line, upgraded
+def mail_coat(P, M, hem=0.22):
+    """A mail hauberk showing below the surcoat, down to `hem`."""
+    P(loft('hauberk', [(hem, 0.15, 0.126), (0.3, 0.134, 0.11), (0.4, 0.108, 0.084)], M['mail'], seg=20, cap_top=False, cap_bottom=False), 'hips')
+
+
+def coif(P, M):
+    keep = lambda d: d.z > -0.75 and not (d.y < -0.35 and -0.62 < d.z < 0.3 and abs(d.x) < 0.72)  # noqa: E731
+    P(A._shell('coif', HEAD, 0.08, 0.088, 0.094, keep, lambda d: 0.02 * max(0.0, -d.z), M['mail'], lift=-0.006), 'head')
+
+
+def breastplate(P, M):
+    P(loft('breastplate', [(0.47, 0.1, 0.082, -0.004), (0.55, 0.104, 0.09, -0.01), (0.63, 0.1, 0.082, -0.006), (0.67, 0.08, 0.064)],
+           M['iron'], seg=20, cap_bottom=False), 'spine')
+    P(loft('fauld', [(0.4, 0.118, 0.096), (0.47, 0.106, 0.086)], M['iron'], seg=20, cap_top=False, cap_bottom=False), 'hips')
+
+
+def plate_limbs(P, M):
+    for s_, side in ((1, 'L'), (-1, 'R')):
+        P(loft('pauldron', [(0.6, 0.052, 0.054), (0.65, 0.058, 0.06), (0.69, 0.034, 0.034)], M['iron'], x=s_ * 0.145, seg=12), f'arm.{side}')
+        P(loft('vambrace', [(0.43, 0.034, 0.034), (0.5, 0.036, 0.036)], M['iron'], x=s_ * 0.15, seg=10), f'arm.{side}')
+        P(loft('greave', [(0.12, 0.042, 0.044), (0.24, 0.046, 0.048)], M['iron'], x=s_ * 0.06, seg=10), f'leg.{side}')
+        P(sphere('poleyn', 0.036, (s_ * 0.06, -0.025, 0.25), M['iron'], seg=8, rings=5), f'leg.{side}')
+
+
+def greatsword(P, M):
+    """A two-handed sword: long blade, wide crossguard and a grip long enough for both hands."""
+    A.sword(P, M, (-0.15, 0.0, 0.385), length=0.62, guard_w=0.17)
+    P(cyl('long_grip', 0.012, 0.012, 0.09, (-0.15, 0.06, 0.385), M['dleather'], seg=8, rot=(math.pi / 2, 0, 0)), 'weapon')
+    P(sphere('big_pommel', 0.024, (-0.15, 0.11, 0.385), M['gold'], seg=8, rings=5), 'weapon')
+
+
+def kite_shield(P, M):
+    sh = ((0.64, 0.2), (0.56, 0.21), (0.46, 0.19), (0.36, 0.14), (0.28, 0.07), (0.22, 0.0))
+    pts = [(0.2, -0.03 - w / 2, z) for z, w in sh] + [(0.2, -0.03 + w / 2, z) for z, w in reversed(sh)]
+    P(shield_plate('shield', pts, 0.02, M['team']), 'arm.L')
+    P(shield_plate('shield_rim', [(x - 0.004, y + (0.008 if y > -0.03 else -0.008), z + (0.006 if z > 0.5 else -0.006)) for x, y, z in pts], 0.012, M['iron']), 'arm.L')
+    P(box('shield_cross', (0.026, 0.035, 0.3), (0.214, -0.03, 0.46), M['gold'], bevel=0), 'arm.L')
+    P(box('shield_cross2', (0.026, 0.16, 0.035), (0.214, -0.03, 0.56), M['gold'], bevel=0), 'arm.L')
+
+
+def long_swordsman(r, M):
+    """Castle Age: knee-length mail under a team surcoat, mail coif and a round helm with a nasal,
+    a longer sword and a kite shield."""
+    body(r, M, tunic='team', sleeve='mail', legs='hose', boots='dleather', hair=None, beard='beard', seed=8)
+    P = r.part
+    mail_coat(P, M, hem=0.2)
+    coif(P, M)
+    P(loft('helm', [(0.83, 0.086, 0.094, 0.004), (0.87, 0.084, 0.092, 0.004), (0.92, 0.064, 0.07, 0.006), (0.955, 0.0, 0.0, 0.008)], M['iron'], seg=16), 'head')
+    P(box('nasal', (0.016, 0.012, 0.08), (0, -0.096, 0.8), M['iron'], bevel=0), 'head')
+    for s_ in (1, -1):
+        P(loft('pauldron', [(0.62, 0.05, 0.052), (0.66, 0.052, 0.054), (0.69, 0.03, 0.03)], M['iron'], x=s_ * 0.14, seg=12),
+          f'arm.{"L" if s_ > 0 else "R"}')
+    A.sword(P, M, (-0.15, 0.0, 0.385), length=0.5)
+    kite_shield(P, M)
+    return sword_actions()
+
+
+def twohand_actions():
+    """Both hands on the hilt: carried upright at the shoulder, swung in a big diagonal cut."""
+    def guard(k=0.0):
+        return {'arm.R': (40, 0, -8), 'arm.L': (40, 0, -26), 'weapon': (70, 0, 0)}
+
+    def walk(k):
+        return merge(walk_base(k, arms=0), guard())
+
+    def attack(k):
+        if k < 0.45:      # raise high over the right shoulder
+            t = k / 0.45
+            arm, w, lean = 40 + 110 * t, 70 + 20 * t, -8 * t
+        elif k < 0.7:     # cut down
+            t = (k - 0.45) / 0.25
+            arm, w, lean = 150 - 130 * t, 90 - 120 * t, -8 + 26 * t
+        else:             # recover
+            t = (k - 0.7) / 0.3
+            arm, w, lean = 20 + 20 * t, -30 + 100 * t, 18 - 18 * t
+        return {'arm.R': (arm, 0, -8), 'arm.L': (arm, 0, -26), 'weapon': (w, 0, 0), 'spine': (lean, -10 * (1 - abs(2 * k - 1)), 0),
+                'leg.L': (16, 0, 0), 'leg.R': (-12, 0, 0)}
+
+    def idle(k):
+        return merge(idle_base(k), guard())
+    return {'walk': (18, 8, walk), 'attack': (22, 11, attack), 'idle': (72, 4, idle)}
+
+
+def two_handed_swordsman(r, M):
+    """Imperial Age: breastplate over mail, open-faced sallet, and a great two-handed sword."""
+    body(r, M, tunic='team', sleeve='mail', legs='hose', boots='dleather', hair=None, beard='beard', seed=9)
+    P = r.part
+    mail_coat(P, M, hem=0.24)
+    breastplate(P, M)
+    coif(P, M)
+    # sallet: rounded skull with a flared tail at the back
+    P(loft('sallet', [(0.83, 0.09, 0.098, 0.012), (0.87, 0.088, 0.096, 0.006), (0.92, 0.066, 0.072, 0.004), (0.955, 0.0, 0.0, 0.004)], M['iron'], seg=16), 'head')
+    P(box('sallet_tail', (0.15, 0.06, 0.02), (0, 0.085, 0.82), M['iron'], bevel=0, rot=(-0.4, 0, 0)), 'head')
+    for s_ in (1, -1):
+        P(loft('pauldron', [(0.6, 0.052, 0.054), (0.65, 0.058, 0.06), (0.69, 0.034, 0.034)], M['iron'], x=s_ * 0.145, seg=12),
+          f'arm.{"L" if s_ > 0 else "R"}')
+    greatsword(P, M)
+    return twohand_actions()
+
+
+def champion(r, M):
+    """The best of the line: full plate under a team tabard, a great helm with a crest, and a
+    two-handed sword."""
+    body(r, M, tunic='team', sleeve='mail', legs='mail', boots='dleather', hair=None, seed=10, face_on=False)
+    P = r.part
+    mail_coat(P, M, hem=0.26)
+    breastplate(P, M)
+    plate_limbs(P, M)
+    # team tabard over the plate
+    P(box('tabard', (0.13, 0.012, 0.34), (0, -0.098, 0.5), M['team'], bevel=0), 'spine')
+    P(box('tabard_cross', (0.03, 0.014, 0.2), (0, -0.104, 0.54), M['gold'], bevel=0), 'spine')
+    # great helm: flat-topped barrel with an eye slit, breaths and a plume
+    P(cyl('greathelm', 0.092, 0.09, 0.16, (0, 0.004, 0.82), M['iron'], seg=16), 'head')
+    P(cyl('helm_top', 0.09, 0.06, 0.03, (0, 0.004, 0.915), M['iron'], seg=16), 'head')
+    P(box('eye_slit', (0.12, 0.02, 0.012), (0, -0.088, 0.85), M['eyes'], bevel=0), 'head')
+    P(box('helm_cross', (0.012, 0.02, 0.1), (0, -0.09, 0.8), M['gold'], bevel=0), 'head')
+    P(sphere('plume', 0.04, (0, 0.03, 0.955), M['team'], seg=8, rings=6, scale=(0.6, 1.6, 0.9)), 'head')
+    greatsword(P, M)
+    return twohand_actions()
+
+
+# ------------------------------------------------------------------ the spearman line, upgraded
+def pikeman(r, M):
+    """Castle Age: a long pike, a mail shirt under the padded coat and a brimmed kettle hat."""
+    body(r, M, tunic='team', sleeve='mail', legs='hose', boots='leather', hair='short', beard='beard', seed=11)
+    P = r.part
+    mail_coat(P, M, hem=0.3)
+    P(loft('gambeson', [(0.44, 0.1, 0.08, 0, 0.0), (0.52, 0.094, 0.074, -0.002, 0.05), (0.6, 0.104, 0.08, -0.004, 0.05),
+                        (0.66, 0.088, 0.066, 0, 0.03), (0.69, 0.06, 0.05)], M['linen'], seg=28, folds=14, cap_bottom=False), 'spine')
+    coif(P, M)
+    P(loft('cap', [(0.845, 0.086, 0.094, 0.004), (0.89, 0.076, 0.084, 0.004), (0.925, 0.045, 0.05, 0.004), (0.94, 0.0, 0.0, 0.004)], M['iron'], seg=16), 'head')
+    P(loft('kettle_brim', [(0.835, 0.16, 0.165, 0.004), (0.85, 0.13, 0.135, 0.004), (0.858, 0.088, 0.095, 0.004)], M['iron'], seg=20), 'head')
+    P(cyl('shaft', 0.014, 0.016, 1.7, (-0.15, -0.45, 0.385), M['wood'], seg=6, rot=(math.pi / 2, 0, 0)), 'weapon')
+    P(cyl('pikehead', 0.022, 0.0, 0.17, (-0.15, -1.38, 0.385), M['iron'], seg=4, rot=(math.pi / 2, 0, 0)), 'weapon')
+    P(cyl('langet', 0.017, 0.017, 0.12, (-0.15, -1.25, 0.385), M['iron'], seg=6, rot=(math.pi / 2, 0, 0)), 'weapon')
+    P(cyl('ferrule', 0.018, 0.018, 0.04, (-0.15, 0.4, 0.385), M['iron'], seg=6, rot=(math.pi / 2, 0, 0)), 'weapon')
+    return spear_actions()
+
+
+def halberdier(r, M):
+    """Imperial Age: breastplate and sallet, and a halberd: axe blade, top spike and a back hook."""
+    body(r, M, tunic='team', sleeve='mail', legs='hose', boots='dleather', hair=None, beard='beard', seed=12)
+    P = r.part
+    mail_coat(P, M, hem=0.26)
+    breastplate(P, M)
+    coif(P, M)
+    P(loft('sallet', [(0.83, 0.09, 0.098, 0.012), (0.87, 0.088, 0.096, 0.006), (0.92, 0.066, 0.072, 0.004), (0.955, 0.0, 0.0, 0.004)], M['iron'], seg=16), 'head')
+    P(box('sallet_tail', (0.15, 0.06, 0.02), (0, 0.085, 0.82), M['iron'], bevel=0, rot=(-0.4, 0, 0)), 'head')
+    plate_limbs(P, M)
+    P(cyl('shaft', 0.015, 0.016, 1.45, (-0.15, -0.35, 0.385), M['wood'], seg=6, rot=(math.pi / 2, 0, 0)), 'weapon')
+    P(cyl('spike', 0.02, 0.0, 0.2, (-0.15, -1.17, 0.385), M['iron'], seg=4, rot=(math.pi / 2, 0, 0)), 'weapon')
+    P(box('axe_blade', (0.012, 0.16, 0.13), (-0.15, -0.98, 0.45), M['iron'], bevel=0), 'weapon')
+    P(box('axe_edge', (0.008, 0.03, 0.17), (-0.15, -1.06, 0.45), M['iron'], bevel=0), 'weapon')
+    P(box('hook', (0.01, 0.05, 0.08), (-0.15, -0.98, 0.33), M['iron'], bevel=0, rot=(0.5, 0, 0)), 'weapon')
+    for z in (-0.9, -1.04):
+        P(cyl('collar', 0.02, 0.02, 0.02, (-0.15, z, 0.385), M['steeldark'], seg=6, rot=(math.pi / 2, 0, 0)), 'weapon')
+    return spear_actions()
+
+
 BUILDERS = {'villager': villager, 'villager_b': villager_b, 'villager_f': villager_f, 'militia': militia, 'men_at_arms': men_at_arms,
-            'spearman': spearman, 'archer': archer, 'skirmisher': skirmisher, 'monk': monk}
+            'spearman': spearman, 'archer': archer, 'skirmisher': skirmisher, 'monk': monk,
+            'long_swordsman': long_swordsman, 'two_handed_swordsman': two_handed_swordsman, 'champion': champion,
+            'pikeman': pikeman, 'halberdier': halberdier}
 
 
 def build(name):

@@ -145,7 +145,7 @@ class Game {
       audio.play('arrowhit', { x: tx, z: tz, delay: d / 16 + 0.05 });
     } else if (t.kind === 'building') {
       audio.play('build', { x: tx, z: tz, vol: 0.8, rate: 0.8 });
-    } else if (a && a.t === 'spearman') {
+    } else if (a && UNITS[a.t]?.line === 'spearman') {
       audio.play('spear', { x: tx, z: tz });
     } else if (a && (a.t === 'villager' || a.t === 'boar')) {
       audio.play(a.t === 'boar' ? 'boar' : 'spear', { x: tx, z: tz, vol: 0.7 });

@@ -199,6 +199,9 @@ const unitBuilders = {
     return { group: g, parts: { root, body: m, armL: new THREE.Object3D(), armR: new THREE.Object3D(), bob: true } };
   },
 };
+// upgraded units fall back to the shape of the unit they grew from
+unitBuilders.long_swordsman = unitBuilders.two_handed_swordsman = unitBuilders.champion = unitBuilders.men_at_arms;
+unitBuilders.pikeman = unitBuilders.halberdier = unitBuilders.spearman;
 
 // Siege engines on wheels: a throwing arm (mangonel) or a roofed ram.
 function engine(team, thrower) {

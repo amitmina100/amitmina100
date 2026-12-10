@@ -1,7 +1,7 @@
 // A simple scripted computer opponent. It plays through sim.command(),
 // the same interface human players use, so it cannot cheat.
 
-import { UNITS, BUILDINGS, TECHS, RESOURCES, canAfford } from './defs.js';
+import { UNITS, BUILDINGS, TECHS, RESOURCES, canAfford, currentType, unitCost } from './defs.js';
 
 const RATIOS = [
   { food: 0.5, wood: 0.4, gold: 0.1, stone: 0 },        // Dark Age
@@ -137,7 +137,7 @@ export class AI {
     const tryTech = (bt, tech, buffer = 50) => {
       const b = done(bt)[0];
       const td = TECHS[tech];
-      if (!b || p.techs.has(tech) || p.researching.has(tech) || p.age < (td.age || 0)) return;
+      if (!b || p.techs.has(tech) || p.researching.has(tech) || p.age < (td.age || 0) || (td.req && !p.techs.has(td.req))) return;
       const c = Object.fromEntries(Object.entries(td.cost).map(([k, v]) => [k, v + buffer]));
       if (canAfford(res, c)) this.cmd({ c: 'research', id: b.id, tech });
     };
@@ -146,6 +146,15 @@ export class AI {
       tryTech('town_center', 'wheelbarrow', 100);
       tryTech('mill', 'crop_rotation', 100);
       tryTech('blacksmith', 'forging', 100);
+      // barracks lines: keep the swordsmen and spearmen up to date with the age
+      tryTech('barracks', 'men_at_arms_up', 100);
+      tryTech('barracks', 'pikeman_up', 150);
+      tryTech('barracks', 'long_swordsman_up', 150);
+      tryTech('barracks', 'supplies', 200);
+      tryTech('barracks', 'squires', 250);
+      tryTech('barracks', 'halberdier_up', 200);
+      tryTech('barracks', 'two_handed_up', 200);
+      tryTech('barracks', 'champion_up', 300);
       tryTech('blacksmith', 'fletching', 100);
       tryTech('mining_camp', 'gold_mining', 150);
       tryTech('blacksmith', 'chain_mail', 150);
@@ -188,8 +197,8 @@ export class AI {
       if (b.queue.length >= 2) continue;
       let pick;
       if (p.age === 0) pick = have('militia') < 3 ? 'militia' : null; // a few guards, then save for Feudal
-      else pick = enemyKnights > 2 || res.gold < 40 ? 'spearman' : (Math.random() < 0.55 ? 'men_at_arms' : 'spearman');
-      if (pick && spare(UNITS[pick].cost)) this.cmd({ c: 'train', id: b.id, type: pick });
+      else pick = enemyKnights > 2 || res.gold < 40 ? 'spearman' : (Math.random() < 0.55 ? 'militia' : 'spearman');
+      if (pick && spare(unitCost(currentType(pick, (t) => p.techs.has(t)), (t) => p.techs.has(t)))) this.cmd({ c: 'train', id: b.id, type: pick });
     }
     for (const b of done('archery_range')) {
       if (b.queue.length >= 2) continue;

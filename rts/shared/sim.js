@@ -4,7 +4,7 @@
 
 import {
   UNITS, BUILDINGS, RESOURCES, TECHS, DT, START_RES, PLAYER_COLORS, MAX_POP, MAX_QUEUE,
-  GATHER_RATE, BUILD_RATE, HUNT, canAfford, defOf,
+  GATHER_RATE, BUILD_RATE, HUNT, canAfford, defOf, currentType, baseType, unitCost,
 } from './defs.js';
 import { generateMap } from './map.js';
 import { PathFinder } from './path.js';
@@ -238,7 +238,18 @@ export class Sim {
   speed(u) {
     let s = UNITS[u.type].speed;
     if (u.type === 'villager' && this.hasTech(u.owner, 'wheelbarrow')) s *= 1.1;
+    if (UNITS[u.type].cls.includes('infantry') && this.hasTech(u.owner, 'squires')) s *= 1.1;
     return s;
+  }
+  // a line upgrade: every unit of the old type, sheltering ones too, becomes the new one
+  upgradeUnits(owner, from, to) {
+    const conv = (u) => {
+      if (u.owner !== owner || u.type !== from) return;
+      const f = u.hp / u.maxHp;
+      u.type = to; u.maxHp = UNITS[to].hp; u.hp = Math.max(1, Math.round(f * u.maxHp * 10) / 10);
+    };
+    for (const u of this.units) conv(u);
+    for (const b of this.buildings) for (const u of b.garrison) conv(u);
   }
   carryCap(u) {
     if (u.type !== 'villager') return UNITS[u.type].carry || 10;
@@ -350,15 +361,17 @@ export class Sim {
       }
       case 'train': {
         const b = this.ents.get(c.id);
-        const ud = UNITS[c.type];
-        if (!b || b.owner !== pid || b.kind !== 'building' || b.built < 1 || !ud) break;
+        if (!b || b.owner !== pid || b.kind !== 'building' || b.built < 1 || !UNITS[c.type]) break;
+        // a line is trained by its first unit's name; what comes out follows the upgrades
+        const base = baseType(c.type), ud = UNITS[base];
         const bd = BUILDINGS[b.type];
-        if (!bd.trains || !bd.trains.includes(c.type) || p.age < (ud.age || 0)) break;
+        if (!bd.trains || !bd.trains.includes(base) || p.age < (ud.age || 0)) break;
+        const cost = unitCost(currentType(base, (t) => p.techs.has(t)), (t) => p.techs.has(t));
         const n = Math.max(1, Math.min(MAX_QUEUE, c.n | 0 || 1));
         for (let k = 0; k < n; k++) {
-          if (b.queue.length >= MAX_QUEUE || !canAfford(p.res, ud.cost)) break;
-          this.pay(p, ud.cost);
-          b.queue.push({ kind: 'unit', type: c.type });
+          if (b.queue.length >= MAX_QUEUE || !canAfford(p.res, cost)) break;
+          this.pay(p, cost);
+          b.queue.push({ kind: 'unit', type: base, cost });
         }
         break;
       }
@@ -387,6 +400,7 @@ export class Sim {
         const bd = BUILDINGS[b.type];
         if (!bd.research || !bd.research.includes(c.tech)) break;
         if (p.techs.has(c.tech) || p.researching.has(c.tech) || p.age < (td.age || 0)) break;
+        if (td.req && !p.techs.has(td.req)) break;
         if (b.queue.length >= MAX_QUEUE || !canAfford(p.res, td.cost)) break;
         this.pay(p, td.cost);
         p.researching.add(c.tech);
@@ -406,7 +420,7 @@ export class Sim {
         if (!item) break;
         b.queue.splice(idx, 1);
         if (idx === 0) b.prog = 0;
-        this.refund(p, item.kind === 'unit' ? UNITS[item.type].cost : TECHS[item.type].cost, 1);
+        this.refund(p, item.kind === 'unit' ? item.cost || UNITS[item.type].cost : TECHS[item.type].cost, 1);
         if (item.kind === 'tech') p.researching.delete(item.type);
         break;
       }
@@ -966,7 +980,8 @@ export class Sim {
   damage(owner, srcId, t, atk, ranged, bonus) {
     if (t.hp <= 0) return;
     const tdef = defOf(t.type);
-    const armor = (tdef.armor ? tdef.armor[ranged ? 1 : 0] : 0) + this.armorBonus(t);
+    const armor = (tdef.armor ? tdef.armor[ranged ? 1 : 0] : 0) + this.armorBonus(t) +
+      (ranged && t.kind === 'unit' && tdef.line === 'militia' && this.hasTech(t.owner, 'gambesons') ? 1 : 0);
     let extra = 0;
     if (bonus) {
       const cls = t.kind === 'building' ? ['building'] : tdef.cls;
@@ -1143,7 +1158,8 @@ export class Sim {
       u.anim = 'a';
       if (u.cd <= 0) {
         u.cd = def.cd;
-        this.strike(u, t, this.attackOf(u), !!def.ranged, def.bonus);
+        const arson = t.kind === 'building' && def.cls.includes('infantry') && this.hasTech(u.owner, 'arson') ? 2 : 0;
+        this.strike(u, t, this.attackOf(u) + arson, !!def.ranged, def.bonus);
       }
     } else if (u.stuck >= 4) {
       u.order = { type: 'idle' }; u.path = null;
@@ -1408,12 +1424,14 @@ export class Sim {
           b.prog = 0;
           b.queue.shift();
           if (item.kind === 'unit') {
-            this.spawnFrom(b, item.type);
+            this.spawnFrom(b, currentType(item.type, (t) => p.techs.has(t)));
             p.pop++; p.stats.trained++;
             this.events.push({ e: 'trained', i: b.id, t: item.type });
           } else {
             p.techs.add(item.type);
             p.researching.delete(item.type);
+            const up = TECHS[item.type].upgrade;
+            if (up) this.upgradeUnits(b.owner, up[0], up[1]);
             if (item.type === 'masonry') {
               for (const o of this.buildings) if (o.owner === b.owner) { const m = this.buildingHp(o.owner, o.type); o.hp = Math.round(o.hp * m / o.maxHp); o.maxHp = m; }
             }

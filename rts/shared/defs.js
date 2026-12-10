@@ -23,18 +23,43 @@ export const UNITS = {
   },
   militia: {
     name: 'Militia', icon: '🗡️', hp: 40, speed: 2.1, atk: 4, range: 0.4, cd: 1.6,
-    armor: [0, 1], los: 6, radius: 0.3, cost: { food: 60, gold: 20 }, time: 21,
-    cls: ['infantry'], bonus: { building: 2 }, desc: 'Basic Dark Age swordsman.',
+    armor: [0, 1], los: 6, radius: 0.3, cost: { food: 60, gold: 20 }, time: 21, line: 'militia',
+    cls: ['infantry'], bonus: { building: 2 }, desc: 'Basic Dark Age swordsman. Upgrade the line at the Barracks.',
   },
   men_at_arms: {
     name: 'Men-at-Arms', icon: '⚔️', hp: 45, speed: 2.1, atk: 6, range: 0.4, cd: 1.5,
-    armor: [0, 1], los: 6, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 1,
+    armor: [0, 1], los: 6, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 1, line: 'militia',
     cls: ['infantry'], bonus: { building: 4 }, desc: 'Armoured swordsman. Good against infantry and buildings.',
+  },
+  long_swordsman: {
+    name: 'Long Swordsman', icon: '⚔️', hp: 60, speed: 2.1, atk: 9, range: 0.4, cd: 1.5,
+    armor: [0, 1], los: 6, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 2, line: 'militia',
+    cls: ['infantry'], bonus: { building: 6 }, desc: 'Castle Age swordsman in mail with a kite shield.',
+  },
+  two_handed_swordsman: {
+    name: 'Two-Handed Swordsman', icon: '🤺', hp: 60, speed: 2.2, atk: 12, range: 0.45, cd: 1.5,
+    armor: [0, 1], los: 6, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 3, line: 'militia',
+    cls: ['infantry'], bonus: { building: 8 }, desc: 'Imperial swordsman with a great two-handed sword.',
+  },
+  champion: {
+    name: 'Champion', icon: '🏆', hp: 70, speed: 2.2, atk: 13, range: 0.45, cd: 1.5,
+    armor: [1, 1], los: 6, radius: 0.33, cost: { food: 60, gold: 20 }, time: 21, age: 3, line: 'militia',
+    cls: ['infantry'], bonus: { building: 8 }, desc: 'The finest swordsman, in full plate.',
   },
   spearman: {
     name: 'Spearman', icon: '🔱', hp: 45, speed: 2.3, atk: 4, range: 0.6, cd: 1.6,
-    armor: [0, 0], los: 6, radius: 0.3, cost: { food: 35, wood: 25 }, time: 22, age: 1,
-    cls: ['infantry', 'spear'], bonus: { cavalry: 14 }, desc: 'Cheap infantry that counters cavalry.',
+    armor: [0, 0], los: 6, radius: 0.3, cost: { food: 35, wood: 25 }, time: 22, age: 1, line: 'spearman',
+    cls: ['infantry', 'spear'], bonus: { cavalry: 14 }, desc: 'Cheap infantry that counters cavalry. Upgrade the line at the Barracks.',
+  },
+  pikeman: {
+    name: 'Pikeman', icon: '🔱', hp: 55, speed: 2.3, atk: 4, range: 0.7, cd: 1.6,
+    armor: [0, 0], los: 6, radius: 0.3, cost: { food: 35, wood: 25 }, time: 22, age: 2, line: 'spearman',
+    cls: ['infantry', 'spear'], bonus: { cavalry: 20 }, desc: 'A long pike: deadly against cavalry.',
+  },
+  halberdier: {
+    name: 'Halberdier', icon: '🪓', hp: 60, speed: 2.3, atk: 6, range: 0.7, cd: 1.6,
+    armor: [0, 0], los: 6, radius: 0.31, cost: { food: 35, wood: 25 }, time: 22, age: 3, line: 'spearman',
+    cls: ['infantry', 'spear'], bonus: { cavalry: 28 }, desc: 'The halberd: the best answer to knights.',
   },
   archer: {
     name: 'Archer', icon: '🏹', hp: 30, speed: 2.2, atk: 5, range: 6, cd: 1.8,
@@ -138,7 +163,8 @@ export const BUILDINGS = {
   },
   barracks: {
     name: 'Barracks', icon: '🛡️', size: 3, hp: 1200, armor: [1, 7], los: 5,
-    cost: { wood: 175 }, time: 50, trains: ['militia', 'men_at_arms', 'spearman'],
+    cost: { wood: 175 }, time: 50, trains: ['militia', 'spearman'],
+    research: ['men_at_arms_up', 'long_swordsman_up', 'two_handed_up', 'champion_up', 'pikeman_up', 'halberdier_up', 'supplies', 'squires', 'arson', 'gambesons'],
     desc: 'Trains infantry.',
   },
   archery_range: {
@@ -218,6 +244,8 @@ export const TECH_KEYS = {
   feudal_age: 'A', castle_age: 'A', imperial_age: 'A', wheelbarrow: 'W', double_axe: 'D', crop_rotation: 'C', gold_mining: 'D',
   forging: 'F', fletching: 'T', chain_mail: 'C', bodkin_arrow: 'B', barding: 'R', blast_furnace: 'U', bracer: 'E',
   masonry: 'M', treadmill_crane: 'T', chemistry: 'C',
+  men_at_arms_up: 'E', long_swordsman_up: 'E', two_handed_up: 'E', champion_up: 'E', pikeman_up: 'P', halberdier_up: 'P',
+  supplies: 'U', squires: 'Q', arson: 'R', gambesons: 'G',
 };
 
 export const RESOURCES = {
@@ -286,6 +314,47 @@ export const TECHS = {
     name: 'Blast Furnace', icon: '🔥', cost: { food: 275, gold: 225 }, time: 50, age: 3,
     desc: 'Infantry and cavalry get +2 attack.',
   },
+  // Barracks unit upgrades: each turns every unit of the line, in the field too, into the next one
+  men_at_arms_up: {
+    name: 'Men-at-Arms', icon: '⚔️', cost: { food: 100, gold: 40 }, time: 40, age: 1, upgrade: ['militia', 'men_at_arms'],
+    desc: 'Upgrades Militia to Men-at-Arms: +2 attack, +5 hit points.',
+  },
+  long_swordsman_up: {
+    name: 'Long Swordsman', icon: '⚔️', cost: { food: 200, gold: 65 }, time: 45, age: 2, upgrade: ['men_at_arms', 'long_swordsman'], req: 'men_at_arms_up',
+    desc: 'Upgrades Men-at-Arms to Long Swordsmen: +3 attack, +15 hit points.',
+  },
+  two_handed_up: {
+    name: 'Two-Handed Swordsman', icon: '🤺', cost: { food: 300, gold: 100 }, time: 75, age: 3, upgrade: ['long_swordsman', 'two_handed_swordsman'], req: 'long_swordsman_up',
+    desc: 'Upgrades Long Swordsmen to Two-Handed Swordsmen: +3 attack, faster.',
+  },
+  champion_up: {
+    name: 'Champion', icon: '🏆', cost: { food: 750, gold: 350 }, time: 100, age: 3, upgrade: ['two_handed_swordsman', 'champion'], req: 'two_handed_up',
+    desc: 'Upgrades Two-Handed Swordsmen to Champions: +1 attack, +10 hit points, +1 melee armour.',
+  },
+  pikeman_up: {
+    name: 'Pikeman', icon: '🔱', cost: { food: 215, gold: 90 }, time: 45, age: 2, upgrade: ['spearman', 'pikeman'],
+    desc: 'Upgrades Spearmen to Pikemen: +10 hit points, much more damage against cavalry.',
+  },
+  halberdier_up: {
+    name: 'Halberdier', icon: '🪓', cost: { food: 300, gold: 600 }, time: 50, age: 3, upgrade: ['pikeman', 'halberdier'], req: 'pikeman_up',
+    desc: 'Upgrades Pikemen to Halberdiers: +2 attack, +5 hit points, even more against cavalry.',
+  },
+  supplies: {
+    name: 'Supplies', icon: '🥖', cost: { food: 150, gold: 100 }, time: 35, age: 1,
+    desc: 'The swordsman line costs 15 less food.',
+  },
+  squires: {
+    name: 'Squires', icon: '👢', cost: { food: 200 }, time: 40, age: 2,
+    desc: 'Infantry move 10% faster.',
+  },
+  arson: {
+    name: 'Arson', icon: '🔥', cost: { food: 150, gold: 50 }, time: 25, age: 2,
+    desc: 'Infantry do +2 damage to buildings.',
+  },
+  gambesons: {
+    name: 'Gambesons', icon: '🧥', cost: { food: 100, gold: 50 }, time: 40, age: 2,
+    desc: 'The swordsman line gets +1 armour against arrows.',
+  },
   masonry: {
     name: 'Masonry', icon: '🧱', cost: { wood: 175, stone: 150 }, time: 50, age: 2,
     desc: 'Buildings get +10% hit points and +1 armour against melee and arrows.',
@@ -322,4 +391,24 @@ export function canAfford(res, cost) {
 export function costText(cost) {
   const icons = { food: '🍖', wood: '🪵', gold: '<span class="gold-ic">🪙</span>', stone: '🪨' };
   return Object.entries(cost).map(([k, v]) => `${icons[k]} ${v} ${k}`).join(' · ');
+}
+
+// ---------- unit lines (Militia -> ... -> Champion, Spearman -> Pikeman -> Halberdier) ----------
+// UPGRADE_OF[type] = { tech, to }: the research that turns `type` into the next unit of its line.
+export const UPGRADE_OF = {};
+for (const [tech, td] of Object.entries(TECHS)) if (td.upgrade) UPGRADE_OF[td.upgrade[0]] = { tech, to: td.upgrade[1] };
+const BASE_OF = {};
+for (const [t, u] of Object.entries(UNITS)) if (u.line) BASE_OF[t] = u.line;
+// the unit a building trains for a line, given which techs the player has (has: tech => bool)
+export function currentType(type, has) {
+  let t = BASE_OF[type] || type;
+  for (let u = UPGRADE_OF[t]; u && has(u.tech); u = UPGRADE_OF[t]) t = u.to;
+  return t;
+}
+export function baseType(type) { return BASE_OF[type] || type; }
+// what a unit costs to train, after Supplies
+export function unitCost(type, has) {
+  const c = { ...UNITS[type].cost };
+  if (UNITS[type].line === 'militia' && has('supplies')) c.food -= 15;
+  return c;
 }

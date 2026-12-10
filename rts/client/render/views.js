@@ -109,7 +109,7 @@ export class Views {
     if (e.kind === 'unit') {
       const { group, parts } = createUnit(e.t, this.color(e.o), e.id);
       scene.add(group);
-      v = { e, group, parts, phase: Math.random() * 10, act: 0, owner: e.o };
+      v = { e, group, parts, phase: Math.random() * 10, act: 0, owner: e.o, type: e.t };
     } else if (e.kind === 'building') {
       const variant = this.variantOf(e);
       const { group, parts } = createBuilding(e.t, this.color(e.o), variant);
@@ -314,7 +314,7 @@ export class Views {
         v.ring.position.set(x, (e.kind === 'unit' ? this.unitY(e) : h(x, z)) + 0.05, z);
       }
       if (!vis) continue;
-      if (e.kind === 'unit' && v.owner !== e.o) { this.recolor(v); continue; } // converted by a monk
+      if (e.kind === 'unit' && (v.owner !== e.o || v.type !== e.t)) { this.recolor(v); continue; } // converted by a monk, or upgraded
       if (e.kind === 'unit') this.animateUnit(v, t, dt);
       else if (e.kind === 'building') {
         if (v.variant !== this.variantOf(e)) {

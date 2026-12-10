@@ -1,6 +1,6 @@
 // HTML interface: resources, selection details, command buttons, minimap.
 
-import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_PAGES, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf } from '../shared/defs.js';
+import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_PAGES, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf, currentType, unitCost } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 const RES_KEYS = ['food', 'wood', 'gold', 'stone'];
@@ -94,7 +94,7 @@ export class HUD {
       } else if (e.kind === 'building') {
         if (e.b < 100) extra = `<div class="prog"><div style="width:${e.b}%"></div><span>Building ${e.b}%</span></div>`;
         else if (e.q && e.q.length) {
-          const items = e.q.map((t, i) => `<div class="qitem" data-idx="${i}" title="Click to cancel">${defOf(t)?.icon || TECHS[t]?.icon}${i === 0 ? `<i style="height:${e.p}%"></i>` : ''}</div>`).join('');
+          const items = e.q.map((t, i) => `<div class="qitem" data-idx="${i}" title="Click to cancel">${UNITS[t] ? UNITS[currentType(t, (x) => this.world.players[e.o]?.techs?.includes(x))].icon : TECHS[t]?.icon}${i === 0 ? `<i style="height:${e.p}%"></i>` : ''}</div>`).join('');
           extra = `<div class="queue">${items}</div>${e.hs ? '<div class="warn-text">Need more houses!</div>' : ''}`;
         }
         if (BUILDINGS[e.t].farm && e.b >= 100) extra += `<div class="carry">Food left: ${e.f}</div>`;
@@ -190,11 +190,13 @@ export class HUD {
       return btns;
     }
     let ki = 0;
+    const has = (tech) => me.techs.includes(tech);
     for (const t of d.trains || []) {
-      const u = UNITS[t];
+      // a line trains its latest upgrade
+      const u = UNITS[currentType(t, has)], ucost = unitCost(currentType(t, has), has);
       const qfull = (b.q || []).length >= MAX_QUEUE;
-      const uLocked = me.age < (u.age || 0);
-      btns.push({ icon: u.icon, key: TRAIN_KEYS[ki++], label: u.name, cost: u.cost, locked: uLocked, disabled: qfull || uLocked || !canAfford(res, u.cost), tip: `Train ${u.name}${uLocked ? ` (requires ${AGES[u.age]})` : ''}`, desc: u.desc + ' Shift-click (or Shift + key) to queue 5.', run: (ev) => this.g.send({ c: 'train', id: b.id, type: t, n: ev?.shiftKey ? 5 : 1 }), count: (b.q || []).filter((q) => q === t).length });
+      const uLocked = me.age < (UNITS[t].age || 0);
+      btns.push({ icon: u.icon, key: TRAIN_KEYS[ki++], label: u.name, cost: ucost, locked: uLocked, disabled: qfull || uLocked || !canAfford(res, ucost), tip: `Train ${u.name}${uLocked ? ` (requires ${AGES[u.age]})` : ''}`, desc: u.desc + ' Shift-click (or Shift + key) to queue 5.', run: (ev) => this.g.send({ c: 'train', id: b.id, type: t, n: ev?.shiftKey ? 5 : 1 }), count: (b.q || []).filter((q) => q === t).length });
     }
     let ri = 0;
     for (const t of d.research || []) {
@@ -202,6 +204,8 @@ export class HUD {
       if (me.techs.includes(t)) continue;
       // only the next age is offered at the Town Center
       if (td.advance && td.advance !== me.age + 1) continue;
+      // a unit upgrade shows once the one before it is done
+      if (td.req && !me.techs.includes(td.req)) continue;
       const busy = me.researching.includes(t);
       const locked = me.age < (td.age || 0);
       btns.push({ icon: td.icon, key: TECH_KEYS[t], label: td.name, cost: td.cost, locked, disabled: busy || locked || !canAfford(res, td.cost), tip: td.name + (busy ? ' (researching)' : locked ? ` (requires ${AGES[td.age]})` : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
