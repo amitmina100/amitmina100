@@ -59,14 +59,18 @@ export class Scene3D {
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 500);
     this.cam = { x: S / 2, z: S / 2, dist: 26, yaw: Math.PI / 4 + Math.PI, pitch: 0.95 };
 
-    scene.add(new THREE.HemisphereLight(0xdcecff, 0x4d5a33, 1.0));
-    const sun = (this.sun = new THREE.DirectionalLight(0xfff0d8, 2.6));
+    // late-afternoon light: a warm, fairly low sun and a cool sky fill
+    scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x4a5530, 1.1));
+    const sun = (this.sun = new THREE.DirectionalLight(0xffe0b0, 2.9));
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    const maxTex = r.capabilities.maxTextureSize;
+    this.shadowRes = (localStorage.getItem('graphics') || 'high') === 'high' && maxTex >= 4096 ? 4096 : 2048;
+    sun.shadow.mapSize.set(this.shadowRes, this.shadowRes);
     const sc = sun.shadow.camera;
-    sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40; sc.near = 1; sc.far = 160;
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.04;
+    sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40; sc.near = 1; sc.far = 600;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 2;
     scene.add(sun, sun.target);
 
     // fog of war texture
@@ -354,14 +358,58 @@ export class Scene3D {
     const h = Math.sin(c.pitch) * c.dist, d = Math.cos(c.pitch) * c.dist;
     this.camera.position.set(c.x + Math.sin(c.yaw) * d, gy + h, c.z + Math.cos(c.yaw) * d);
     this.camera.lookAt(c.x, gy, c.z);
-    // shadows follow the view
-    const ext = Math.max(30, c.dist * 1.1);
-    const sc = this.sun.shadow.camera;
-    if (sc.right !== ext) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix(); }
-    const snap = (v) => Math.round(v * 4) / 4;
-    this.sun.target.position.set(snap(c.x), 0, snap(c.z));
-    this.sun.position.set(snap(c.x) - 30, 55, snap(c.z) - 18);
-    this.waterUniforms.uSun.value.copy(this.sun.position).sub(this.sun.target.position).normalize();
+    this.fitShadows(gy);
+  }
+
+  // Fit the sun's shadow map tightly round the ground actually on screen (plus a margin for tall
+  // things just off screen), so every shadow texel lands where you can see it.
+  fitShadows(gy) {
+    const c = this.cam, sun = this.sun, sc = sun.shadow.camera;
+    // sun over the camera's left shoulder: fronts lit, shadows falling away to the right
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw); // into the screen
+    const rx = -fz, rz = fx; // screen right
+    const dir = tmpV.set(-rx * 0.72 - fx * 0.62, 0, -rz * 0.72 - fz * 0.62).normalize();
+    dir.y = Math.tan(0.68); // about 39 degrees above the horizon
+    dir.normalize();
+    // where the screen corners meet the ground (rays above the horizon stop at a far distance)
+    this.camera.updateMatrixWorld();
+    const pts = this._shadowPts || (this._shadowPts = Array.from({ length: 8 }, () => new THREE.Vector3()));
+    const o = this.camera.position, ray = this._ray || (this._ray = new THREE.Vector3());
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    corners.forEach(([u, v], i) => {
+      ray.set(u, v, 0.5).unproject(this.camera).sub(o).normalize();
+      const t = ray.y < -0.02 ? Math.min((gy - 0.5 - o.y) / ray.y, c.dist * 3) : c.dist * 3;
+      pts[i].copy(o).addScaledVector(ray, t);
+      pts[i].y = gy - 0.5;
+      pts[i + 4].copy(pts[i]).setY(gy + 5); // tall buildings and trees near the edge
+    });
+    // the light camera stays anchored on the map centre (only its window moves), so the texel
+    // grid is fixed in the world and snapping the window to it stops shadow edges crawling
+    const centre = this._fitC || (this._fitC = new THREE.Vector3());
+    centre.set(this.S / 2, 0, this.S / 2);
+    sun.target.position.copy(centre);
+    sun.position.copy(centre).addScaledVector(dir, 250);
+    sc.position.copy(sun.position);
+    sc.lookAt(centre);
+    sc.updateMatrixWorld();
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const q = this._fitQ || (this._fitQ = new THREE.Vector3());
+    for (const p of pts) {
+      q.copy(p).applyMatrix4(sc.matrixWorldInverse);
+      x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+    }
+    // round the size up to steps and snap the window to whole texels, so shadows don't shimmer
+    const step = 4;
+    const w = Math.ceil((x1 - x0 + 2) / step) * step, h = Math.ceil((y1 - y0 + 2) / step) * step;
+    const texX = w / this.shadowRes, texY = h / this.shadowRes;
+    const cx = Math.round(((x0 + x1) / 2) / texX) * texX, cy = Math.round(((y0 + y1) / 2) / texY) * texY;
+    const l = cx - w / 2, rgt = cx + w / 2, b = cy - h / 2, tp = cy + h / 2;
+    if (sc.left !== l || sc.right !== rgt || sc.top !== tp || sc.bottom !== b) {
+      sc.left = l; sc.right = rgt; sc.top = tp; sc.bottom = b;
+      sc.updateProjectionMatrix();
+    }
+    this.shadowTexel = Math.max(texX, texY);
+    this.waterUniforms.uSun.value.copy(dir);
   }
 
   // Ray from the camera through a screen pixel, intersected with the terrain.
