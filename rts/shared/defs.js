@@ -1,6 +1,8 @@
 // Game rules shared by the server simulation and the browser client.
 
 export const TICK_RATE = 20;
+// Default game speed: game seconds per real second (the menu changes it in games against the computer).
+export const GAME_SPEED = 1.25;
 export const DT = 1 / TICK_RATE;
 export const SNAP_EVERY = 2; // a snapshot every 2 ticks = 10 per second
 export const MAX_POP = 200;

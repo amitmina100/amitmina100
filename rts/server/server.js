@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Sim } from '../shared/sim.js';
-import { TICK_RATE, SNAP_EVERY, PLAYER_COLORS } from '../shared/defs.js';
+import { TICK_RATE, SNAP_EVERY, PLAYER_COLORS, GAME_SPEED } from '../shared/defs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, '../dist');
@@ -77,7 +77,7 @@ function startRoom(room, withAI) {
       clearInterval(room.timer);
       setTimeout(() => rooms.delete(room.code), 60_000);
     }
-  }, 1000 / TICK_RATE);
+  }, 1000 / (TICK_RATE * GAME_SPEED));
   console.log(`room ${room.code} started: ${players.map((p) => p.name).join(' vs ')}`);
 }
 

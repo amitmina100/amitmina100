@@ -18,7 +18,7 @@ import { setGraphicsHigh } from './render/post.js';
 import { MouseLock } from './mouselock.js';
 import { audio } from './audio.js';
 import { VilDebug } from './vildebug.js';
-import { UNITS, BUILDINGS, TECHS, AGES, defOf } from '../shared/defs.js';
+import { UNITS, BUILDINGS, TECHS, AGES, defOf, GAME_SPEED } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -419,7 +419,7 @@ class Game {
     if (!open) return;
     $('im-status').textContent = this.local ? 'Game paused' : 'Online game (still running)';
     $('im-speed').classList.toggle('hidden', !this.local);
-    $('im-speed').textContent = `Game speed: ${this.conn.speed || 1}x`;
+    $('im-speed').textContent = `Game speed: ${this.conn.speed || GAME_SPEED}x`;
     $('im-sound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`;
     $('im-gfx').textContent = `Graphics: ${this.s3d.post.enabled ? 'high' : 'low (faster)'}`;
   }
@@ -511,7 +511,7 @@ function initMenu() {
 
   $('im-resume').onclick = () => game.toggleMenu(false);
   $('im-speed').onclick = () => {
-    const speeds = [1, 1.5, 2, 0.5];
+    const speeds = [1.25, 1.5, 2, 0.5, 1];
     conn.speed = speeds[(speeds.indexOf(conn.speed) + 1) % speeds.length];
     $('im-speed').textContent = `Game speed: ${conn.speed}x`;
   };

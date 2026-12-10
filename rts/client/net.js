@@ -4,7 +4,7 @@
 // NetConnection talks to the multiplayer server over a WebSocket.
 
 import { Sim } from '../shared/sim.js';
-import { TICK_RATE, SNAP_EVERY } from '../shared/defs.js';
+import { TICK_RATE, SNAP_EVERY, GAME_SPEED } from '../shared/defs.js';
 
 export class LocalConnection {
   // solo: a test game with no opponent at all (nothing to win or lose, just build and try things)
@@ -13,7 +13,7 @@ export class LocalConnection {
     this.seed = seed ?? Math.floor(Math.random() * 1e9);
     this.players = solo ? [{ name }] : [{ name }, { name: 'Computer', ai: true }];
     this.paused = false;
-    this.speed = 1;
+    this.speed = GAME_SPEED;
   }
   start() {
     this.sim = new Sim({ seed: this.seed, players: this.players });
