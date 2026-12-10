@@ -26,7 +26,7 @@ farm1|0.7|a wooden hoe gently tilling soft moist earth, soft muffled thud and cr
 farm2|0.7|a spade pushing softly into loose garden soil, gentle earthy crunch, no music
 farm3|1|close-up foley: a farmer's hoe chops once into soft soil, a soft earthy thud with crumbling dirt, no music
 farm4|1|close-up foley: a sickle cuts a bundle of wheat stalks once, a soft crisp swish and rustle, no music
-butcher1|0.8|a butcher's knife slicing gently through raw meat, soft wet cut, muffled and close, no music
-butcher2|1|close-up foley: a cleaver chops once into a raw meat joint on a wooden board, a soft heavy wet thunk, no music
-butcher3|1|close-up foley: a knife cuts a slice of raw meat, a soft squelchy slice, clearly audible, no music
-butcher4|0.8|a hunter skinning a deer hide with a knife, soft tearing and gentle cut, muffled, no music
+butcher1|1|close-up foley: a soft muffled thump of a hand pressing into a heavy piece of raw meat, dull and low, no click, no music
+butcher2|1|close-up foley: a slab of raw meat set down gently on a wooden table, a soft dull wet flop, low, no music
+butcher3|1|close-up foley: hands slowly pulling apart a cooked joint of meat, soft quiet fleshy squish, muffled, no music
+butcher4|1|close-up foley: a heavy wet cloth slapped softly once onto wood, a dull low thud, no music

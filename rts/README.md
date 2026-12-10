@@ -136,7 +136,7 @@ You can also open any model in the Blender app to edit it by hand. `rig.py` hold
 
 The sound effects in `public/sounds` are original clips generated with the [ElevenLabs](https://elevenlabs.io) sound-effects API from the text descriptions in `art/sounds/prompts.txt`. Running `art/sounds/generate.sh` rebuilds them. It needs `ELEVENLABS_API_KEY` and `ffmpeg`, and trims, levels and compresses each clip. `client/audio.js` plays the clips through Web Audio:
 
-- Gathering sounds play as each tool lands: axe, pick, hoe or sickle, a butcher's knife on a carcass, berry bush, hammer. Farming and butchering are soft, low takes that rotate, since they repeat all game.
+- Gathering sounds play as each tool lands: axe, pick, hoe or sickle, soft dull thumps of butchering at a carcass, berry bush, hammer. Farming and butchering are soft, low takes that rotate, since they repeat all game.
 - Combat sounds: sword, spear and boar hits; bowstrings, and arrows landing.
 - Deaths, building collapses, sheep, boar and horses.
 - Alerts: the Town Bell, an alarm horn when you're attacked, and a fanfare when you reach a new age.
