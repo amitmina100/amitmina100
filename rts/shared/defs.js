@@ -173,7 +173,7 @@ export const BUILDINGS = {
   },
   mining_camp: {
     name: 'Mining Camp', icon: '⛏️', size: 2, hp: 600, armor: [1, 7], los: 4,
-    cost: { wood: 100 }, time: 35, drop: ['gold', 'stone'], research: ['gold_mining'],
+    cost: { wood: 100 }, time: 35, drop: ['gold', 'stone'], research: ['gold_mining', 'stone_mining', 'gold_shaft_mining', 'stone_shaft_mining'],
     desc: 'Drop-off point for gold and stone.',
   },
   farm: {
@@ -262,7 +262,7 @@ export const BUILD_LIST = [...BUILD_MENU.eco, ...BUILD_MENU.mil];
 // Train hotkeys: C for a building's first unit, S for its second (shift = 5 at once).
 export const TRAIN_KEYS = ['C', 'S', 'V', 'X'];
 export const TECH_KEYS = {
-  feudal_age: 'A', castle_age: 'A', imperial_age: 'A', wheelbarrow: 'W', double_axe: 'D', bow_saw: 'B', two_man_saw: 'T', horse_collar: 'C', heavy_plow: 'P', crop_rotation: 'R', gold_mining: 'D',
+  feudal_age: 'A', castle_age: 'A', imperial_age: 'A', wheelbarrow: 'W', double_axe: 'D', bow_saw: 'B', two_man_saw: 'T', horse_collar: 'C', heavy_plow: 'P', crop_rotation: 'R', gold_mining: 'G', gold_shaft_mining: 'G', stone_mining: 'S', stone_shaft_mining: 'S',
   forging: 'F', fletching: 'T', chain_mail: 'C', bodkin_arrow: 'B', barding: 'R', blast_furnace: 'U', bracer: 'E',
   masonry: 'M', treadmill_crane: 'T', chemistry: 'C',
   men_at_arms_up: 'E', long_swordsman_up: 'E', two_handed_up: 'E', champion_up: 'E', pikeman_up: 'P', halberdier_up: 'P',
@@ -305,15 +305,15 @@ export const TECHS = {
   },
   // Lumber Camp: each makes woodcutters faster (they multiply)
   double_axe: {
-    name: 'Double-Bit Axe', icon: '🪓', cost: { food: 100, wood: 50 }, time: 25, age: 1, woodRate: 0.2,
+    name: 'Double-Bit Axe', icon: '🪓', cost: { food: 100, wood: 50 }, time: 25, age: 1, rate: { wood: 0.2 },
     desc: 'A double-edged axe: villagers chop wood 20% faster. One of the most valuable early economic upgrades.',
   },
   bow_saw: {
-    name: 'Bow Saw', icon: '🪚', cost: { food: 150, wood: 100 }, time: 50, age: 2, req: 'double_axe', woodRate: 0.2,
+    name: 'Bow Saw', icon: '🪚', cost: { food: 150, wood: 100 }, time: 50, age: 2, req: 'double_axe', rate: { wood: 0.2 },
     desc: 'More sophisticated cutting tools: villagers chop wood 20% faster.',
   },
   two_man_saw: {
-    name: 'Two-Man Saw', icon: '🪵', cost: { food: 300, wood: 200 }, time: 100, age: 3, req: 'bow_saw', woodRate: 0.1,
+    name: 'Two-Man Saw', icon: '🪵', cost: { food: 300, wood: 200 }, time: 100, age: 3, req: 'bow_saw', rate: { wood: 0.1 },
     desc: 'The final woodcutting improvement: villagers chop wood 10% faster. Does not need two villagers to work together.',
   },
   // Mill: each adds food to farms planted or reseeded afterwards
@@ -329,9 +329,22 @@ export const TECHS = {
     name: 'Crop Rotation', icon: '🌾', cost: { food: 250, wood: 250 }, time: 70, age: 3, req: 'heavy_plow', farmFood: 175,
     desc: 'Farms contain +175 food.',
   },
+  // Mining Camp: a gold line and a stone line (Definitive Edition costs); nothing more in Imperial
   gold_mining: {
-    name: 'Deep Shafts', icon: '⛏️', cost: { food: 100, wood: 75 }, time: 20,
-    desc: 'Villagers mine gold and stone 20% faster.',
+    name: 'Gold Mining', icon: '⛏️', cost: { food: 100, wood: 75 }, time: 30, age: 1, rate: { gold: 0.15 },
+    desc: 'Improved mining tools: villagers mine gold 15% faster.',
+  },
+  stone_mining: {
+    name: 'Stone Mining', icon: '🪨', cost: { food: 100, wood: 75 }, time: 30, age: 1, rate: { stone: 0.15 },
+    desc: 'Improved stone extraction tools: villagers mine stone 15% faster.',
+  },
+  gold_shaft_mining: {
+    name: 'Gold Shaft Mining', icon: '⚒️', cost: { food: 175, wood: 75 }, time: 75, age: 2, req: 'gold_mining', rate: { gold: 0.15 },
+    desc: 'More advanced mining techniques: villagers mine gold a further 15% faster.',
+  },
+  stone_shaft_mining: {
+    name: 'Stone Shaft Mining', icon: '🏔️', cost: { food: 175, wood: 75 }, time: 75, age: 2, req: 'stone_mining', rate: { stone: 0.15 },
+    desc: 'Advanced quarrying techniques: villagers mine stone a further 15% faster.',
   },
   forging: {
     name: 'Forging', icon: '🔨', cost: { food: 150, gold: 50 }, time: 30, age: 1,

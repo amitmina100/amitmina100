@@ -334,8 +334,8 @@ export class Sim {
   }
   gatherRate(u, res, farm, hunt) {
     let r = WORK_SPEED * (farm ? GATHER_RATE.farm : hunt ? GATHER_RATE.hunt : isNaval(u) ? GATHER_RATE.fish : GATHER_RATE[res]);
-    if (res === 'wood' && u.owner >= 0) for (const t of this.players[u.owner].techs) r *= 1 + (TECHS[t].woodRate || 0);
-    if ((res === 'gold' || res === 'stone') && this.hasTech(u.owner, 'gold_mining')) r *= 1.2;
+    // Lumber Camp and Mining Camp technologies: each multiplies its resource's rate
+    if (u.owner >= 0) for (const t of this.players[u.owner].techs) r *= 1 + (TECHS[t].rate?.[res] || 0);
     return r;
   }
 

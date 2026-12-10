@@ -174,6 +174,9 @@ export class AI {
       tryTech('archery_range', 'arbalester_up', 250);
       tryTech('blacksmith', 'fletching', 100);
       tryTech('mining_camp', 'gold_mining', 150);
+      tryTech('mining_camp', 'stone_mining', 250);
+      tryTech('mining_camp', 'gold_shaft_mining', 200);
+      tryTech('mining_camp', 'stone_shaft_mining', 300);
       tryTech('blacksmith', 'chain_mail', 150);
       tryTech('blacksmith', 'bodkin_arrow', 150);
       tryTech('blacksmith', 'barding', 150);
