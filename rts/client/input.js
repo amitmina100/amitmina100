@@ -270,8 +270,20 @@ export class Input {
   placeSpot() {
     const g = this.g.s3d.screenToGround(this.mouse.x, this.mouse.y);
     if (!g) return null;
-    const size = BUILDINGS[this.mode.btype].size;
-    return { tx: Math.round(g.x - size / 2), tz: Math.round(g.z - size / 2), size };
+    const type = this.mode.btype, size = BUILDINGS[type].size;
+    const tx = Math.round(g.x - size / 2), tz = Math.round(g.z - size / 2);
+    // A Dock needs its whole footprint on water with land alongside, which is hard to hit by hand:
+    // near a shore it snaps to the closest spot that fits, within three tiles of the cursor.
+    if (BUILDINGS[type].dock && !this.g.world.canPlace(type, tx, tz)) {
+      let best = null, bd = Infinity;
+      for (let dz = -3; dz <= 3; dz++)
+        for (let dx = -3; dx <= 3; dx++) {
+          const d = dx * dx + dz * dz;
+          if (d < bd && d <= 10 && this.g.world.canPlace(type, tx + dx, tz + dz)) { bd = d; best = { tx: tx + dx, tz: tz + dz, size }; }
+        }
+      if (best) return best;
+    }
+    return { tx, tz, size };
   }
 
   placeBuilding(keep) {
@@ -280,7 +292,7 @@ export class Input {
     const w = this.g.world;
     const me = w.me();
     const def = BUILDINGS[this.mode.btype];
-    if (!w.canPlace(this.mode.btype, spot.tx, spot.tz)) { this.g.hud.notify("Can't build there", 'warn'); this.g.sound('error'); return; }
+    if (!w.canPlace(this.mode.btype, spot.tx, spot.tz)) { this.g.hud.notify(def.dock ? 'A Dock goes on water at the shore: move it to the edge of a lake' : "Can't build there", 'warn'); this.g.sound('error'); return; }
     if (!canAfford({ food: me.res[0], wood: me.res[1], gold: me.res[2], stone: me.res[3] }, def.cost)) { this.g.hud.notify(lacking({ food: me.res[0], wood: me.res[1], gold: me.res[2], stone: me.res[3] }, def.cost), 'warn'); this.g.sound('error'); return; }
     const vils = this.g.selectedEnts().filter((u) => u.t === 'villager' && u.o === w.you);
     if (!vils.length) { this.cancelMode(); return; }
