@@ -216,6 +216,35 @@ test('rally flag on a sheep: new villagers butcher it, later ones eat the carcas
   }
 });
 
+test('rally flag on wood, gold or a farm: new villagers go to work, and keep doing so when it runs out', () => {
+  const { s, tc } = sandbox(0);
+  const kindOf = (u) => { const t = s.ents.get(u.order.target); return t ? (t.kind === 'building' ? 'farm' : t.type) : '-'; };
+  for (const ty of ['tree', 'gold', 'stone', 'berry']) {
+    const r = nearestRes(s, ty, tc.x, tc.z);
+    s.command(0, { c: 'rally', id: tc.id, x: r.x, z: r.z, target: r.id });
+    const a = s.spawnFrom(tc, 'villager');
+    assert(a.order.type === 'gather' && kindOf(a) === ty, `${ty}: flag on it gave ${a.order.type} ${kindOf(a)}`);
+    s.removeEntity(r);
+    const b = s.spawnFrom(tc, 'villager');
+    assert(b.order.type === 'gather' && kindOf(b) === ty, `${ty}: used-up flag gave ${b.order.type} ${kindOf(b)}`);
+    const r2 = nearestRes(s, ty, tc.x, tc.z);
+    s.command(0, { c: 'rally', id: tc.id, x: r2.x + 0.9, z: r2.z });
+    const c = s.spawnFrom(tc, 'villager');
+    assert(c.order.type === 'gather' && kindOf(c) === ty, `${ty}: ground flag beside one gave ${c.order.type} ${kindOf(c)}`);
+  }
+  const sp = spotNear(s, 'farm', tc.x + 5, tc.z, 10);
+  const f = s.addBuilding(0, 'farm', sp[0], sp[1], true);
+  s.command(0, { c: 'rally', id: tc.id, x: f.x, z: f.z, target: f.id });
+  const d = s.spawnFrom(tc, 'villager');
+  assert(d.order.type === 'gather' && d.order.farm, `farm flag gave ${d.order.type}`);
+  // the flag on open ground away from anything: just walk there
+  s.command(0, { c: 'rally', id: tc.id, x: tc.x + 0.5, z: tc.z + 6 });
+  const e = s.spawnFrom(tc, 'villager');
+  assert(e.order.type === 'move' || e.order.type === 'gather', `open-ground flag gave ${e.order.type}`);
+  run(s, 30);
+  assert(!s.vil.audit().length, 'audit failed');
+});
+
 test('fishing ships fish from slots and unload at the dock', () => {
   const { s, tc } = sandbox(0);
   const fish = nearestRes(s, 'fish', tc.x, tc.z);

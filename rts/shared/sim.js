@@ -434,8 +434,11 @@ export class Sim {
         const b = this.ents.get(c.id);
         if (!b || b.owner !== pid || b.kind !== 'building') break;
         b.rally = Number.isFinite(c.x) ? { x: c.x, z: c.z, target: c.target || 0 } : null;
+        // remember what kind of thing the flag is on, so new villagers can find another one
         const rt = b.rally && b.rally.target && this.ents.get(b.rally.target);
         if (rt && isAnimal(rt)) { b.rally.animal = 1; b.rally.kind = rt.type; }
+        else if (rt && rt.kind === 'resource') b.rally.kind = rt.type;
+        else if (rt && rt.kind === 'building' && BUILDINGS[rt.type].farm) b.rally.kind = 'farm';
         break;
       }
       case 'stop':
@@ -1390,28 +1393,49 @@ export class Sim {
     u.order = { type: 'idle' };
   }
 
-  // Food at a rally flag for a new villager: the carcass of the animal the flag was put on, or
-  // else a carcass or sheep (one of ours, or nobody's) right by the flag. A flag on a deer or boar
-  // that is gone also takes the next deer or boar there.
-  rallyFood(b) {
-    const r = b.rally;
+  // Work at a rally flag for a new villager, when the flag's own target is gone or the flag is on
+  // the ground. A flag put on something remembers what kind of thing it was:
+  //   an animal     its carcass, else another carcass, else the next sheep (or deer, boar) there
+  //   a resource    the nearest of the same kind (tree, gold, stone, berries) near the flag
+  //   a farm        the nearest of our farms near the flag
+  // A flag on the ground takes whatever can be gathered right beside it.
+  rallyWork(b) {
+    const r = b.rally, kind = r.kind;
+    const near = (x, z, lim) => { const d = Math.hypot(x - r.x, z - r.z); return d < lim ? d : Infinity; };
     let best = null, bd = Infinity;
-    const wasAnimal = !!r.animal;
+    const take = (e, d) => { if (d < bd) { bd = d; best = e; } };
+    if (kind === 'farm') {
+      for (const f of this.buildings) {
+        if (f.owner === b.owner && BUILDINGS[f.type].farm && f.built >= 1 && f.food > 0) take(f, near(f.x, f.z, 7));
+      }
+      return best;
+    }
+    const animal = !!r.animal || kind === 'carcass';
+    if (kind && !animal) {
+      for (const e of this.resources.values()) if (e.type === kind && e.amount > 0) take(e, near(e.x, e.z, 7));
+      return best;
+    }
+    // animals, and flags on the ground
+    const lim = animal ? 4.5 : 1.8;
     for (const e of this.resources.values()) {
-      if (e.type !== 'carcass' || e.amount <= 0) continue;
-      if (r.target && e.from === r.target) return e;
-      const d = Math.hypot(e.x - r.x, e.z - r.z);
-      if (d < (wasAnimal ? 4 : 1.8) && d < bd) { bd = d; best = e; }
+      if (e.amount <= 0 || RESOURCES[e.type].water) continue;
+      if (animal && r.target && e.from === r.target) return e;
+      if (animal && e.type !== 'carcass') continue;
+      take(e, near(e.x, e.z, lim));
     }
     if (best) return best;
     for (const a of this.units) {
       if (a.hp <= 0 || !isAnimal(a)) continue;
-      const ok = a.type === 'sheep' ? a.owner === b.owner || a.owner < 0 : wasAnimal && r.kind === a.type;
-      if (!ok) continue;
-      const d = Math.hypot(a.x - r.x, a.z - r.z);
-      if (d < (wasAnimal ? 5 : 1.8) && d < bd) { bd = d; best = a; }
+      const ok = a.type === 'sheep' ? a.owner === b.owner || a.owner < 0 : animal && r.kind === a.type;
+      if (ok) take(a, near(a.x, a.z, animal ? 5 : 1.8));
     }
-    return best;
+    if (best || kind) return best;
+    // a ground flag inside one of our fields
+    for (const f of this.buildings) {
+      if (f.owner === b.owner && BUILDINGS[f.type].farm && f.built >= 1 && f.food > 0 &&
+        r.x >= f.tx && r.x <= f.tx + f.size && r.z >= f.tz && r.z <= f.tz + f.size) return f;
+    }
+    return null;
   }
 
   // ---------- buildings ----------
@@ -1421,7 +1445,7 @@ export class Sim {
     this.units.push(u);
     if (b.rally) {
       let rt = b.rally.target && this.ents.get(b.rally.target);
-      if ((!rt || rt.hp <= 0) && type === 'villager') rt = this.rallyFood(b);
+      if (type === 'villager' && (!rt || rt.hp <= 0 || (rt.kind === 'resource' && rt.amount <= 0))) rt = this.rallyWork(b);
       if (rt) this.orderTarget(u, rt);
       else this.moveGroup([u], b.rally.x, b.rally.z, type !== 'villager');
     }
