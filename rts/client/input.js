@@ -217,7 +217,7 @@ export class Input {
     if (target && e.altKey && target.kind === 'building' && target.o === w.you && BUILDINGS[target.t].garrison && target.b >= 100) {
       this.g.send({ c: 'garrison', ids: units.map((u) => u.id), target: target.id });
       this.g.flashTarget(target, 'own');
-      this.g.sound('ack');
+      this.g.orderAck(units);
       return;
     }
     const monks = units.some((u) => UNITS[u.t].monk);
@@ -226,7 +226,7 @@ export class Input {
       this.g.send({ c: 'target', ids: units.map((u) => u.id), target: target.id });
       const enemy = target.o >= 0 && target.o !== w.you;
       this.g.flashTarget(target, enemy ? 'enemy' : target.o < 0 ? 'neutral' : 'own');
-      this.g.sound(enemy ? 'attack' : 'ack');
+      this.g.orderAck(units);
       return;
     }
     if (ground) this.orderGround(ground.x, ground.z, e.shiftKey);
@@ -239,7 +239,7 @@ export class Input {
     if (units.length) {
       this.g.send({ c: 'move', ids: units.map((u) => u.id), x, z, queue });
       this.g.fx.marker(x, z);
-      this.g.sound('ack');
+      this.g.orderAck(units);
       return;
     }
     const b = this.g.selectedEnts().find((x) => x.o === w.you && x.kind === 'building' && BUILDINGS[x.t].trains);
@@ -331,7 +331,7 @@ export class Input {
       const g = this.g.s3d.screenToGround(e.clientX, e.clientY);
       if (g) { this.g.send({ c: 'move', ids: units.map((u) => u.id), x: g.x, z: g.z, amove: true, queue: e.shiftKey }); this.g.fx.marker(g.x, g.z, 0xff6a5a); }
     }
-    this.g.sound('attack');
+    if (units.length) this.g.orderAck(units); else this.g.sound('attack');
     if (!e.shiftKey) this.cancelMode();
   }
 

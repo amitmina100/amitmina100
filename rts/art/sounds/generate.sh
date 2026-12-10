@@ -4,7 +4,8 @@
 # Each line of a prompt list is: name|seconds|description
 #   ./generate.sh                 unit, work and alert sounds (prompts.txt)
 #   ./generate.sh buildings.txt   the sound each building plays when selected
-#   ./generate.sh selection.txt   villager, scout and animal selection sounds
+#   ./generate.sh selection.txt   scout and animal selection sounds
+#   ./generate.sh orders.txt      siege engines taking an order (spoken lines: voices.sh)
 set -euo pipefail
 cd "$(dirname "$0")"
 out=../../public/sounds
@@ -26,7 +27,7 @@ while IFS='|' read -r name secs text; do
     ffmpeg -nostdin -loglevel error -y -i "$tmp/hit.wav" -i "$tmp/hit.wav" -ac 1 -ar 44100 -filter_complex \
       "[1]adelay=550[b];[0][b]amix=inputs=2:duration=longest:normalize=0,apad=pad_dur=1.2,aecho=0.8:0.75:70|160|290|430:0.45|0.3|0.2|0.12,lowshelf=f=80:g=8,equalizer=f=2500:t=q:w=1:g=3,acompressor=threshold=-20dB:ratio=4:attack=5:release=150:makeup=6,loudnorm=I=-11:TP=-1:LRA=7,volume=8dB,alimiter=limit=0.93,areverse,silenceremove=start_periods=1:start_threshold=-55dB,afade=t=in:d=0.25,areverse" \
       -b:a 64k "$out/$name.mp3"
-  elif [ "${name#bld_}" != "$name" ] || [ "${name#sel_}" != "$name" ]; then
+  elif [ "${name#bld_}" != "$name" ] || [ "${name#sel_}" != "$name" ] || [ "${name#ord_}" != "$name" ]; then
     # selection sounds keep their quiet tails, so trim gently
     ffmpeg -nostdin -loglevel error -y -i "$tmp/$name.mp3" -ac 1 -ar 44100 \
       -af "silenceremove=start_periods=1:start_threshold=-60dB,loudnorm=I=-16:TP=-1.5,areverse,silenceremove=start_periods=1:start_threshold=-65dB,afade=t=in:d=0.05,areverse" \

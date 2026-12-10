@@ -70,6 +70,20 @@ function unitVoice(e) {
   return null;
 }
 
+// The answer a group gives to an order: soldiers speak for a mixed group, then riders (a horse),
+// monks, siege engines and last villagers (fishermen answer like villagers).
+function orderVoice(units) {
+  const has = (c) => units.some((u) => UNITS[u.t]?.cls.includes(c));
+  if (has('infantry') || has('archer')) return 'ord_sol';
+  if (has('cavalry')) return 'sel_horse';
+  if (has('monk')) return 'ord_monk';
+  if (has('siege')) return 'ord_siege';
+  const v = units.find((u) => u.t === 'villager');
+  if (v) return lookOf('villager', v.id) === 'villager_f' ? 'ord_vil_f' : 'ord_vil_m';
+  if (has('ship')) return 'ord_vil_m';
+  return null;
+}
+
 class Game {
   constructor(conn, info) {
     this.conn = conn;
@@ -125,6 +139,16 @@ class Game {
   }
 
   send(cmd) { this.conn.send(cmd); }
+
+  // Units answer an order out loud instead of the interface beep, at most every 0.7 s.
+  orderAck(units) {
+    const voice = orderVoice(units);
+    if (!voice) { this.sound('ack'); return; }
+    const now = performance.now();
+    if (now - (this.orderAt || 0) < 700) return;
+    this.orderAt = now;
+    audio.play(voice, { vol: voice === 'sel_horse' ? 0.8 : 1 });
+  }
 
   selectedEnts() { return this.selection.map((id) => this.world.ents.get(id)).filter(Boolean); }
   select(ids, keepPage = false) {

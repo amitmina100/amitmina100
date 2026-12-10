@@ -1,0 +1,2 @@
+ord_siege_a|1.2|heavy wooden siege engine wheels creak and roll forward on dirt, ropes groan, no music
+ord_siege_b|1.2|a large timber war machine lurches into motion, deep wooden creak and rumble, no music

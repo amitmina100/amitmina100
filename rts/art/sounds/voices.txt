@@ -1,0 +1,24 @@
+# Unit voice lines in Old Turkic (the language of the Orkhon inscriptions), not English.
+# The text is written in Turkish spelling so the voice pronounces it; the meaning column gives the
+# Old Turkic form and a translation.
+# name|voice|text|meaning
+sel_vil_m_a|JBFqnCBsd6RMkjVDRZzb|Ne var, beğim?|nä bar, bägim? (What is it, my lord?)
+sel_vil_m_b|JBFqnCBsd6RMkjVDRZzb|Buyur, beğim?|buyur, bägim? (Command me, my lord?)
+sel_vil_m_c|JBFqnCBsd6RMkjVDRZzb|Buyruğun nedir?|buyrukuŋ nä ol? (What is your order?)
+sel_vil_f_a|pFZP5JQG7iQjIQuC4Bku|Ne var, beğim?|nä bar, bägim? (What is it, my lord?)
+sel_vil_f_b|pFZP5JQG7iQjIQuC4Bku|Buyur, beğim?|buyur, bägim? (Command me, my lord?)
+sel_vil_f_c|pFZP5JQG7iQjIQuC4Bku|Buyruğun nedir?|buyrukuŋ nä ol? (What is your order?)
+ord_vil_m_a|JBFqnCBsd6RMkjVDRZzb|Barayın, beğim.|barayın, bägim. (Let me go, my lord.)
+ord_vil_m_b|JBFqnCBsd6RMkjVDRZzb|Bolur, beğim.|bolur, bägim. (So be it, my lord.)
+ord_vil_m_c|JBFqnCBsd6RMkjVDRZzb|Yarlığın bolsun.|yarlıguŋ bolzun. (As you command.)
+ord_vil_m_d|JBFqnCBsd6RMkjVDRZzb|Yürüdüm, beğim.|yorıdım, bägim. (I march, my lord.)
+ord_vil_f_a|pFZP5JQG7iQjIQuC4Bku|Barayın, beğim.|barayın, bägim. (Let me go, my lord.)
+ord_vil_f_b|pFZP5JQG7iQjIQuC4Bku|Bolur, beğim.|bolur, bägim. (So be it, my lord.)
+ord_vil_f_c|pFZP5JQG7iQjIQuC4Bku|Yarlığın bolsun.|yarlıguŋ bolzun. (As you command.)
+ord_vil_f_d|pFZP5JQG7iQjIQuC4Bku|Yürüdüm, beğim.|yorıdım, bägim. (I march, my lord.)
+ord_sol_a|SOYHLrjzK2X1ezoPC6cr|Bolur, beğim!|bolur, bägim! (So be it, my lord!)
+ord_sol_b|SOYHLrjzK2X1ezoPC6cr|Akın! Akın!|akın! akın! (Charge! Charge!)
+ord_sol_c|SOYHLrjzK2X1ezoPC6cr|Süngüşelim!|süŋüşälim! (Let us fight!)
+ord_sol_d|SOYHLrjzK2X1ezoPC6cr|Ur! Ur!|ur! ur! (Strike! Strike!)
+ord_monk_a|pqHfZKP75CvOlQylNhV4|Tengri yarlıkasun.|teŋri yarlıkazun. (Heaven grant it.)
+ord_monk_b|pqHfZKP75CvOlQylNhV4|Tengri küçi birle.|teŋri küči birlä. (With Heaven's strength.)

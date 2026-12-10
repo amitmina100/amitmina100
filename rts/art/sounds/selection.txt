@@ -7,9 +7,3 @@ sel_deer_a|0.9|a deer gives a short alarmed snort and bark, no music
 sel_deer_b|0.9|a red deer stag makes a short low grunt, no music
 sel_boar_a|0.9|a wild boar grunts and snorts aggressively, short, no music
 sel_boar_b|0.9|a wild boar gives a short angry squeal and grunt, no music
-sel_vil_m_a|0.8|a medieval peasant man answers briefly "yes?", calm male voice, close, dry, no music
-sel_vil_m_b|0.8|a working man says "hm, ready" in a short friendly grunt, male voice, dry, no music
-sel_vil_m_c|0.8|a male villager replies with a short attentive "aye?", dry, no music
-sel_vil_f_a|0.8|a medieval peasant woman answers briefly "yes?", calm female voice, close, dry, no music
-sel_vil_f_b|0.8|a woman says "mm, ready" in a short friendly tone, female voice, dry, no music
-sel_vil_f_c|0.8|a female villager replies with a short attentive "aye?", dry, no music
