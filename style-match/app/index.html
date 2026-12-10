@@ -37,13 +37,8 @@
   .live { display:flex; align-items:center; gap:7px; }
   .live i { width:8px; height:8px; border-radius:50%; background:#bbb; }
   .live.on i { background:var(--ok); }
-  .right a:hover, nav.cats a:hover { text-decoration:underline; text-underline-offset:3px; }
+  .right a:hover { text-decoration:underline; text-underline-offset:3px; }
 
-  nav.cats { display:flex; justify-content:space-between; gap:14px; padding:18px 10px 4px; font-size:14px; overflow-x:auto; scrollbar-width:none; }
-  nav.cats::-webkit-scrollbar { display:none; }
-  nav.cats button { background:none; border:0; padding:0 0 5px; cursor:pointer; white-space:nowrap; border-bottom:2px solid transparent; font-size:14px; }
-  nav.cats button.sale { color:var(--sale); }
-  nav.cats button.on { border-bottom-color:var(--ink); }
 
   /* page head */
   .crumb { font-size:12px; color:var(--muted); margin:30px 0 14px; }
@@ -129,8 +124,7 @@
     form#f { order:3; flex-basis:100%; flex-wrap:wrap; }
     .search { flex-basis:100%; }
     .upload, #go { flex:1; justify-content:center; }
-    nav.cats { justify-content:flex-start; gap:22px; padding:14px 0 2px; }
-    h1 { font-size:20px; }
+      h1 { font-size:20px; }
     .grid { grid-template-columns:repeat(2, 1fr); gap:12px; }
     .pick { grid-template-columns:1fr; }
     .pick .img { height:auto; aspect-ratio:3/4; min-height:0; }
@@ -163,21 +157,6 @@
       <span class="live" id="live"><i></i><span id="livetxt">Connecting…</span></span>
     </div>
   </div>
-  <nav class="cats" id="cats">
-    <button class="sale" data-price="2000">Under ₹2,000</button>
-    <button data-gender="women">Women</button>
-    <button data-gender="men">Men</button>
-    <button data-cat="ethnic-set">Kurta sets</button>
-    <button data-cat="kurta">Kurtas</button>
-    <button data-cat="saree">Sarees</button>
-    <button data-cat="dress">Dresses</button>
-    <button data-cat="top">Tops</button>
-    <button data-cat="shirt">Shirts</button>
-    <button data-cat="t-shirt">T-shirts</button>
-    <button data-cat="hoodie-sweatshirt">Hoodies</button>
-    <button data-cat="jeans">Jeans</button>
-    <button data-cat="trousers">Trousers</button>
-  </nav>
 </header>
 
 <main class="wrap">
@@ -248,22 +227,8 @@ function syncChips() {
   $("fcat").classList.toggle("active", !!$("category").value);
   $("fgen").classList.toggle("active", !!$("gender").value);
   $("fprice").classList.toggle("active", !!$("max_price").value);
-  for (const b of $("cats").children) {
-    const on = (b.dataset.cat && b.dataset.cat === $("category").value) ||
-               (b.dataset.gender && b.dataset.gender === $("gender").value) ||
-               (b.dataset.price && b.dataset.price === $("max_price").value);
-    b.classList.toggle("on", !!on);
-  }
 }
 ["category", "gender", "max_price"].forEach(id => $(id).addEventListener("input", syncChips));
-// Category links are shortcuts for the filters: click to set, click again to clear. Re-run the search if one is showing.
-$("cats").addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b) return;
-  const [id, val] = b.dataset.cat ? ["category", b.dataset.cat] : b.dataset.gender ? ["gender", b.dataset.gender] : ["max_price", b.dataset.price];
-  $(id).value = $(id).value === val ? "" : val;
-  syncChips();
-  if (lastSearch) form.requestSubmit();
-});
 
 function showFile(file) {
   const t = $("thumb");
@@ -293,7 +258,6 @@ const skeleton = () => `<div class="grid"><div class="card pick skel"><div class
   ${'<div class="card skel"><div class="img"></div><div class="ln"></div><div class="ln"></div></div>'.repeat(6)}</div>`;
 
 const arrow = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>';
-let lastSearch = false;
 
 form.addEventListener("submit", async e => {
   e.preventDefault();
@@ -303,8 +267,7 @@ form.addEventListener("submit", async e => {
   if (file) fd.append("image", file); else fd.append("url", $("url").value.trim());
   for (const k of ["max_price", "category", "gender"]) if ($(k).value) fd.append(k, $(k).value);
   fd.append("k", "10");
-  lastSearch = true;
-  $("go").disabled = true; $("status").className = "count"; $("status").textContent = "Searching…"; $("out").innerHTML = skeleton();
+  $("go").disabled = true; $("status").className = "count"; $("status").textContent = "Searching…"; const before = $("out").innerHTML; $("out").innerHTML = skeleton();
   const t = performance.now();
   try {
     const r = await fetch(API + "/api/search", { method: "POST", body: fd });
@@ -354,7 +317,7 @@ form.addEventListener("submit", async e => {
     $("out").innerHTML = `<div class="grid">${pick}${cards || `<div class="empty">No matches yet. Try a higher budget or another category.</div>`}</div>
       ${R.length ? `<p class="legend">Match % is how alike the photos look (100% = identical). Around 80% and above is a strong match; faded pieces are clearly weaker than the best one.</p>` : ""}`;
   } catch (err) {
-    $("out").innerHTML = "";
+    $("out").innerHTML = before;
     $("status").className = "count err"; $("status").textContent = err.message;
   } finally { $("go").disabled = false; }
 });
