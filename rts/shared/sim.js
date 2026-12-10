@@ -10,7 +10,7 @@ import { generateMap } from './map.js';
 import { PathFinder } from './path.js';
 import { AI } from './ai.js';
 
-export const T_FREE = 0, T_WATER = 1, T_RES = 2, T_BUILD = 3, T_FARM = 4;
+export const T_FREE = 0, T_WATER = 1, T_RES = 2, T_BUILD = 3, T_FARM = 4, T_GATE = 5;
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const isAnimal = (e) => e.kind === 'unit' && !!UNITS[e.type].animal;
@@ -53,6 +53,7 @@ export class Sim {
     for (let i = 0; i < S * S; i++) this.grid[i] = this.map.tiles[i] ? T_WATER : T_FREE;
     this.pf = new PathFinder(S, (x, z) => this.passableTile(x, z));
     this.pfw = new PathFinder(S, (x, z) => this.waterTile(x, z)); // ships
+    this.pfp = []; // per player: land plus that player's own gates
 
     this.ents = new Map();
     this.resources = new Map();
@@ -111,10 +112,21 @@ export class Sim {
   passableAt(x, z) { return this.passableTile(Math.floor(x), Math.floor(z)); }
   waterTile(x, z) { return this.inBounds(x, z) && this.grid[z * this.size + x] === T_WATER; }
   // per unit: ships keep to open water, everyone else to land
-  pfOf(u) { return isNaval(u) ? this.pfw : this.pf; }
-  tileOk(u) { return isNaval(u) ? (x, z) => this.waterTile(x, z) : (x, z) => this.passableTile(x, z); }
-  canStand(u, x, z) { return isNaval(u) ? this.waterTile(Math.floor(x), Math.floor(z)) : this.passableAt(x, z); }
-  invalidatePaths() { this.pf.invalidate(); this.pfw.invalidate(); }
+  // a gate lets its owner's units through and nobody else's
+  passFor(pid, x, z) {
+    if (!this.inBounds(x, z)) return false;
+    const i = z * this.size + x, c = this.grid[i];
+    if (c === T_FREE || c === T_FARM) return true;
+    return c === T_GATE && pid >= 0 && this.ents.get(this.occ[i])?.owner === pid;
+  }
+  pfLand(pid) {
+    if (pid < 0) return this.pf;
+    return (this.pfp[pid] ||= new PathFinder(this.size, (x, z) => this.passFor(pid, x, z)));
+  }
+  pfOf(u) { return isNaval(u) ? this.pfw : this.pfLand(u.owner); }
+  tileOk(u) { return isNaval(u) ? (x, z) => this.waterTile(x, z) : (x, z) => this.passFor(u.owner, x, z); }
+  canStand(u, x, z) { return isNaval(u) ? this.waterTile(Math.floor(x), Math.floor(z)) : this.passFor(u.owner, Math.floor(x), Math.floor(z)); }
+  invalidatePaths() { this.pf.invalidate(); this.pfw.invalidate(); for (const p of this.pfp) p?.invalidate(); }
   // what lies under a tile once a building or resource on it is gone
   bareTile(i) { return this.map.tiles[i] ? T_WATER : T_FREE; }
 
@@ -172,7 +184,7 @@ export class Sim {
       food: def.farm ? def.food : 0, farmer: 0, farmerTick: -999,
     };
     this.ents.set(e.id, e);
-    const code = def.farm ? T_FARM : T_BUILD;
+    const code = def.farm ? T_FARM : def.gate ? T_GATE : T_BUILD;
     for (let z = tz; z < tz + def.size; z++)
       for (let x = tx; x < tx + def.size; x++) {
         const i = z * this.size + x;
@@ -296,6 +308,29 @@ export class Sim {
         const t = this.ents.get(c.target);
         if (!t) break;
         for (const u of own(c.ids)) this.orderTarget(u, t);
+        break;
+      }
+      case 'wall': {
+        // a line of wall segments, laid in order; as many as the player can pay for
+        const def = BUILDINGS[c.type];
+        if (!def || !def.wall || def.gate || p.age < (def.age || 0) || !Array.isArray(c.tiles)) break;
+        const builders = own(c.ids).filter((u) => u.type === 'villager');
+        if (!builders.length) break;
+        const made = [];
+        for (const tl of c.tiles.slice(0, 80)) {
+          const tx = Math.floor(tl[0]), tz = Math.floor(tl[1]);
+          if (!this.canPlace(c.type, tx, tz)) continue;
+          if (!canAfford(p.res, def.cost)) break;
+          this.pay(p, def.cost);
+          made.push(this.addBuilding(pid, c.type, tx, tz, false));
+        }
+        if (made.length) {
+          // start at the end nearest the builders
+          const segs = made;
+          const cx = builders.reduce((a, u) => a + u.x, 0) / builders.length, cz = builders.reduce((a, u) => a + u.z, 0) / builders.length;
+          segs.sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
+          for (const u of builders) this.orderTarget(u, segs[0]);
+        }
         break;
       }
       case 'build': {
@@ -691,6 +726,9 @@ export class Sim {
     u.pi = 0; u.pathTick = this.tickN; u.gx = t.x; u.gz = t.z;
     const goal = (cx, cz) => this.distToEnt(cx + 0.5, cz + 0.5, t) <= reach + 0.55;
     if (!this.reachable(u, t, reach)) {
+      // walled off: attackers go for the wall or gate in the way and come back to the target after
+      const w = u.order.type === 'attack' && t.owner >= 0 && this.breachFor(u, t);
+      if (w) { u.order.after = u.order.after || t.id; u.order.target = w.id; u.path = null; u.stuck = 0; return; }
       // nothing round the target can be reached: don't search, let the order give up or retarget
       u.path = []; u.stuck++;
       return;
@@ -698,6 +736,22 @@ export class Sim {
     const pf = this.pfOf(u);
     const r = pf.find(u.x, u.z, goal, t.x, t.z);
     u.path = pf.smooth(u.x, u.z, r.path);
+  }
+
+  // The enemy wall, gate or building a unit should knock down to get at t: one it can reach,
+  // roughly on the way.
+  breachFor(u, t) {
+    let best = null, bd = Infinity;
+    for (const b of this.buildings) {
+      if (b.owner === u.owner || b.owner < 0 || b.hp <= 0 || !this.canHit(u, b)) continue;
+      const dt = Math.hypot(b.x - t.x, b.z - t.z);
+      if (dt > 30) continue;
+      const d = Math.hypot(b.x - u.x, b.z - u.z) + dt * 1.5 - (BUILDINGS[b.type].wall ? 4 : 0);
+      if (d >= bd) continue;
+      if (!this.reachable(u, b, this.rangeOf(u) + UNITS[u.type].radius)) continue;
+      bd = d; best = b;
+    }
+    return best;
   }
 
   // Is any tile within reach of t in the same region as u?
@@ -1031,7 +1085,13 @@ export class Sim {
   doAttack(u) {
     const o = u.order;
     const def = UNITS[u.type];
-    const t = this.ents.get(o.target);
+    let t = this.ents.get(o.target);
+    if ((!t || t.hp <= 0) && o.after) {
+      // broke through: back to what we were after
+      const a = this.ents.get(o.after);
+      o.after = 0;
+      if (a && a.hp > 0 && a.owner !== u.owner) { o.target = a.id; t = a; u.path = null; }
+    }
     if (!t || t.hp <= 0 || t.owner === u.owner || !this.canHit(u, t)) {
       if (o.amove || o.auto) {
         const en = this.findEnemy(u, def.los, !!o.amove);
@@ -1242,7 +1302,11 @@ export class Sim {
       u.path = null; u.stuck = 0; u.anim = 'b';
       u.angle = Math.atan2(t.x - u.x, t.z - u.z);
       const bd = BUILDINGS[t.type];
-      const inc = (DT * BUILD_RATE) / bd.time;
+      // as in AoE2, n builders finish in 3/(n+2) of the time one would take
+      if (t.bTick !== this.tickN) { t.bPrev = t.bCur || 1; t.bCur = 0; t.bTick = this.tickN; }
+      t.bCur++;
+      const n = Math.max(1, t.bPrev);
+      const inc = ((DT * BUILD_RATE) / bd.time) * (n + 2) / (3 * n);
       t.built = Math.min(1, t.built + inc);
       t.hp = Math.min(t.maxHp, t.hp + t.maxHp * inc);
       if (t.built >= 1) { t.built = 1; this.events.push({ e: 'built', i: t.id }); }
@@ -1263,12 +1327,14 @@ export class Sim {
         }
       }
     }
-    // help with another nearby foundation
+    // help with the nearest other foundation (walls get built segment after segment)
+    let next = null, nd = 12;
     for (const b of this.buildings) {
-      if (b.owner === u.owner && b.built < 1 && Math.hypot(b.x - u.x, b.z - u.z) < 12) {
-        u.order = { type: 'build', target: b.id }; return;
-      }
+      if (b.owner !== u.owner || b.built >= 1 || b.hp <= 0) continue;
+      const d = Math.hypot(b.x - u.x, b.z - u.z);
+      if (d < nd) { nd = d; next = b; }
     }
+    if (next) { u.order = { type: 'build', target: next.id }; return; }
     u.order = { type: 'idle' };
   }
 

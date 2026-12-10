@@ -115,30 +115,30 @@ export const BUILDINGS = {
   },
   house: {
     name: 'House', icon: '🏠', size: 2, hp: 550, armor: [1, 7], los: 3, pop: 5,
-    cost: { wood: 25 }, time: 15, desc: 'Supports 5 population.',
+    cost: { wood: 25 }, time: 25, desc: 'Supports 5 population.',
   },
   mill: {
     name: 'Mill', icon: '🌾', size: 2, hp: 600, armor: [1, 7], los: 4,
-    cost: { wood: 100 }, time: 20, drop: ['food'], research: ['crop_rotation'],
+    cost: { wood: 100 }, time: 35, drop: ['food'], research: ['crop_rotation'],
     desc: 'Drop-off point for food.',
   },
   lumber_camp: {
     name: 'Lumber Camp', icon: '🪓', size: 2, hp: 600, armor: [1, 7], los: 4,
-    cost: { wood: 100 }, time: 20, drop: ['wood'], research: ['double_axe'],
+    cost: { wood: 100 }, time: 35, drop: ['wood'], research: ['double_axe'],
     desc: 'Drop-off point for wood.',
   },
   mining_camp: {
     name: 'Mining Camp', icon: '⛏️', size: 2, hp: 600, armor: [1, 7], los: 4,
-    cost: { wood: 100 }, time: 20, drop: ['gold', 'stone'], research: ['gold_mining'],
+    cost: { wood: 100 }, time: 35, drop: ['gold', 'stone'], research: ['gold_mining'],
     desc: 'Drop-off point for gold and stone.',
   },
   farm: {
     name: 'Farm', icon: '🌱', size: 3, hp: 300, armor: [0, 0], los: 2, farm: true, food: 250,
-    cost: { wood: 60 }, time: 12, desc: 'A renewable field. One villager farms it.',
+    cost: { wood: 60 }, time: 15, desc: 'A renewable field. One villager farms it.',
   },
   barracks: {
     name: 'Barracks', icon: '🛡️', size: 3, hp: 1200, armor: [1, 7], los: 5,
-    cost: { wood: 150 }, time: 30, trains: ['militia', 'men_at_arms', 'spearman'], research: ['forging', 'chain_mail', 'blast_furnace'],
+    cost: { wood: 175 }, time: 50, trains: ['militia', 'men_at_arms', 'spearman'], research: ['forging', 'chain_mail', 'blast_furnace'],
     desc: 'Trains infantry.',
   },
   archery_range: {
@@ -160,6 +160,18 @@ export const BUILDINGS = {
     cost: { wood: 150 }, time: 35, drop: ['food'], trains: ['fishing_ship'],
     desc: 'Built on water at the shore. Trains Fishing Ships, which bring their catch here.',
   },
+  outpost: {
+    name: 'Outpost', icon: '🔥', size: 1, hp: 500, armor: [0, 0], los: 10,
+    cost: { wood: 25, stone: 5 }, time: 15, desc: 'A cheap lookout with a long line of sight. It cannot attack.',
+  },
+  palisade_wall: {
+    name: 'Palisade Wall', icon: '🪵', size: 1, hp: 250, armor: [2, 5], los: 2, wall: true,
+    cost: { wood: 3 }, time: 7, desc: 'Sharpened stakes that block the way. Drag to lay a line of wall (3 wood a segment).',
+  },
+  palisade_gate: {
+    name: 'Palisade Gate', icon: '🚪', size: 1, hp: 400, armor: [2, 5], los: 3, wall: true, gate: true,
+    cost: { wood: 30 }, time: 30, desc: 'A gap in your wall that your own units can walk through; enemies cannot.',
+  },
   monastery: {
     name: 'Monastery', icon: '⛪', size: 3, hp: 2100, armor: [3, 7], los: 6, age: 2,
     cost: { wood: 175 }, time: 40, trains: ['monk'], desc: 'Trains monks.',
@@ -172,11 +184,11 @@ export const BUILDINGS = {
 
 // Classic (Age of Empires II style) hotkeys: a key is a letter from the name.
 // Villagers: B opens one build page with every building; the second key picks it (B Z = lumber camp).
-// Row 1 economy, row 2 military, row 3 dock and tower.
+// Row 1 economy, row 2 military, row 3 dock, tower, outpost and walls.
 export const BUILD_MENU = {
   eco: [['house', 'H'], ['mill', 'M'], ['lumber_camp', 'Z'], ['mining_camp', 'G'], ['farm', 'F']],
   mil: [['barracks', 'B'], ['archery_range', 'A'], ['stable', 'L'], ['siege_workshop', 'K'], ['monastery', 'Y']],
-  more: [['dock', 'D'], ['tower', 'T']],
+  more: [['dock', 'D'], ['tower', 'T'], ['outpost', 'O'], ['palisade_wall', 'W'], ['palisade_gate', 'E']],
 };
 // Train hotkeys: C for a building's first unit, S for its second (shift = 5 at once).
 export const TRAIN_KEYS = ['C', 'S', 'V', 'X'];

@@ -125,7 +125,10 @@ export class Input {
       return;
     }
     if (e.button !== 0) return;
-    if (this.mode?.type === 'place') { this.placeBuilding(e.shiftKey); return; }
+    if (this.mode?.type === 'place') {
+      if (this.mode.wall) { const sp = this.placeSpot(); if (sp) this.mode.start = [sp.tx, sp.tz]; return; }
+      this.placeBuilding(e.shiftKey); return;
+    }
     if (this.mode?.type === 'amove') { this.attackMoveClick(e); return; }
     this.drag = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
   }
@@ -143,6 +146,7 @@ export class Input {
 
   up(e) {
     if (e.button === 1) { this.panDrag = null; return; }
+    if (e.button === 0 && this.mode?.wall && this.mode.start) { this.placeWall(e.shiftKey); return; }
     if (e.button !== 0 || !this.drag) return;
     const d = this.drag;
     this.drag = null;
@@ -242,6 +246,8 @@ export class Input {
     this.cancelMode();
     this.mode = { type: 'place', btype, ghost: createGhost(btype) };
     this.g.s3d.scene.add(this.mode.ghost);
+    const def = BUILDINGS[btype];
+    if (def.wall && !def.gate) { this.mode.wall = true; this.mode.ghosts = []; this.mode.start = null; }
     document.body.classList.add('placing');
   }
   startAttackMove() {
@@ -251,6 +257,7 @@ export class Input {
   }
   cancelMode() {
     if (this.mode?.ghost) this.g.s3d.scene.remove(this.mode.ghost);
+    for (const gh of this.mode?.ghosts || []) this.g.s3d.scene.remove(gh);
     this.mode = null;
     document.body.classList.remove('placing', 'amove');
   }
@@ -273,6 +280,37 @@ export class Input {
     const vils = this.g.selectedEnts().filter((u) => u.t === 'villager' && u.o === w.you);
     if (!vils.length) { this.cancelMode(); return; }
     this.g.send({ c: 'build', type: this.mode.btype, tx: spot.tx, tz: spot.tz, ids: vils.map((v) => v.id) });
+    this.g.sound('build');
+    if (!keep) this.cancelMode();
+  }
+
+  // Tiles of a wall dragged from the press point to the cursor: a straight 8-connected line
+  // (diagonal steps still block, since units never cut corners).
+  wallTiles() {
+    const sp = this.placeSpot();
+    if (!sp) return [];
+    const [x0, z0] = this.mode.start || [sp.tx, sp.tz];
+    const x1 = sp.tx, z1 = sp.tz;
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0));
+    const out = [];
+    for (let k = 0; k <= Math.min(n, 79); k++) {
+      const t = n ? k / n : 0;
+      out.push([Math.round(x0 + (x1 - x0) * t), Math.round(z0 + (z1 - z0) * t)]);
+    }
+    return out;
+  }
+
+  placeWall(keep) {
+    const w = this.g.world, me = w.me(), type = this.mode.btype, def = BUILDINGS[type];
+    const tiles = this.wallTiles().filter(([x, z]) => w.canPlace(type, x, z));
+    this.mode.start = null;
+    if (!tiles.length) { this.g.hud.notify("Can't build there", 'warn'); this.g.sound('error'); return; }
+    if (!canAfford({ food: me.res[0], wood: me.res[1], gold: me.res[2], stone: me.res[3] }, def.cost)) { this.g.hud.notify('Not enough resources', 'warn'); this.g.sound('error'); return; }
+    const vils = this.g.selectedEnts().filter((u) => u.t === 'villager' && u.o === w.you);
+    if (!vils.length) { this.cancelMode(); return; }
+    const afford = Math.floor(me.res[1] / (def.cost.wood || 1));
+    if (afford < tiles.length) this.g.hud.notify(`Wood for ${afford} of ${tiles.length} segments`, 'warn');
+    this.g.send({ c: 'wall', type, tiles, ids: vils.map((v) => v.id) });
     this.g.sound('build');
     if (!keep) this.cancelMode();
   }
@@ -395,7 +433,19 @@ export class Input {
     this.updateCamera(dt);
 
     // placement ghost
-    if (this.mode?.type === 'place') {
+    if (this.mode?.wall) {
+      const tiles = this.wallTiles(), m = this.mode;
+      m.ghost.visible = false;
+      while (m.ghosts.length < tiles.length) { const gh = createGhost(m.btype); m.ghosts.push(gh); s3d.scene.add(gh); }
+      m.ghosts.forEach((gh, k) => {
+        const t = tiles[k];
+        gh.visible = !!t;
+        if (!t) return;
+        const cx = t[0] + 0.5, cz = t[1] + 0.5;
+        gh.position.set(cx, s3d.heightAt(cx, cz) + 0.03, cz);
+        gh.userData.ghostMat.color.set(this.g.world.canPlace(m.btype, t[0], t[1]) ? 0x66ff88 : 0xff5544);
+      });
+    } else if (this.mode?.type === 'place') {
       const spot = this.placeSpot();
       const gh = this.mode.ghost;
       if (spot) {

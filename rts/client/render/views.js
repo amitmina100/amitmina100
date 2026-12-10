@@ -2,7 +2,7 @@
 
 import { audio } from '../audio.js';
 import * as THREE from 'three';
-import { createUnit, createBuilding, createResource, createCarcass } from './models.js';
+import { createUnit, createBuilding, createResource, createCarcass, createWallLink } from './models.js';
 import { UNITS, BUILDINGS, RESOURCES, HUNT } from '../../shared/defs.js';
 import { WATER_LEVEL } from '../../shared/map.js';
 
@@ -119,10 +119,12 @@ export class Views {
       let y = Infinity;
       for (const [dx, dz] of [[0, 0], [s, 0], [0, s], [s, s], [s / 2, s / 2]]) y = Math.min(y, this.s3d.heightAt(e.tx + dx, e.tz + dz));
       if (BUILDINGS[e.t].dock) { y = WATER_Y; group.rotation.y = this.shoreAngle(e); } // decking on the water, facing land
+      else if (BUILDINGS[e.t].wall) y = this.s3d.heightAt(e.x, e.z) - 0.04; // walls follow the ground, joined to their neighbours below
       else if (e.o === 1) group.rotation.y = Math.PI; // face the centre-ish
       group.position.set(e.x, y + 0.02, e.z);
       scene.add(group);
       v = { e, group, parts, built: -1, variant, bare: false };
+      if (BUILDINGS[e.t].wall) { this.views.set(e.id, v); this.wallAt.set(e.tz * this.world.size + e.tx, e.id); this.relinkAround(e.tx, e.tz); }
     } else if (e.t === 'tree') {
       this.s3d.trees.add(e);
       this.treeTiles.set(e.tz * this.world.size + e.tx, e);
@@ -141,6 +143,46 @@ export class Views {
       v = { e, group: mesh, max: RESOURCES[e.t].amount };
     }
     this.views.set(e.id, v);
+  }
+
+  // Palisade tiles join up: each wall tile grows half a length of stakes toward every wall or
+  // gate beside it (diagonals too), and a gate turns to run along its wall.
+  get wallAt() { return (this._wallAt ||= new Map()); }
+  relinkAround(tx, tz) {
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.relink(tx + dx, tz + dz);
+  }
+  relink(tx, tz) {
+    const S = this.world.size;
+    const id = this.wallAt.get(tz * S + tx);
+    const v = id && this.views.get(id);
+    if (!v) return;
+    const def = BUILDINGS[v.e.t];
+    const near = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dz) continue;
+      const nid = this.wallAt.get((tz + dz) * S + tx + dx);
+      if (!nid || !this.views.has(nid)) continue;
+      // a diagonal only if no straight neighbour already closes that corner
+      if (dx && dz && (this.wallAt.has(tz * S + tx + dx) || this.wallAt.has((tz + dz) * S + tx))) continue;
+      near.push([dx, dz]);
+    }
+    if (def.gate) {
+      // run along the first wall found; stay put with none
+      const d = near.find(([dx, dz]) => !dx || !dz) || near[0];
+      if (d) v.parts.main.rotation.y = d[0] === 0 ? Math.PI / 2 : d[1] === 0 ? 0 : (d[0] === d[1] ? -Math.PI / 4 : Math.PI / 4);
+      return;
+    }
+    if (v.links) v.group.remove(v.links);
+    const links = new THREE.Group();
+    for (const [dx, dz] of near) {
+      const m = createWallLink();
+      m.rotation.y = Math.atan2(dx, dz);
+      if (dx && dz) m.scale.z = Math.SQRT2;
+      links.add(m);
+    }
+    links.scale.y = v.parts.main.scale.y;
+    v.links = links;
+    v.group.add(links);
   }
 
   // A dock's front (+z of the model) points at the land beside it.
@@ -164,6 +206,10 @@ export class Views {
     const v = this.views.get(e.id);
     if (!v) return;
     this.views.delete(e.id);
+    if (e.kind === 'building' && BUILDINGS[e.t].wall && this.wallAt.get(e.tz * this.world.size + e.tx) === e.id) {
+      this.wallAt.delete(e.tz * this.world.size + e.tx);
+      this.relinkAround(e.tx, e.tz);
+    }
     this.setRing(v, null);
     if (v.tree) { this.s3d.trees.remove(e); this.treeTiles.delete(e.tz * this.world.size + e.tx); return; }
     if (e.kind === 'unit' && UNITS[e.t].animal && !e.inside && this.world.isVisible(e)) {
@@ -287,6 +333,7 @@ export class Views {
         if (v.built !== e.b) {
           v.built = e.b;
           v.parts.main.scale.y = Math.max(0.06, b);
+          if (v.links) v.links.scale.y = v.parts.main.scale.y;
           v.parts.main.visible = b > 0;
           v.parts.scaffold.visible = b < 1;
           if (v.parts.dressing) for (const o of v.parts.dressing) o.visible = b >= 1;

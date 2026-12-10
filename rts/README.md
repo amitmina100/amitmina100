@@ -27,7 +27,7 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
 - **Right-click** to move, gather, build, repair or attack. Right-click with a building selected to set its rally point.
 - **F1** (or Menu → Hotkeys) shows the full hotkey list.
 - Hotkeys follow the classic Age of Empires II idea of a letter from the name (shown on every button):
-  - Villager: **B** opens the build menu, then **H** house, **M** mill, **Z** lumber camp, **G** mining camp, **F** farm, **B** barracks, **A** archery range, **L** stable, **K** siege workshop, **Y** monastery, **D** dock, **T** watch tower (so **B Z** places a lumber camp). **Esc** back, **S** stop.
+  - Villager: **B** opens the build menu, then **H** house, **M** mill, **Z** lumber camp, **G** mining camp, **F** farm, **B** barracks, **A** archery range, **L** stable, **K** siege workshop, **Y** monastery, **D** dock, **T** watch tower, **O** outpost, **W** palisade wall, **E** palisade gate (so **B Z** places a lumber camp). **Esc** back, **S** stop.
   - **H** selects the Town Center, so **H C** trains a villager.
   - Production: each unit button shows its letter (e.g. Barracks: **C** militia, **S** men-at-arms, **V** spearman); hold **Shift** to queue 5.
   - Research: **A** advance age, **W** wheelbarrow, **D** double-bit axe / deep shafts, **C** crop rotation, **F** forging / fletching.
@@ -43,6 +43,8 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
 - **Town Bell**: select the Town Center and press **B**. Every villager runs into the nearest Town Center (room for 15) or Watch Tower (room for 5), dropping off what they carry. Each unit inside adds an arrow to the building's volley and slowly heals. Press **B** again for the all clear: they come out and go back to the job they left. **U** empties a building; **Alt + right-click** a Town Center or tower garrisons the selected units.
 - Four ages, advanced at the Town Center:
   - **Dark Age**: Villager (25 s, Town Center), Barracks: Militia (21 s); Dock: Fishing Ship (40 s).
+- **Construction times** (one villager), as in AoE2: Palisade Wall 7 s a segment (3 wood), Farm 15 s, Outpost 15 s, House 25 s, Palisade Gate 30 s, Mill, Lumber Camp, Mining Camp and Dock 35 s, Barracks 50 s (175 wood). More builders work faster but with diminishing returns: n villagers take 3/(n+2) of the time.
+- **Walls**: with **B W**, press on the ground and drag to lay a line of palisade (it pays for as many segments as you can afford); the villagers build it segment by segment. Put a **Palisade Gate** (**B E**) in the line: your own units walk through it, enemies can't. Soldiers sent at something walled off hack through the wall or gate in the way first. The **Outpost** (**B O**) is a cheap lookout with a long line of sight.
   - **Feudal Age** (500 food, 200 gold): Men-at-Arms (21 s), Spearman (22 s), Archery Range: Archer (35 s), Skirmisher (22 s), Stable: Scout Cavalry (30 s), Watch Tower, Forging, Fletching.
   - **Castle Age** (800 food, 200 gold): Knight (30 s), Monastery: Monk (51 s), Siege Workshop: Mangonel (46 s), Battering Ram (36 s); Chain Mail, Bodkin Arrow, Barding.
   - **Imperial Age** (1500 food, 800 gold): Blast Furnace (+2 infantry and cavalry attack), Bracer (archers and towers).
@@ -95,7 +97,7 @@ python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a
 .venv/bin/python art/blender/props.py        # prop library: crates, barrels, carts, logs, rocks, bushes, ferns, reeds... -> public/models/props.json
 .venv/bin/python art/blender/catalog.py public/models/props.json props.png   # labelled catalogue sheet of a library
 .venv/bin/python art/blender/house.py        # -> public/models/house.json
-.venv/bin/python art/blender/buildings.py    # town center (Dark Age camp + castle from the Feudal Age), mill, camps, farm, barracks, range, stable, tower, dock, monastery, siege workshop
+.venv/bin/python art/blender/buildings.py    # town center (Dark Age camp + castle from the Feudal Age), mill, camps, farm, barracks, range, stable, tower, dock, monastery, siege workshop, outpost, palisade wall/gate
 .venv/bin/python art/blender/units.py        # villager (+ villager_b, villager_f looks), militia, men_at_arms, spearman, archer, skirmisher, monk
 .venv/bin/python art/blender/cavalry.py      # scout and knight: horse + rider rig, gallop/attack/idle
 .venv/bin/python art/blender/siege.py        # mangonel, battering ram, fishing ship

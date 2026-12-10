@@ -395,7 +395,50 @@ function flag(p, color, x, y, z, h = 0.9) {
   p.box(0.02, 0.2, 0.32, color, x, y + h - 0.12, z + 0.16);
 }
 
+function stakes(p, pts, h = 1.0) {
+  pts.forEach(([x, z], i) => {
+    const hh = h * (0.92 + ((i * 7) % 3) * 0.05);
+    p.add(G.cyl(0.065, 0.065, hh, 6), C.wood, x, hh / 2 - 0.1, z);
+    p.add(G.cone(0.065, 0.16, 6), C.wood, x, hh - 0.02, z);
+  });
+}
+
+// Half a tile of palisade from the centre out along +z (turned toward each neighbouring wall).
+export function createWallLink() {
+  if (hasModel('palisade_link')) return instantiate('palisade_link', '#ffffff').root;
+  if (!gc.has('wall_link')) {
+    const p = new Parts();
+    stakes(p, [[0, 0.14], [0, 0.28], [0, 0.42]]);
+    p.box(0.035, 0.04, 0.5, C.darkwood, 0.07, 0.3, 0.25);
+    gc.set('wall_link', p.geometry());
+  }
+  const m = new THREE.Mesh(gc.get('wall_link'), vcMat);
+  m.castShadow = true;
+  return m;
+}
+
 const buildingBuilders = {
+  palisade_wall() {
+    const p = new Parts();
+    stakes(p, [[-0.07, -0.04], [0.07, -0.04], [0, 0.07]], 1.05);
+    return p;
+  },
+  palisade_gate(t) {
+    const p = new Parts();
+    stakes(p, [[-0.44, 0], [0.44, 0], [-0.5, 0.1], [0.5, -0.1]], 1.3);
+    p.box(1.1, 0.12, 0.14, C.darkwood, 0, 1.1, 0);
+    for (const sx of [-1, 1]) p.box(0.05, 0.85, 0.36, C.wood, sx * 0.33, 0.42, -0.22);
+    p.box(0.24, 0.3, 0.02, t.main, 0, 0.85, 0.08);
+    return p;
+  },
+  outpost(t) {
+    const p = new Parts();
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box(0.08, 1.9, 0.08, C.darkwood, sx * 0.32, 0.85, sz * 0.32);
+    p.box(0.8, 0.06, 0.8, C.wood, 0, 1.4, 0);
+    p.add(G.pyramid(1.0, 0.45, 1.0), t.roof, 0, 1.85, 0);
+    p.box(0.18, 0.4, 0.02, t.main, 0.25, 1.6, 0.41);
+    return p;
+  },
   dock(t) {
     const p = new Parts();
     for (const x of [-1.2, 0, 1.2]) for (const z of [-1.2, 0, 1.2]) p.add(G.cyl(0.07, 0.07, 2.4, 6), C.darkwood, x, -1.0, z);
@@ -649,7 +692,7 @@ export function createBuilding(type, teamHex, variant) {
   const sc = new Parts();
   const e = size / 2 - 0.12;
   sc.box(size - 0.1, 0.06, size - 0.1, 0x8a6b45, 0, 0.03, 0);
-  if (type !== 'farm') {
+  if (type !== 'farm' && !BUILDINGS[type].wall) {
     for (const [x, z] of [[-e, -e], [e, -e], [-e, e], [e, e]]) sc.box(0.06, 1.4, 0.06, C.wood, x, 0.7, z);
     for (const y of [0.5, 1.1]) {
       sc.box(size - 0.2, 0.04, 0.08, C.wood, 0, y, e);

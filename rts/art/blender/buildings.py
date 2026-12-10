@@ -620,9 +620,10 @@ def strut(P, m, a, b, t, mat='wood'):
     from mathutils import Vector
     a, b = Vector(a), Vector(b)
     d = b - a
-    o = box('strut', (t, t, d.length), tuple((a + b) / 2), m[mat], bevel=0.006)
+    o = box('strut', (t, t, d.length), (0, 0, 0), m[mat], bevel=0.006)
     o.rotation_mode = 'QUATERNION'
     o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    o.location = tuple((a + b) / 2)
     bpy.context.view_layer.update()
     apply_transform(o)
     P.append(o)
@@ -777,9 +778,103 @@ def siege_workshop(m):
         ('logs', -0.2, 0.3, 0.17, 0.2, 0.8), ('tools', 0.9, -0.15, 0.17, 0.0, 0.8), ('blocks', 1.05, 1.0, 0.17, 0.5, 0.7)])
 
 
+def stake(P, m, x, y, h, r=0.065, lean=(0.0, 0.0), z0=-0.15):
+    """A sharpened log driven into the ground: shaft, cut point and a band of rope."""
+    rot = (lean[0], lean[1], 0)
+    P.append(cyl('stake', r, r * 0.93, h, (x, y, z0 + h / 2), m['wood'], seg=7, rot=rot, bevel=0.004))
+    P.append(cyl('point', r * 0.93, 0.004, r * 2.6, (x + lean[1] * h, y - lean[0] * h, z0 + h + r * 1.3), m['wood'], seg=7, rot=rot, bevel=0))
+
+
+def berm(P, m, w, d, x=0.0, y=0.0):
+    P.append(box('berm', (w, d, 0.22), (x, y, -0.06), m['dirt'], bevel=0.06))
+
+
+def palisade_wall(m):
+    """The post at the middle of a wall tile: three stakes lashed together. The game adds a
+    palisade_link (below) towards every neighbouring wall tile, so lines and corners join up."""
+    P = []
+    berm(P, m, 0.42, 0.42)
+    for i, (x, y) in enumerate(((-0.07, -0.04), (0.07, -0.04), (0.0, 0.07))):
+        stake(P, m, x, y, 1.02 + 0.08 * ((i * 7) % 3) / 2, r=0.075)
+    P.append(cyl('lashing', 0.15, 0.15, 0.05, (0, 0, 0.62), m['linen'], seg=10))
+    finish_export('palisade_wall', P)
+
+
+def palisade_link(m):
+    """Half a tile of palisade, from the tile centre out along -Y (the game turns and stretches
+    it towards each neighbouring wall)."""
+    P = []
+    berm(P, m, 0.36, 0.56, y=-0.24)
+    hs = (0.96, 1.06, 0.92)
+    for i, y in enumerate((-0.13, -0.27, -0.41)):
+        stake(P, m, 0.0, y, hs[i], r=0.066, lean=(0, 0.02 * (i - 1)))
+    for z in (0.28, 0.7):
+        P.append(box('rail', (0.035, 0.52, 0.045), (0.07, -0.25, z), m['wood'], bevel=0.005))
+    finish_export('palisade_link', P)
+
+
+def palisade_gate(m):
+    """A gate in a palisade: two heavy posts, a lintel with a team banner and two plank doors
+    standing open. The wall runs along X; units pass through along Y."""
+    P = []
+    berm(P, m, 1.0, 0.38)
+    for sx in (-1, 1):
+        stake(P, m, sx * 0.44, 0.0, 1.38, r=0.095)
+        stake(P, m, sx * 0.5, -0.1, 1.15, r=0.07)
+        stake(P, m, sx * 0.5, 0.1, 1.2, r=0.07)
+    P.append(box('lintel', (1.12, 0.14, 0.13), (0, 0, 1.12), m['wood'], bevel=0.01))
+    P.append(box('lintel_top', (1.0, 0.1, 0.08), (0, 0, 1.22), m['wood'], bevel=0.01))
+    for sx in (-1, 1):
+        # door leaves swung right open, flat inward (+Y) against the posts
+        P.append(box('door', (0.05, 0.36, 0.86), (sx * 0.33, 0.22, 0.42), m['wood'], bevel=0.006))
+        for zz in (0.18, 0.66):
+            P.append(box('door_band', (0.06, 0.37, 0.04), (sx * 0.33, 0.22, zz), m['iron'], bevel=0))
+    P.append(box('threshold', (0.72, 0.3, 0.04), (0, 0, 0.0), m['wood'], bevel=0.006))
+    wall_banner(P, m, 0, 0.08, 1.05, w=0.24, h=0.32)
+    finish_export('palisade_gate', P)
+
+
+def outpost(m):
+    """A timber lookout: four legs with cross braces, a railed platform under a little team roof,
+    a ladder and a brazier for signalling."""
+    P = []
+    berm(P, m, 0.95, 0.95)
+    top = 1.4
+    z0, z1 = -0.1, top + 0.55
+    legr = lambda z: 0.38 - 0.11 * (z - z0) / (z1 - z0)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            strut(P, m, (sx * legr(z0), sy * legr(z0), z0), (sx * legr(z1), sy * legr(z1), z1), 0.08)
+    # X braces in each side, in two storeys
+    for za, zb in ((0.1, 0.75), (0.75, top - 0.05)):
+        ra, rb = legr(za), legr(zb)
+        for s_ in (-1, 1):
+            strut(P, m, (s_ * ra, -ra, za), (s_ * rb, rb, zb), 0.04)
+            strut(P, m, (s_ * ra, ra, za), (s_ * rb, -rb, zb), 0.04)
+            strut(P, m, (-ra, s_ * ra, za), (rb, s_ * rb, zb), 0.04)
+            strut(P, m, (ra, s_ * ra, za), (-rb, s_ * rb, zb), 0.04)
+    P.append(box('platform', (0.82, 0.82, 0.06), (0, 0, top), m['wood'], bevel=0.008))
+    for sx in (-1, 1):
+        P.append(box('rail', (0.8, 0.04, 0.04), (0, sx * 0.39, top + 0.32), m['wood'], bevel=0.004))
+        P.append(box('rail', (0.04, 0.8, 0.04), (sx * 0.39, 0, top + 0.32), m['wood'], bevel=0.004))
+    P.append(cyl('roof', 0.62, 0.0, 0.42, (0, 0, top + 0.82), m['roof'], seg=4, rot=(0, 0, PI / 4)))
+    # ladder up the front
+    for sx in (-1, 1):
+        strut(P, m, (sx * 0.12, 0.62, -0.05), (sx * 0.12, 0.42, top), 0.035)
+    for i in range(7):
+        t = (i + 0.5) / 7
+        P.append(box('rung', (0.26, 0.03, 0.03), (0, 0.62 - 0.2 * t, -0.05 + (top + 0.05) * t), m['wood'], bevel=0))
+    # brazier with embers
+    P.append(cyl('brazier', 0.11, 0.07, 0.12, (-0.2, -0.2, top + 0.1), m['iron'], seg=10))
+    P.append(cyl('embers', 0.095, 0.06, 0.04, (-0.2, -0.2, top + 0.17), m['red'], seg=10))
+    banner(P, m, 0.25, -0.25, top + 0.03, h=0.75, w=0.18)
+    finish_export('outpost', P)
+
+
 BUILDERS = dict(town_center=town_center, town_center_dawn=town_center_dawn, mill=mill, lumber_camp=lumber_camp, mining_camp=mining_camp, farm=farm,
                 barracks=barracks, archery_range=archery_range, stable=stable, tower=tower,
-                dock=dock, monastery=monastery, siege_workshop=siege_workshop)
+                dock=dock, monastery=monastery, siege_workshop=siege_workshop,
+                palisade_wall=palisade_wall, palisade_link=palisade_link, palisade_gate=palisade_gate, outpost=outpost)
 
 if __name__ == '__main__':
     for n in (sys.argv[1:] or list(BUILDERS)):

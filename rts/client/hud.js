@@ -160,7 +160,7 @@ export class HUD {
               run: () => { this.page = null; this.g.input.startPlacing(type); }, slot,
             });
           }
-          btns.push({ icon: '↩', key: 'Escape', label: 'Back', tip: 'Back', run: () => { this.page = null; }, slot: 14 });
+          btns.push({ icon: '↩', key: 'Escape', label: 'Back', tip: 'Back', run: () => { this.page = null; }, slot: 19 });
           return btns;
         }
         btns.push({ icon: '🔨', key: 'B', label: 'Build', tip: 'Build', desc: [...BUILD_MENU.eco, ...BUILD_MENU.mil, ...BUILD_MENU.more].map(([t, k]) => `${k} ${BUILDINGS[t].name.toLowerCase()}`).join(' · ') + '.', run: () => { this.page = 'build'; } });
@@ -219,12 +219,15 @@ export class HUD {
     this.sig = sig;
     const el = $('commands');
     el.innerHTML = '';
-    const slots = new Array(15).fill(null);
+    // three rows of five, or four when a page needs more (the build page)
+    const n = btns.some((b) => b.slot >= 15) ? 20 : 15;
+    el.style.gridTemplateRows = `repeat(${n / 5}, 1fr)`;
+    const slots = new Array(n).fill(null);
     let next = 0;
     for (const b of btns) {
       let s = b.slot ?? next;
       while (slots[s]) s++;
-      if (s >= 15) continue;
+      if (s >= n) continue;
       slots[s] = b;
       if (b.slot === undefined) next = s + 1;
     }
