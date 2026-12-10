@@ -229,7 +229,7 @@ export class AI {
     for (const b of done('monastery')) if (b.queue.length < 1 && have('monk') < 3 && spare(UNITS.monk.cost)) this.cmd({ c: 'train', id: b.id, type: 'monk' });
     for (const b of done('siege_workshop')) {
       if (b.queue.length >= 1) continue;
-      const pick = have('ram') < 2 ? 'ram' : have('mangonel') < 2 ? 'mangonel' : null;
+      const pick = have('ram') < 2 ? 'ram' : have('mangonel') < 2 ? 'mangonel' : have('scorpion') < 2 ? 'scorpion' : null;
       if (pick && spare(UNITS[pick].cost)) this.cmd({ c: 'train', id: b.id, type: pick });
     }
 

@@ -254,6 +254,14 @@ export class Views {
       this.fx.rock({ x: a.rx, y: ay, z: a.rz }, { x: ev.x, y: by, z: ev.z });
       return;
     }
+    if (ev.e === 'shot' && ev.k === 'bolt') {
+      // a scorpion bolt: flat and fast, flying on past the target to the end of its line
+      const a = w.ents.get(ev.a);
+      if (!a || (!w.isVisible(a) && w.fogAt(ev.x, ev.z) !== 2)) return;
+      const ay = this.unitY(a) + 0.55, by = this.s3d.heightAt(ev.x, ev.z) + 0.35;
+      this.fx.bolt({ x: a.rx, y: ay, z: a.rz }, { x: ev.x, y: by, z: ev.z });
+      return;
+    }
     if (ev.e === 'blast') {
       if (w.fogAt(ev.x, ev.z) !== 2 && !w.revealAll) return;
       const y = this.s3d.heightAt(ev.x, ev.z);

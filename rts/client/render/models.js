@@ -186,6 +186,18 @@ const unitBuilders = {
   },
   mangonel(team) { return engine(team, true); },
   ram(team) { return engine(team, false); },
+  scorpion(team) {
+    // fallback when the model file is missing: a crossbow on a small cart
+    const p = new Parts();
+    p.box(0.5, 0.1, 0.9, C.wood, 0, 0.28, 0);
+    for (const [x, z] of [[-0.3, 0.3], [0.3, 0.3], [-0.3, -0.3], [0.3, -0.3]]) p.add(G.cyl(0.14, 0.14, 0.05, 10), C.darkwood, x, 0.14, z, 0, 0, Math.PI / 2);
+    p.box(0.08, 0.08, 1.0, C.darkwood, 0, 0.55, 0.05);
+    p.box(0.9, 0.06, 0.06, C.darkwood, 0, 0.58, 0.45);
+    p.box(0.3, 0.02, 0.2, team.main, 0, 0.36, -0.3);
+    const g = new THREE.Group(), root = new THREE.Group(), m = p.mesh();
+    g.add(root); root.add(m);
+    return { group: g, parts: { root, body: m, armL: new THREE.Object3D(), armR: new THREE.Object3D() } };
+  },
   fishing_ship(team) {
     const hull = new Parts();
     hull.box(0.5, 0.22, 1.3, C.wood, 0, 0.1, 0);

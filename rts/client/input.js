@@ -230,6 +230,14 @@ export class Input {
       this.g.orderAck(units);
       return;
     }
+    // infantry right-clicked onto one of our rams climb in (up to 4)
+    if (target && target.kind === 'unit' && target.o === w.you && UNITS[target.t]?.holds && units.some((u) => UNITS[u.t].cls.includes('infantry'))) {
+      const inf = units.filter((u) => UNITS[u.t].cls.includes('infantry'));
+      this.g.send({ c: 'garrison', ids: inf.map((u) => u.id), target: target.id });
+      this.g.flashTarget(target, 'own');
+      this.g.orderAck(inf);
+      return;
+    }
     // villagers on an exhausted farm of ours replant it; say so if the wood is not there
     if (target && target.kind === 'building' && target.o === w.you && target.dd && units.some((u) => u.t === 'villager') &&
       w.me().res[1] < BUILDINGS.farm.cost.wood) {

@@ -253,6 +253,88 @@ def fishing_ship(r, M):
         return {'sail': (2 * S(k * TAU), 0, 0)}
     return {'walk': (36, 6, walk), 'work': (60, 12, work), 'idle': (60, 6, idle)}
 
+# ------------------------------------------------------------------ scorpion
+def rod(P, name, a, b, t, mat, bone):
+    """A square timber from a to b, rotated about its own centre (beam() suits near-vertical posts)."""
+    from mathutils import Vector
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    o = box(name, (t, t, d.length), (0, 0, 0), mat, bevel=0.006)
+    o.rotation_mode = 'QUATERNION'
+    o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    o.location = (a + b) / 2
+    bpy.context.view_layer.update()
+    apply_transform(o)
+    P(o, bone)
+
+
+def scorpion(r, M):
+    """A great crossbow on a light wheeled cart: torsion skeins at the front drive two arms."""
+    AL, AR = (-0.13, -0.36, 0.64), (0.13, -0.36, 0.64)
+    TL, TR = (-0.5, -0.2, 0.64), (0.5, -0.2, 0.64)
+    machine_skeleton(r, [('arm.L', AL, TL), ('arm.R', AR, TR)])
+    P = r.part
+    chassis(r, P, M, L=0.95, W=0.44, z=0.28, wr=0.15)
+    # a short post and yoke carry the tiller, tilted a little up at the front
+    P(cyl('mount', 0.06, 0.07, 0.26, (0, 0.02, 0.44), M['dwood'], seg=8), 'body')
+    for s in (-1, 1):
+        rod(P, 'brace', (s * 0.2, 0.25, 0.31), (s * 0.05, 0.05, 0.56), 0.045, M['wood'], 'body')
+    P(box('tiller', (0.09, 1.05, 0.08), (0, 0.0, 0.6), M['wood'], bevel=0.008, rot=(-0.06, 0, 0)), 'body')
+    P(box('groove', (0.03, 0.9, 0.02), (0, -0.02, 0.645), M['dwood'], bevel=0, rot=(-0.06, 0, 0)), 'body')
+    # the torsion frame: two iron-capped rope skeins in an oak box
+    P(box('frame_top', (0.42, 0.11, 0.06), (0, -0.36, 0.78), M['wood'], bevel=0.008), 'body')
+    P(box('frame_bot', (0.42, 0.11, 0.06), (0, -0.36, 0.5), M['wood'], bevel=0.008), 'body')
+    for s in (-1, 1):
+        P(box('frame_side', (0.05, 0.11, 0.3), (s * 0.2, -0.36, 0.64), M['wood'], bevel=0.006), 'body')
+        P(cyl('skein', 0.045, 0.045, 0.3, (s * 0.13, -0.36, 0.64), M['rope'], seg=10), 'body')
+        for z in (0.815, 0.465):
+            P(cyl('skein_cap', 0.06, 0.06, 0.025, (s * 0.13, -0.36, z), M['iron'], seg=10), 'body')
+    P(box('frame_plate', (0.1, 0.12, 0.31), (0, -0.36, 0.64), M['iron'], bevel=0.004), 'body')
+    # the arms, iron-tipped, and the drawn bowstring (each half rides its arm)
+    for (a, t, bone) in ((AL, TL, 'arm.L'), (AR, TR, 'arm.R')):
+        rod(P, 'arm', a, t, 0.05, M['dwood'], bone)
+        P(sphere('tip', 0.03, t, M['iron'], seg=8, rings=6), bone)
+        rod(P, 'string', t, (0, 0.16, 0.66), 0.012, M['rope'], bone)
+    # the loaded bolt: shaft, iron head, team-coloured vanes
+    P(cyl('bolt', 0.018, 0.018, 0.78, (0, -0.24, 0.675), M['wood'], seg=6, rot=(PI / 2, 0, 0)), 'body')
+    P(cyl('bolt_head', 0.0, 0.04, 0.12, (0, -0.68, 0.675), M['iron'], seg=6, rot=(PI / 2, 0, 0)), 'body')
+    for a in (0, PI / 2):
+        P(box('vane', (0.08, 0.12, 0.008), (0, 0.1, 0.675), M['team'], bevel=0, rot=(0, a, 0)), 'body')
+    # trigger block, winch with spokes at the back
+    P(box('trigger', (0.12, 0.08, 0.07), (0, 0.18, 0.67), M['iron'], bevel=0.006), 'body')
+    P(cyl('winch', 0.04, 0.04, 0.36, (0, 0.44, 0.6), M['dwood'], seg=8, rot=(0, PI / 2, 0)), 'body')
+    for s in (-1, 1):
+        for a in (0, PI / 2):
+            P(box('winch_spoke', (0.025, 0.025, 0.2), (s * 0.2, 0.44, 0.6), M['wood'], bevel=0, rot=(a, 0, 0)), 'body')
+    # a spare bolt rack, a team pavise and pennant
+    for i in range(3):
+        P(cyl('spare_bolt', 0.014, 0.014, 0.6, (-0.12 + i * 0.03, 0.12, 0.35), M['wood'], seg=5, rot=(PI / 2, 0, 0)), 'body')
+    P(box('pavise', (0.52, 0.03, 0.2), (0, -0.56, 0.38), M['team'], bevel=0.006), 'body')
+    P(box('pavise_rim', (0.54, 0.02, 0.03), (0, -0.555, 0.485), M['dwood'], bevel=0), 'body')
+    P(cyl('pole', 0.012, 0.012, 0.5, (-0.24, 0.42, 0.55), M['wood'], seg=5), 'body')
+    P(box('pennant', (0.012, 0.18, 0.1), (-0.24, 0.51, 0.74), M['team'], bevel=0), 'body')
+
+    def walk(k):
+        return merge(roll(k), {'lift': (0, 0, abs(S(k * TAU * 2)) * 0.006)})
+
+    def attack(k):
+        # the arms snap forward as the string is loosed, then are winched slowly back
+        if k < 0.08:
+            a_ = 34 * (k / 0.08)
+        elif k < 0.2:
+            a_ = 34 - 6 * S((k - 0.08) / 0.12 * PI)
+        else:
+            a_ = 34 * (1 - (k - 0.2) / 0.8)
+        return {'arm.L': (0, 0, ARM * a_), 'arm.R': (0, 0, ARM * a_),
+                'lift': (0, 0.015 * max(0.0, 1 - abs(k - 0.06) / 0.08), 0)}
+
+    def idle(k):
+        return {'arm.L': (0, 0, 0)}
+    return {'walk': (24, 12, walk), 'attack': (36, 18, attack), 'idle': (24, 2, idle)}
+
+
+ARM = float(os.environ.get('SCORPION_ARM', '1'))  # direction that swings the arm tips forward (-Y)
+
 
 def merge(*ds):
     out = {}
@@ -261,7 +343,7 @@ def merge(*ds):
     return out
 
 
-BUILDERS = {'mangonel': mangonel, 'ram': ram, 'fishing_ship': fishing_ship}
+BUILDERS = {'mangonel': mangonel, 'ram': ram, 'scorpion': scorpion, 'fishing_ship': fishing_ship}
 
 
 def build(name):

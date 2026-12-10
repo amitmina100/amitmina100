@@ -94,6 +94,17 @@ export class FX {
     this.arrows.push({ m, from, to, t: 0, dur: d / 16 + 0.05, arc: Math.min(1.5, d * 0.12) });
   }
 
+  bolt(from, to) {
+    if (!this.boltGeo) {
+      this.boltGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.9, 5).rotateX(Math.PI / 2);
+      this.boltMat = new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 0.8 });
+    }
+    const m = new THREE.Mesh(this.boltGeo, this.boltMat);
+    this.s3d.scene.add(m);
+    const d = Math.hypot(to.x - from.x, to.z - from.z);
+    this.arrows.push({ m, from, to, t: 0, dur: d / 14 + 0.05, arc: Math.min(0.4, d * 0.03), bolt: true });
+  }
+
   marker(x, z, color = 0x7dff8a) {
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false });
     const m = new THREE.Mesh(this.markerGeo, mat);
@@ -140,7 +151,7 @@ export class FX {
       if (a.rock) a.m.rotation.set(a.t * 7, a.t * 5, 0);
       else a.m.lookAt(x2, y2, z2);
       if (f >= 1) {
-        if (a.rock) this.s3d.scene.remove(a.m);
+        if (a.rock || a.bolt) this.s3d.scene.remove(a.m);
         else { a.m.visible = false; this.arrowPool.push(a.m); }
         this.arrows.splice(i, 1);
       }

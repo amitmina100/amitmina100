@@ -121,11 +121,13 @@ export class HUD {
         const has = (t) => this.hasTech(e.o, t), cls = def.cls;
         const melee = cls.includes('infantry') || cls.includes('cavalry');
         const arch = cls.includes('archer') ? ['fletching', 'bodkin_arrow', 'bracer'].filter(has).length : 0;
-        const atk = def.atk + (melee && has('forging') ? 1 : 0) + (melee && has('blast_furnace') ? 2 : 0) + arch;
+        const atk = def.atk + (melee && has('forging') ? 1 : 0) + (melee && has('blast_furnace') ? 2 : 0) + arch +
+          ((def.splash || def.pierce) && has('chemistry') ? 1 : 0) + 8 * (e.g || 0);
         const arm = (cls.includes('infantry') && has('chain_mail') ? 1 : 0) + (cls.includes('cavalry') && has('barding') ? 1 : 0);
-        stats = `${def.atk ? `<span title="Attack">⚔ ${atk}</span>` : ''}<span title="Melee / pierce armor">🛡 ${def.armor[0] + arm}/${def.armor[1] + arm}</span>${def.ranged || def.monk ? `<span title="Range">🎯 ${def.range + arch}</span>` : ''}<span title="Speed">👣 ${def.speed}</span>`;
+        stats = `${def.atk ? `<span title="Attack">⚔ ${atk}</span>` : ''}<span title="Melee / pierce armor">🛡 ${def.armor[0] + arm}/${def.armor[1] + arm}</span>${def.ranged || def.monk ? `<span title="Range">🎯 ${def.range + arch}</span>` : ''}<span title="Speed">👣 ${+(def.speed * (1 + 0.08 * (e.g || 0))).toFixed(2)}</span>`;
         if ((e.t === 'villager' || def.naval) && e.n > 0) extra = `<div class="carry">Carrying ${e.n} ${e.c}</div>`;
         if (def.monk) extra = e.fa ? `<div class="carry" title="A monk must rest after converting">🙏 Resting: ${e.fa}%</div>` : `<div class="carry">🙏 Ready to convert</div>`;
+        if (def.holds) extra += `<div class="carry" title="Infantry riding inside: each adds speed and attack. Alt or right-click the ram with infantry to load them.">🛖 Inside: ${e.g || 0} / ${def.holds}</div>`;
         if (e.ex) extra += `<div class="carry">🧭 Exploring</div>`;
         else if (e.q && e.o === this.world.you) extra += `<div class="carry">🚩 ${e.q.length} flags to go</div>`;
         if (def.animal) {
@@ -232,6 +234,8 @@ export class HUD {
         btns.push({ icon: '⚔️', key: 'A', label: 'Attack-move', tip: 'Attack-move', desc: 'Move and fight anything on the way. Then click the ground.', run: () => this.g.input.startAttackMove() });
         btns.push({ icon: '✋', key: 'S', label: 'Stop', tip: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }) });
       }
+      const rams = units.filter((u) => u.g > 0);
+      if (rams.length) btns.push({ icon: '🚪', key: 'U', label: 'Unload', tip: 'Unload the ram', desc: 'Let the infantry riding inside climb out.', run: () => rams.forEach((r) => this.g.send({ c: 'ungarrison', id: r.id })), slot: 11 });
       btns.push({ icon: '🗑️', key: 'Delete', label: 'Delete', tip: 'Delete selected units', run: () => this.g.send({ c: 'delete', ids: units.map((u) => u.id) }), slot: 14 });
       return btns;
     }

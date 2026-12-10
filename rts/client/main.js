@@ -200,6 +200,10 @@ class Game {
       if (a) audio.play('build', { x: a.rx ?? a.x, z: a.rz ?? a.z, rate: 0.5 });
       const d = a ? Math.hypot(ev.x - (a.rx ?? a.x), ev.z - (a.rz ?? a.z)) : 4;
       audio.play('collapse', { x: ev.x, z: ev.z, vol: 0.4, rate: 1.5, delay: d / 9 + 0.1 });
+    } else if (ev.e === 'shot' && ev.k === 'bolt') {
+      if (a) audio.play('bow', { x: a.rx ?? a.x, z: a.rz ?? a.z, rate: 0.6, vol: 1.2 });
+      const d = a ? Math.hypot(tx - (a.rx ?? a.x), tz - (a.rz ?? a.z)) : 4;
+      audio.play('arrowhit', { x: tx, z: tz, rate: 0.7, delay: d / 14 + 0.05 });
     } else if (ev.e === 'shot') {
       if (a) audio.play('bow', { x: a.rx ?? a.x, z: a.rz ?? a.z });
       const d = a ? Math.hypot(tx - (a.rx ?? a.x), tz - (a.rz ?? a.z)) : 4;
@@ -342,7 +346,7 @@ class Game {
       if (!sel.has(e.id) && !damaged && !constructing) continue;
       if (!w.isVisible(e)) continue;
       const x = building ? e.x : e.rx, z = building ? e.z : e.rz;
-      const hy = building ? (e.t === 'town_center' ? [3.0, 3.8, 4.2, 5.3][Math.min(3, this.world.players[e.o]?.age || 0)] : e.t === 'tower' ? 4.2 : e.t === 'castle' ? 4.4 : e.size * 0.9 + 0.6) * (constructing ? Math.max(0.3, e.b / 100) : 1) : e.t === 'knight' || e.t === 'scout' ? 1.55 : e.t === 'mangonel' || e.t === 'ram' ? 1.3 : e.t === 'fishing_ship' ? 1.6 : 1.05;
+      const hy = building ? (e.t === 'town_center' ? [3.0, 3.8, 4.2, 5.3][Math.min(3, this.world.players[e.o]?.age || 0)] : e.t === 'tower' ? 4.2 : e.t === 'castle' ? 4.4 : e.size * 0.9 + 0.6) * (constructing ? Math.max(0.3, e.b / 100) : 1) : e.t === 'knight' || e.t === 'scout' ? 1.55 : e.t === 'mangonel' || e.t === 'ram' || e.t === 'scorpion' ? 1.3 : e.t === 'fishing_ship' ? 1.6 : 1.05;
       const p = s3d.toScreen(x, (building ? s3d.heightAt(x, z) : this.views.unitY(e)) + hy, z);
       if (p.behind || p.x < -50 || p.y < -50 || p.x > window.innerWidth + 50 || p.y > window.innerHeight) continue;
       const wd = building ? 16 + e.size * 12 : 26;

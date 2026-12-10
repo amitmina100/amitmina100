@@ -218,6 +218,7 @@ export class Sim {
       carry: '', carryAmt: 0, anim: 'i', stuck: 0, px: x, pz: z, pathTick: -999,
     };
     if (def.monk) e.faith = 1;
+    if (def.holds) e.garrison = []; // a ram carries infantry
     this.ents.set(e.id, e);
     return e;
   }
@@ -246,6 +247,7 @@ export class Sim {
     let s = UNITS[u.type].speed;
     if (u.type === 'villager' && this.hasTech(u.owner, 'wheelbarrow')) s *= 1.1;
     if (UNITS[u.type].cls.includes('infantry') && this.hasTech(u.owner, 'squires')) s *= 1.1;
+    if (u.garrison?.length) s *= 1 + 0.08 * u.garrison.length; // infantry inside push the ram along
     return s;
   }
   // a line upgrade: every unit of the old type, sheltering ones too, becomes the new one
@@ -256,7 +258,7 @@ export class Sim {
       u.type = to; u.maxHp = UNITS[to].hp; u.hp = Math.max(1, Math.round(f * u.maxHp * 10) / 10);
     };
     for (const u of this.units) conv(u);
-    for (const b of this.buildings) for (const u of b.garrison) conv(u);
+    for (const b of [...this.buildings, ...this.units]) for (const u of b.garrison || []) conv(u);
   }
   carryCap(u) {
     if (u.type !== 'villager') return UNITS[u.type].carry || 10;
@@ -316,7 +318,8 @@ export class Sim {
       if (this.hasTech(u.owner, 'blast_furnace')) a += 2;
     }
     if (def.cls.includes('archer')) a += this.archery(u.owner);
-    if ((def.ranged && def.cls.includes('archer')) || def.splash) a += this.hasTech(u.owner, 'chemistry') ? 1 : 0;
+    if ((def.ranged && def.cls.includes('archer')) || def.splash || def.pierce) a += this.hasTech(u.owner, 'chemistry') ? 1 : 0;
+    if (u.garrison?.length) a += 8 * u.garrison.length; // and swing it harder
     return a;
   }
   rangeOf(u) {
@@ -524,13 +527,14 @@ export class Sim {
         if (!b || b.owner !== pid || !this.canHold(b)) break;
         for (const u of own(c.ids)) {
           if (isAnimal(u) || isNaval(u) || UNITS[u.type].cls.includes('siege')) continue;
-          u.order = { type: 'garrison', target: b.id }; u.path = null; u.stuck = 0;
+          if (b.kind === 'unit' && !UNITS[u.type].cls.includes('infantry')) continue; // only foot soldiers fit in a ram
+          u.order = { type: 'garrison', target: b.id, ram: b.kind === 'unit' }; u.path = null; u.stuck = 0;
         }
         break;
       }
       case 'ungarrison': {
         const b = this.ents.get(c.id);
-        if (b && b.owner === pid && b.kind === 'building') this.eject(b, b.garrison.slice());
+        if (b && b.owner === pid && b.garrison) this.eject(b, b.garrison.slice());
         break;
       }
       case 'bell':
@@ -555,9 +559,11 @@ export class Sim {
 
   // ---------- garrison and the Town Bell ----------
   canHold(b) {
+    if (b && b.kind === 'unit') return b.hp > 0 && !!b.garrison;
     return b && b.kind === 'building' && b.built >= 1 && b.hp > 0 && (BUILDINGS[b.type].garrison || 0) > 0;
   }
-  space(b, reserved) { return BUILDINGS[b.type].garrison - b.garrison.length - (reserved?.get(b.id) || 0); }
+  capacity(b) { return b.kind === 'unit' ? UNITS[b.type].holds || 0 : BUILDINGS[b.type].garrison; }
+  space(b, reserved) { return this.capacity(b) - b.garrison.length - (reserved?.get(b.id) || 0); }
 
   // Nearest own building with room inside, or null.
   shelterFor(u, reserved) {
@@ -605,6 +611,8 @@ export class Sim {
   doGarrison(u) {
     let b = this.ents.get(u.order.target);
     if (!this.canHold(b) || b.owner !== u.owner || this.space(b) <= 0) {
+      // a full or lost ram: stay out
+      if ((b && b.kind === 'unit') || u.order.ram) { u.order = { type: 'idle' }; return; }
       // full or gone: try the next shelter, else give up
       b = this.shelterFor(u);
       if (!b) { if (u.order.bell) this.resume(u); else u.order = { type: 'idle' }; return; }
@@ -639,7 +647,8 @@ export class Sim {
       const i = b.garrison.indexOf(u);
       if (i < 0) continue;
       b.garrison.splice(i, 1);
-      const [x, z] = this.exitSpot(b, u.before && u.before.lx !== undefined ? { x: u.before.lx, z: u.before.lz } : null);
+      const [x, z] = b.kind === 'unit' ? this.nearestFree(b.x + ((u.id * 7) % 5 - 2) * 0.3, b.z + ((u.id * 3) % 5 - 2) * 0.3) :
+        this.exitSpot(b, u.before && u.before.lx !== undefined ? { x: u.before.lx, z: u.before.lz } : null);
       u.x = x; u.z = z; u.px = x; u.pz = z;
       u.inside = 0;
       // out again before the client heard it went in: cancel the removal
@@ -1047,6 +1056,15 @@ export class Sim {
       this.events.push({ e: 'shot', a: src.id, b: t.id, k: 'rock', x: r2(t.x), z: r2(t.z) });
       return;
     }
+    if (sd && sd.pierce && t.kind === 'unit') {
+      // a scorpion bolt flies on along its line and goes through everyone in its path
+      const dx = t.x - src.x, dz = t.z - src.z, d = Math.hypot(dx, dz) || 1;
+      const len = this.rangeOf(src) + 1.5;
+      this.projectiles.push({ owner: src.owner, src: src.id, target: t.id, atk, bonus, pierce: true,
+        x0: src.x, z0: src.z, ux: dx / d, uz: dz / d, len, time: d / 14 + 0.05 });
+      this.events.push({ e: 'shot', a: src.id, b: t.id, k: 'bolt', x: r2(src.x + dx / d * len), z: r2(src.z + dz / d * len) });
+      return;
+    }
     if (ranged) {
       const d = Math.hypot(t.x - src.x, t.z - src.z);
       this.projectiles.push({ owner: src.owner, src: src.id, target: t.id, atk, bonus, time: d / 16 + 0.05 });
@@ -1057,12 +1075,35 @@ export class Sim {
     }
   }
 
-  // A mangonel stone landing: full damage at the centre, less towards the edge, to every enemy
-  // unit and building it touches (it counts as a melee blow, so arrow padding does not help).
+  // A scorpion bolt: every enemy unit within reach of its line, out to range, takes the full blow
+  // (pierce armour applies). Own and allied units are never hurt.
+  pierceLine(pr) {
+    const hits = new Set();
+    for (let s = 0; s <= pr.len; s += 1.5) {
+      const cx = pr.x0 + pr.ux * s, cz = pr.z0 + pr.uz * s;
+      this.unitsNear(cx, cz, 1.6, (u) => {
+        if (hits.has(u) || u.hp <= 0 || u.owner === pr.owner || (u.owner < 0 && !isAnimal(u))) return;
+        const rx = u.x - pr.x0, rz = u.z - pr.z0;
+        const along = rx * pr.ux + rz * pr.uz;
+        if (along < 0.3 || along > pr.len) return;
+        if (Math.abs(rx * pr.uz - rz * pr.ux) > UNITS[u.type].radius + 0.25) return;
+        hits.add(u);
+      });
+    }
+    const t = this.ents.get(pr.target);
+    if (t && t.hp > 0) hits.add(t); // the aimed-at unit is hit even if it stepped aside a little
+    for (const u of hits) this.damage(pr.owner, pr.src, u, pr.atk, true, pr.bonus);
+    return hits.size;
+  }
+
+  // A mangonel stone landing: full damage at the centre, less towards the edge, to every unit it
+  // touches, the mangonel's own side included, and to enemy buildings (it counts as a melee blow,
+  // so arrow padding does not help).
   blast(pr) {
     const r = pr.splash;
     const hit = (t, d) => {
-      if (t.hp <= 0 || t.owner === pr.owner || d > r) return;
+      if (t.hp <= 0 || t.id === pr.src || d > r) return;
+      if (t.owner === pr.owner && t.kind === 'building') return;
       if (t.owner < 0 && !isAnimal(t)) return;
       this.damage(pr.owner, pr.src, t, pr.atk * (1 - 0.5 * d / r), false, pr.bonus);
     };
@@ -1082,7 +1123,7 @@ export class Sim {
       for (const c of cls) extra += bonus[c] || 0;
     }
     t.hp -= Math.max(1, atk + extra - armor);
-    if (t.hp <= 0 && owner >= 0 && t.owner >= 0 && !isAnimal(t)) {
+    if (t.hp <= 0 && owner >= 0 && t.owner >= 0 && t.owner !== owner && !isAnimal(t)) {
       this.players[owner].stats.killed++;
     }
     if (isAnimal(t) && t.hp > 0) {
@@ -1608,7 +1649,7 @@ export class Sim {
     this.buildings = [];
     for (const p of this.players) { p.pop = 0; p.cap = 0; }
     for (const e of this.ents.values()) {
-      if (e.kind === 'unit') { this.units.push(e); if (!isAnimal(e)) this.players[e.owner].pop++; }
+      if (e.kind === 'unit') { this.units.push(e); if (!isAnimal(e)) this.players[e.owner].pop += 1 + (e.garrison?.length || 0); }
       else if (e.kind === 'building') {
         this.buildings.push(e);
         this.players[e.owner].pop += e.garrison.length;
@@ -1641,6 +1682,7 @@ export class Sim {
       pr.time -= DT;
       if (pr.time <= 0) {
         if (pr.splash) this.blast(pr);
+        else if (pr.pierce) this.pierceLine(pr);
         else {
           const t = this.ents.get(pr.target);
           if (t) this.damage(pr.owner, pr.src, t, pr.atk, true, pr.bonus);
@@ -1657,6 +1699,7 @@ export class Sim {
       if (isAnimal(e)) {
         this.addCarcass(e);
       } else if (e.kind === 'unit') {
+        if (e.garrison?.length) this.eject(e, e.garrison.slice()); // the crew of a wrecked ram climbs out
         this.players[e.owner].stats.lost++;
         this.events.push({ e: 'die', i: e.id, t: e.type, o: e.owner, x: r2(e.x), z: r2(e.z) });
       } else {
@@ -1757,6 +1800,7 @@ export class Sim {
       if (e.wp && e.wp.length && e.order.type === 'move') o.q = [[r2(e.order.x), r2(e.order.z)], ...e.wp.map((w) => [r2(w[0]), r2(w[1])])]; // flags
       if (e.order.type === 'explore') o.ex = 1;
       if (e.faith !== undefined && e.faith < 1) o.fa = Math.floor(e.faith * 100); // monk resting
+      if (e.garrison?.length) o.g = e.garrison.length; // infantry riding in a ram
       return o;
     }
     if (e.kind === 'building') {

@@ -108,16 +108,22 @@ export const UNITS = {
     desc: 'Heals your units and converts enemy units to your side. Needs to rest between conversions.',
   },
   mangonel: {
-    name: 'Mangonel', icon: '☄️', hp: 50, speed: 1.4, atk: 16, range: 7, minRange: 3, cd: 6,
+    name: 'Mangonel', icon: '☄️', hp: 50, speed: 1.4, atk: 40, range: 7, minRange: 3, cd: 6,
     armor: [0, 6], los: 9, radius: 0.55, cost: { wood: 160, gold: 135 }, time: 46, age: 2,
     cls: ['siege'], ranged: true, splash: 1.1, bonus: { building: 20 },
-    desc: 'Hurls a stone that hits everything where it lands. Cannot shoot units that come too close.',
+    desc: 'Hurls a stone that crushes everything where it lands, your own units included. Deadly against massed archers. Cannot shoot units that come too close.',
   },
   ram: {
     name: 'Battering Ram', icon: '🐏', hp: 175, speed: 1.3, atk: 2, range: 0.5, cd: 5,
     armor: [0, 50], los: 5, radius: 0.55, cost: { wood: 160, gold: 75 }, time: 36, age: 2,
-    cls: ['siege'], buildingsOnly: true, bonus: { building: 125 },
-    desc: 'Smashes buildings and shrugs off arrows. Cannot attack units.',
+    cls: ['siege'], buildingsOnly: true, bonus: { building: 125 }, holds: 4,
+    desc: 'Smashes buildings and shrugs off arrows, but melee units break it quickly. Cannot attack units. Up to 4 infantry can ride inside: each makes it faster and hit harder.',
+  },
+  scorpion: {
+    name: 'Scorpion', icon: '🦂', hp: 40, speed: 1.4, atk: 12, range: 7, cd: 3.6,
+    armor: [0, 7], los: 9, radius: 0.5, cost: { wood: 75, gold: 75 }, time: 30, age: 2,
+    cls: ['siege'], ranged: true, pierce: true, bonus: { building: 2 },
+    desc: 'Shoots heavy bolts that go through every enemy in their path. Strong against massed infantry; never hurts your own units.',
   },
   fishing_ship: {
     name: 'Fishing Ship', icon: '⛵', hp: 60, speed: 2.8, atk: 0, range: 0, cd: 2,
@@ -244,7 +250,7 @@ export const BUILDINGS = {
   },
   siege_workshop: {
     name: 'Siege Workshop', icon: '🛠️', size: 3, hp: 2100, armor: [1, 7], los: 6, age: 2,
-    cost: { wood: 200 }, time: 40, trains: ['mangonel', 'ram'], desc: 'Builds mangonels and battering rams.',
+    cost: { wood: 200 }, time: 40, trains: ['ram', 'mangonel', 'scorpion'], desc: 'Builds battering rams, mangonels and scorpions.',
   },
 };
 
