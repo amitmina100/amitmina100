@@ -82,7 +82,11 @@ def gender(segment: str, product_type: str, title: str, tags: list[str]) -> tupl
         return "women", "text"
     if m and not w:
         return "men", "text"
-    return {"mens-casual": "men", "womens-ethnic": "women"}.get(segment, "unisex"), "brand"
+    if segment.startswith("womens"):
+        return "women", "brand"
+    if segment.startswith("mens"):
+        return "men", "brand"
+    return "unisex", "brand"
 
 
 def main(verbose: bool = True):
