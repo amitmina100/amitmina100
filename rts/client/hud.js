@@ -161,7 +161,7 @@ export class HUD {
             const d = BUILDINGS[type];
             const locked = me.age < (d.age || 0);
             btns.push({
-              icon: d.icon, key, label: d.name, cost: d.cost, locked, disabled: locked || !canAfford(res, d.cost),
+              icon: d.icon, img: `./icons/${type}.png`, key, label: d.name, cost: d.cost, locked, disabled: locked || !canAfford(res, d.cost),
               tip: `${d.name}${locked ? ` (requires ${AGES[d.age]})` : ''}`, desc: d.desc,
               run: () => { this.page = null; this.g.input.startPlacing(type); }, slot,
             });
@@ -256,7 +256,9 @@ export class HUD {
       const d = document.createElement('button');
       d.className = 'cmd';
       if (!b) { d.classList.add('empty'); d.disabled = true; el.appendChild(d); return; }
-      d.innerHTML = `<span class="ic">${b.icon}</span><span class="hk">${b.key === 'Delete' ? 'Del' : b.key === 'Escape' ? 'Esc' : b.key.replace('Shift+', '⇧')}</span>${b.count ? `<span class="cnt">${b.count}</span>` : ''}${b.locked ? '<span class="lock">🔒</span>' : ''}`;
+      d.innerHTML = `${b.img ? `<img class="ic3d" src="${b.img}" alt="" draggable="false">` : ''}<span class="ic"${b.img ? ' hidden' : ''}>${b.icon}</span><span class="hk">${b.key === 'Delete' ? 'Del' : b.key === 'Escape' ? 'Esc' : b.key.replace('Shift+', '⇧')}</span>${b.count ? `<span class="cnt">${b.count}</span>` : ''}${b.locked ? '<span class="lock">🔒</span>' : ''}`;
+      const im = d.querySelector('.ic3d'); // the Blender render, or the emoji if it fails to load
+      if (im) im.onerror = () => { im.remove(); d.querySelector('.ic').hidden = false; };
       if (b.disabled) d.classList.add('disabled');
       d.addEventListener('click', (ev) => this.press(b, ev));
       d.addEventListener('mouseenter', () => this.showTip(b, d));

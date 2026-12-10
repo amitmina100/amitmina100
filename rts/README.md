@@ -116,6 +116,7 @@ python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a
 .venv/bin/python art/blender/units.py        # villager (+ villager_b, villager_f looks), militia, men_at_arms, long_swordsman, two_handed_swordsman, champion, spearman, pikeman, halberdier, archer, crossbowman, arbalester, skirmisher, elite_skirmisher, monk
 .venv/bin/python art/blender/cavalry.py      # scout and knight: horse + rider rig, gallop/attack/idle
 .venv/bin/python art/blender/siege.py        # mangonel, battering ram, fishing ship
+.venv/bin/python art/blender/icons.py        # build-menu icons rendered from the building models -> public/icons/*.png (run after buildings.py)
 .venv/bin/python art/blender/preview.py public/models/house.json preview.png   # Cycles render
 ```
 
