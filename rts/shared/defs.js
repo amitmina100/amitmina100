@@ -223,7 +223,7 @@ export const TECH_KEYS = {
 export const RESOURCES = {
   tree: { name: 'Tree', icon: '🌲', res: 'wood', amount: 100 },
   berry: { name: 'Berry Bush', icon: '🍇', res: 'food', amount: 125 },
-  gold: { name: 'Gold Mine', icon: '🪙', res: 'gold', amount: 800 },
+  gold: { name: 'Gold Mine', icon: '<span class="gold-ic">🪙</span>', res: 'gold', amount: 800 },
   stone: { name: 'Stone Mine', icon: '🪨', res: 'stone', amount: 350 },
   carcass: { name: 'Carcass', icon: '🍖', res: 'food', amount: 100 },
   fish: { name: 'Fish', icon: '🐟', res: 'food', amount: 225, water: true },
@@ -320,6 +320,6 @@ export function canAfford(res, cost) {
 }
 
 export function costText(cost) {
-  const icons = { food: '🍖', wood: '🪵', gold: '🪙', stone: '🪨' };
+  const icons = { food: '🍖', wood: '🪵', gold: '<span class="gold-ic">🪙</span>', stone: '🪨' };
   return Object.entries(cost).map(([k, v]) => `${icons[k]} ${v} ${k}`).join(' · ');
 }

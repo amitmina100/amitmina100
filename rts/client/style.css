@@ -159,3 +159,6 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 6px; border: 1px soli
 /* the game's own cursor while the mouse is kept in the game (pointer lock) */
 #vcursor { position: fixed; left: 0; top: 0; width: 24px; height: 24px; pointer-events: none; z-index: 100000; display: none; background-repeat: no-repeat; will-change: transform; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
 body.mlock, body.mlock * { cursor: none !important; }
+
+/* the coin emoji is drawn silver-grey on many systems: tint it dark gold */
+.gold-ic { display: inline-block; filter: sepia(1) saturate(5) hue-rotate(-14deg) brightness(.66) contrast(1.2); }
