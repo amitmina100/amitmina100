@@ -9,7 +9,7 @@ npm install
 npm run serve
 ```
 
-Then open http://localhost:8080. Playing against the computer works straight away. For an online match, one player clicks **Host online game** and shares the 4-letter code; the other enters it and clicks **Join**. Both players must be able to reach the server (on a LAN, use the host machine's IP; on the internet, deploy the server — see below).
+Then open http://localhost:8080. Playing against the computer works straight away. **Test Single Game** starts a game with only you on the map (no computer opponent, nothing attacks you), for trying out building, economy and units at your own pace. For an online match, one player clicks **Host online game** and shares the 4-letter code; the other enters it and clicks **Join**. Both players must be able to reach the server (on a LAN, use the host machine's IP; on the internet, deploy the server — see below).
 
 For development with hot reload:
 

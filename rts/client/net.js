@@ -7,10 +7,11 @@ import { Sim } from '../shared/sim.js';
 import { TICK_RATE, SNAP_EVERY } from '../shared/defs.js';
 
 export class LocalConnection {
-  constructor(handlers, { name = 'You', seed } = {}) {
+  // solo: a test game with no opponent at all (nothing to win or lose, just build and try things)
+  constructor(handlers, { name = 'You', seed, solo = false } = {}) {
     this.h = handlers;
     this.seed = seed ?? Math.floor(Math.random() * 1e9);
-    this.players = [{ name }, { name: 'Computer', ai: true }];
+    this.players = solo ? [{ name }] : [{ name }, { name: 'Computer', ai: true }];
     this.paused = false;
     this.speed = 1;
   }

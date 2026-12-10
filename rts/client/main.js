@@ -430,6 +430,10 @@ function initMenu() {
     conn = new LocalConnection(handlers, { name: playerName() });
     conn.start();
   };
+  $('play-solo').onclick = () => {
+    conn = new LocalConnection(handlers, { name: playerName(), solo: true });
+    conn.start();
+  };
   $('host').onclick = () => online((c) => c.raw({ t: 'create', name: playerName() }));
   $('join').onclick = () => {
     const code = $('code').value.trim().toUpperCase();
