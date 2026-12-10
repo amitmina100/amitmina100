@@ -64,9 +64,14 @@ function sound(kind) {
 
 // the selection sound for a unit or animal, if it has one
 function unitVoice(e) {
-  if (e.t === 'scout') return 'sel_horse';
+  const cls = UNITS[e.t]?.cls || [];
   if (e.t === 'villager') return lookOf('villager', e.id) === 'villager_f' ? 'sel_vil_f' : 'sel_vil_m';
   if (e.t === 'sheep' || e.t === 'deer' || e.t === 'boar') return `sel_${e.t}`;
+  if (cls.includes('cavalry')) return 'sel_horse';
+  if (cls.includes('infantry') || cls.includes('archer')) return 'sel_sol';
+  if (cls.includes('monk')) return 'sel_monk';
+  if (cls.includes('siege')) return 'ord_siege';
+  if (cls.includes('ship')) return 'sel_vil_m';
   return null;
 }
 
@@ -167,7 +172,7 @@ class Game {
       this.voiceAt = performance.now();
     }
     // so do scouts, villagers and animals, once per new selection
-    const u = ents.find((e) => e.kind === 'unit');
+    const u = ents.find((e) => e.kind === 'unit' && (UNITS[e.t]?.cls.includes('infantry') || UNITS[e.t]?.cls.includes('archer'))) || ents.find((e) => e.kind === 'unit');
     const voice = u && unitVoice(u);
     if (voice && !ents.every((e) => before.includes(e.id))) {
       audio.play(voice);

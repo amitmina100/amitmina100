@@ -16,6 +16,7 @@ const FILES = [
   'sel_boar_a', 'sel_boar_b', 'sel_vil_m_a', 'sel_vil_m_b', 'sel_vil_m_c', 'sel_vil_f_a', 'sel_vil_f_b', 'sel_vil_f_c',
   // spoken (Old Turkic) or creaked when a unit takes an order
   'ord_vil_m_a', 'ord_vil_m_b', 'ord_vil_m_c', 'ord_vil_m_d', 'ord_vil_f_a', 'ord_vil_f_b', 'ord_vil_f_c', 'ord_vil_f_d',
+  'sel_sol_a', 'sel_sol_b', 'sel_sol_c', 'sel_monk_a', 'sel_monk_b',
   'ord_sol_a', 'ord_sol_b', 'ord_sol_c', 'ord_sol_d', 'ord_monk_a', 'ord_monk_b', 'ord_siege_a', 'ord_siege_b',
 ];
 // Each sound name may pick one of several files.
@@ -26,6 +27,7 @@ const GROUPS = {
   sel_horse: ['sel_horse_a', 'sel_horse_b', 'sel_horse_c'], sel_sheep: ['sel_sheep_a', 'sel_sheep_b'],
   sel_deer: ['sel_deer_a', 'sel_deer_b'], sel_boar: ['sel_boar_a', 'sel_boar_b'],
   sel_vil_m: ['sel_vil_m_a', 'sel_vil_m_b', 'sel_vil_m_c'], sel_vil_f: ['sel_vil_f_a', 'sel_vil_f_b', 'sel_vil_f_c'],
+  sel_sol: ['sel_sol_a', 'sel_sol_b', 'sel_sol_c'], sel_monk: ['sel_monk_a', 'sel_monk_b'],
   ord_vil_m: ['ord_vil_m_a', 'ord_vil_m_b', 'ord_vil_m_c', 'ord_vil_m_d'], ord_vil_f: ['ord_vil_f_a', 'ord_vil_f_b', 'ord_vil_f_c', 'ord_vil_f_d'],
   ord_sol: ['ord_sol_a', 'ord_sol_b', 'ord_sol_c', 'ord_sol_d'], ord_monk: ['ord_monk_a', 'ord_monk_b'], ord_siege: ['ord_siege_a', 'ord_siege_b'],
 };
@@ -37,6 +39,7 @@ const MIX = {
   bell: [0.7, 1], horn: [0.55, 1], fanfare: [0.55, 1], complete: [0.45, 1],
   ...Object.fromEntries(Object.keys(BUILDINGS).map((t) => [`bld_${t}`, [0.5, 1]])),
   sel_horse: [0.45, 1], sel_sheep: [0.45, 1], sel_deer: [0.45, 1], sel_boar: [0.45, 1], sel_vil_m: [0.5, 1], sel_vil_f: [0.5, 1],
+  sel_sol: [0.5, 1], sel_monk: [0.5, 1],
   ord_vil_m: [0.5, 1], ord_vil_f: [0.5, 1], ord_sol: [0.5, 1], ord_monk: [0.5, 1], ord_siege: [0.45, 1],
 };
 
