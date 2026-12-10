@@ -145,65 +145,109 @@ def log_bench(P, m, x, y, L=0.6, yaw=0.0):
 
 
 # ---------------------------------------------------------------- DARK AGE
+def stone_wall(P, m, a, b, h=0.46, t=0.18):
+    """A rubble yard wall from plan point a to b, capped with flat stones."""
+    L = math.hypot(b[0] - a[0], b[1] - a[1])
+    ang = math.atan2(b[1] - a[1], b[0] - a[0])
+    cx, cy = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    P.append(block('yard_wall', (L, t, h), (cx, cy, h / 2), m['fieldstone'], rot=(0, 0, ang), bevel=0.02, axis=(math.cos(ang), math.sin(ang), 0)))
+    P.append(block('wall_cap', (L + 0.02, t + 0.05, 0.05), (cx, cy, h + 0.01), m['fieldstone'], rot=(0, 0, ang), bevel=0.015))
+
+
+def walkway(P, m, a, b, z, out, w=0.3):
+    """A plank fighting walk on top of a wall, overhanging inwards, with a rail on the outer edge."""
+    L = math.hypot(b[0] - a[0], b[1] - a[1])
+    ang = math.atan2(b[1] - a[1], b[0] - a[0])
+    cx, cy = (a[0] + b[0]) / 2 - out[0] * 0.05, (a[1] + b[1]) / 2 - out[1] * 0.05
+    P.append(block('walk', (L, w, 0.04), (cx, cy, z + 0.02), m['planks'], rot=(0, 0, ang), bevel=0.006, axis=(math.cos(ang), math.sin(ang), 0)))
+    e = (out[0] * (w / 2 - 0.08), out[1] * (w / 2 - 0.08))
+    railing(P, m, [(a[0] + e[0], a[1] + e[1]), (b[0] + e[0], b[1] + e[1])], z + 0.04, h=0.2, t=0.025, every=0.26)
+    # joists poking out under the inner edge
+    n = max(1, int(L / 0.3))
+    for i in range(n + 1):
+        f = i / n
+        x, y = a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f
+        beam(P, m, (x + out[0] * 0.05, y + out[1] * 0.05, z - 0.03), (x - out[0] * 0.24, y - out[1] * 0.24, z - 0.03), 0.035, rough=0.6)
+
+
 def dark(m):
-    """A war band's camp: a rough timber hall under thatch, an armoury lean-to, and a stake-fenced
-    yard with straw dummies, a spear rack, a sparring ring and a war drum."""
+    """A war band's hall: a long two-storey hall at the back, rubble below and timber framing above
+    under a steep shingle roof, fronting a stone-walled drill yard with a plank fighting walk on
+    the camera-side walls and a roofed gateway hung with the band's colours."""
     arch.seed(21)
     P = []
     patch(P, m, 0, 0.0, HALF * 0.97, HALF * 0.95, 'earth', wobble=0.08, seg=28)
-    # the hall: rubble footing, heavy timber frame with plank walls, deep thatch, door to the yard
-    hx, hy, hw, hd = 0.22, -0.6, 2.0, 1.0
-    z0 = foundation(P, m, hx, hy, hw + 0.1, hd + 0.1, h=0.14, rough=True)
-    top = timber_frame(P, m, hx, hy, hw, hd, z0, 0.78, infill='planks', t=0.085, studs=0.4, rough=1.0, rails=(0.45,))
-    thatch_roof(P, m, hx, hy, hw, hd, top, 1.0, hip=0.22, over=0.18, layers=3, ragged=0.05)
-    arch_door(P, m, hx + 0.15, hy + hd / 2 + 0.02, z0, w=0.4, h=0.56, frame='oak', ironwork=True, door='planks', depth=0.09)
-    for x in (-0.55, 0.75):
-        window(P, m, hx + x, hy + hd / 2 + 0.04, z0 + 0.45, w=0.14, h=0.16, kind='shutter')
-    window(P, m, hx - hw / 2 - 0.04, hy, z0 + 0.45, w=0.16, h=0.16, kind='shutter', facing='x')
-    # shields hung along the front wall, under the eaves
-    for x in (-0.25, 0.48, 0.92):
-        round_shield(P, m, hx + x, hy + hd / 2 + 0.06, z0 + 0.56, r=0.11, tilt=1.45, yaw=math.pi / 2)
-    # crossed ridge horns at the gable ends, as on the Dark Age hall
-    for sx in (-1, 1):
-        x = hx + sx * (hw / 2 - 0.2)
-        beam(P, m, (x, hy - 0.04, top + 0.93), (x + sx * 0.1, hy - 0.16, top + 1.18), 0.045, rough=1.0)
-        beam(P, m, (x, hy + 0.04, top + 0.93), (x + sx * 0.1, hy + 0.16, top + 1.18), 0.045, rough=1.0)
-    # armoury lean-to on the camera side: posts, a thatched pent roof, spears and shields inside
-    ax, ay = -1.12, -0.55
-    for y in (ay - 0.42, ay + 0.42):
-        post(P, m, ax - 0.2, y, 0, 0.62, 0.075, round_=True, rough=1.0)
-        rope_lash(P, m, ax - 0.2, y, 0.55, r=0.04)
-    beam(P, m, (ax - 0.2, ay - 0.47, 0.62), (ax - 0.2, ay + 0.47, 0.62), 0.065, rough=1.0)
-    P.append(block('leanto_roof', (0.5, 1.08, 0.09), (ax + 0.0, ay, 0.74), m['thatch'], rot=(0, -0.42, 0), bevel=0.02, axis=(0, 1, 0)))
-    spear_rack(P, m, ax + 0.05, ay, w=0.6, n=5, yaw=math.pi / 2)
-    round_shield(P, m, ax - 0.12, ay + 0.3, 0.16, r=0.12, tilt=1.25, yaw=math.pi)
-    yard_props(P, m, [('barrel', ax + 0.1, ay - 0.35, 0)])
-    # training yard in front: dummies, sparring ring, drum, bench, rack, stakes
-    dummy(P, m, 0.62, 0.55, yaw=0.3)
-    dummy(P, m, 1.0, 0.15, yaw=-0.4)
-    ring = [(math.cos(a) * 0.38 - 0.25, math.sin(a) * 0.32 + 0.5) for a in [i / 6 * 2 * math.pi for i in range(6)]]
-    for x, y in ring:
-        post(P, m, x, y, 0, 0.26, 0.05, round_=True, rough=1.0)
-    for (ax_, ay_), (bx_, by_) in zip(ring, ring[1:] + ring[:1]):
-        P.append(tube('ring_rope', (ax_, ay_, 0.22), (bx_, by_, 0.22), 0.01, 0.01, m['rope'], seg=4))
-    patch(P, m, -0.25, 0.5, 0.36, 0.3, 'earth', z=0.006, wobble=0.1, seg=14)
-    war_drum(P, m, 0.42, -0.0)
-    log_bench(P, m, 0.05, 1.12, L=0.55, yaw=0.0)
-    # the lookout at the corner nearest the camera
-    watch_tower(P, m, -1.02, 0.98)
-    yard_props(P, m, [('firewood', 1.12, -1.2, 0), ('crates', 1.0, 0.75, 0.2), ('sacks', -1.2, -1.25, 0)])
-    # stake fence round the sides of the yard, open at the front so troops can march out
-    stake_fence(P, m, [(-1.4, -0.05), (-1.4, 0.62)], h=0.7, out=(-1, 0.3))
-    stake_fence(P, m, [(-0.62, 1.4), (-0.35, 1.4)], h=0.7, out=(0, 1))
-    stake_fence(P, m, [(0.45, 1.4), (1.4, 1.4), (1.4, -0.05)], h=0.7, out=(1, 0.3))
-    # shields hung on the fence where the camera sees them
-    for x in (0.65, 1.15):
-        round_shield(P, m, x, 1.46, 0.42, r=0.13, tilt=1.5, yaw=math.pi / 2)
-    for y in (0.0, 0.4):
-        round_shield(P, m, -1.46, y, 0.42, r=0.13, tilt=1.5, yaw=math.pi)
-    # the war band's banner, tall at the front right
-    banner(P, m, 0.92, 1.18, 0.0, h=1.75, w=0.28, facing='x')
-    post(P, m, 0.92, 1.18, 0, 0.1, 0.11, round_=True)
+    # ---- the hall
+    hx, hy, hw, hd = 0.15, -0.66, 2.16, 1.0
+    z1 = 0.5
+    masonry(P, m, hx, hy, hw, hd, 0, z1, mat='fieldstone', plinth='fieldstone')
+    jet = 0.06  # the upper storey juts out over the stone
+    top = timber_frame(P, m, hx, hy, hw + jet, hd + jet, z1, 0.58, infill='whitewash', t=0.07, studs=0.36, rough=0.8, rails=(0.5,), sill=True)
+    for x in [hx - hw / 2 + 0.1 + i * (hw - 0.2) / 6 for i in range(7)]:  # joist ends carrying the jetty
+        beam(P, m, (x, hy + hd / 2 - 0.05, z1 - 0.02), (x, hy + hd / 2 + jet, z1 - 0.02), 0.045, rough=0.6)
+    course_roof(P, m, hx, hy, hw + jet, hd + jet, top, 0.72, mat='shingle', over=0.08, ridge_mat='oak')
+    gable_end(P, m, hx, hy, hw + jet, hd + jet, top, 0.72, mat='whitewash', timbers=True)
+    arch_door(P, m, hx + 0.42, hy + hd / 2 + 0.02, 0, w=0.36, h=0.44, frame='oak', ironwork=True, door='planks', depth=0.09)
+    window(P, m, hx - 0.35, hy + hd / 2 + 0.03, 0.24, w=0.12, h=0.12, kind='shutter')
+    for i, x in enumerate((-0.82, -0.42, 0.0, 0.42, 0.82)):
+        if i % 2 == 0:
+            window(P, m, hx + x, hy + (hd + jet) / 2 + 0.03, z1 + 0.24, w=0.15, h=0.17, kind='shutter')
+        else:
+            wall_banner(P, m, hx + x, hy + (hd + jet) / 2 + 0.01, z1 + 0.44, w=0.13, h=0.34)
+    window(P, m, hx - (hw + jet) / 2 - 0.03, hy, z1 + 0.24, w=0.16, h=0.17, kind='shutter', facing='x')
+    wall_banner(P, m, hx - (hw + jet) / 2 - 0.07, hy + 0.3, z1 + 0.44, w=0.12, h=0.32, facing='x')
+    # timber struts propping the far gable, as halls that grew a storey do
+    for dy in (-0.3, 0.3):
+        beam(P, m, (hx + hw / 2 + 0.17, hy + dy, 0), (hx + (hw + jet) / 2, hy + dy, z1 + 0.35), 0.05, rough=0.8)
+    # ---- the yard walls: left (camera side) and front, with a fighting walk; right side plain
+    W, F = -1.3, 1.3
+    stone_wall(P, m, (W, -1.25), (W, F + 0.09))
+    stone_wall(P, m, (W - 0.09, F), (-0.92, F))
+    stone_wall(P, m, (-0.28, F), (1.39, F))
+    stone_wall(P, m, (1.3, F - 0.09), (1.3, -0.14))
+    walkway(P, m, (W, -0.05), (W, F - 0.12), 0.49, out=(-1, 0))
+    walkway(P, m, (W + 0.12, F), (-0.95, F), 0.49, out=(0, 1))
+    walkway(P, m, (-0.25, F), (0.55, F), 0.49, out=(0, 1))
+    P.append(block('walk', (0.3, 0.3, 0.04), (W - 0.05, F + 0.05, 0.51), m['planks'], bevel=0.006))  # corner landing
+    for x in (-1.12, 0.38):  # props under the inner edge of the walk
+        post(P, m, x, F - 0.22, 0, 0.47, 0.04, round_=True, rough=0.8)
+    post(P, m, W + 0.22, 0.55, 0, 0.47, 0.04, round_=True, rough=0.8)
+    # a ladder up to the walk from the yard
+    for d in (-1, 1):
+        P.append(tube('ladder', (W + 0.55, 0.3 + d * 0.09, 0), (W + 0.2, 0.3 + d * 0.09, 0.52), 0.016, 0.016, m['oak'], seg=5))
+    for i in range(1, 5):
+        f = i / 5
+        P.append(tube('rung', (W + 0.55 - 0.35 * f, 0.21, 0.52 * f), (W + 0.55 - 0.35 * f, 0.39, 0.52 * f), 0.011, 0.011, m['oak'], seg=4))
+    # the band's colours hung on the outside of the yard walls, where the camera sees them
+    for x in (0.25, 0.95):
+        wall_banner(P, m, x, F + 0.1, 0.44, w=0.13, h=0.3)
+    for y in (-0.7, 0.75):
+        wall_banner(P, m, W - 0.15, y, 0.44, w=0.13, h=0.3, facing='x')
+    barrel(P, m, W + 0.02, 0.95, 0.51, r=0.08, h=0.18)
+    barrel(P, m, 0.3, F + 0.01, 0.51, r=0.075, h=0.16)
+    # ---- the gateway: stone piers, a lintel, a little thatched roof and the band's colours
+    gx, gw = -0.6, 0.64
+    for s in (-1, 1):
+        masonry(P, m, gx + s * (gw / 2 + 0.06), F, 0.16, 0.26, 0, 0.82, mat='fieldstone', cornice='fieldstone')
+        wall_banner(P, m, gx + s * (gw / 2 + 0.06), F + 0.13, 0.74, w=0.12, h=0.36)
+    beam(P, m, (gx - gw / 2 - 0.14, F, 0.84), (gx + gw / 2 + 0.14, F, 0.84), 0.08, rough=0.6)
+    thatch_roof(P, m, gx, F, gw + 0.26, 0.3, 0.88, 0.22, hip=0.15, over=0.05, layers=2, ragged=0.03)
+    for s in (-1, 1):  # gate leaves swung open into the yard
+        hx0 = gx + s * gw / 2
+        P.append(block('gate_leaf', (0.03, 0.3, 0.62), (hx0 - s * 0.04, F - 0.17, 0.33), m['planks'], rot=(0, 0, s * 0.25), bevel=0.006, axis=(0, 0, 1)))
+    # ---- the drill yard
+    patch(P, m, 0.1, 0.62, 1.0, 0.5, 'earth', z=0.006, wobble=0.1, seg=18)
+    dummy(P, m, 0.2, 0.5, yaw=0.2)
+    dummy(P, m, 0.62, 0.28, yaw=-0.3)
+    dummy(P, m, 0.95, 0.72, yaw=0.5)
+    spear_rack(P, m, 1.08, 0.12, w=0.5, n=4, yaw=math.pi / 2)
+    round_shield(P, m, 1.2, -0.08, 0.16, r=0.11, tilt=1.25, yaw=math.pi)
+    war_drum(P, m, -0.55, 0.38, r=0.13, h=0.24)
+    log_bench(P, m, -0.05, -0.02, L=0.5)
+    yard_props(P, m, [('crates', 0.95, 1.08, 0.3), ('sacks', -1.12, -1.2, 0), ('firewood', 1.2, -1.28, 0)])
+    # the band's tall banner by the gate
+    banner(P, m, 0.0, 1.1, 0.0, h=1.6, w=0.26, facing='x')
+    post(P, m, 0.0, 1.1, 0, 0.1, 0.1, round_=True)
     return P
 
 
