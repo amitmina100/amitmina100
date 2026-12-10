@@ -202,6 +202,8 @@ const unitBuilders = {
 // upgraded units fall back to the shape of the unit they grew from
 unitBuilders.long_swordsman = unitBuilders.two_handed_swordsman = unitBuilders.champion = unitBuilders.men_at_arms;
 unitBuilders.pikeman = unitBuilders.halberdier = unitBuilders.spearman;
+unitBuilders.crossbowman = unitBuilders.arbalester = unitBuilders.archer;
+unitBuilders.elite_skirmisher = unitBuilders.skirmisher;
 
 // Siege engines on wheels: a throwing arm (mangonel) or a roofed ram.
 function engine(team, thrower) {

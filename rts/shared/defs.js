@@ -64,13 +64,29 @@ export const UNITS = {
   archer: {
     name: 'Archer', icon: '🏹', hp: 30, speed: 2.2, atk: 5, range: 6, cd: 1.8,
     armor: [0, 0], los: 8, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 35, age: 1,
-    cls: ['archer'], ranged: true, bonus: { infantry: 1 }, desc: 'Ranged unit. Strong against infantry.',
+    cls: ['archer'], ranged: true, bonus: { infantry: 1 }, line: 'archer', desc: 'Ranged unit. Strong against infantry. Upgrade the line at the Archery Range.',
+  },
+  crossbowman: {
+    name: 'Crossbowman', icon: '🎯', hp: 35, speed: 2.2, atk: 6, range: 7, cd: 1.8,
+    armor: [0, 0], los: 9, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 27, age: 2, line: 'archer',
+    cls: ['archer'], ranged: true, bonus: { infantry: 1, spear: 2 }, desc: 'Castle Age archer with a crossbow: longer range, harder hitting.',
+  },
+  arbalester: {
+    name: 'Arbalester', icon: '🎯', hp: 40, speed: 2.2, atk: 7, range: 7, cd: 1.8,
+    armor: [0, 1], los: 9, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 27, age: 3, line: 'archer',
+    cls: ['archer'], ranged: true, bonus: { infantry: 1, spear: 3 }, desc: 'The best foot archer: a steel-bowed arbalest and a pavise.',
   },
   skirmisher: {
     name: 'Skirmisher', icon: '🪃', hp: 30, speed: 2.3, atk: 2, range: 4, cd: 2.2,
     armor: [0, 3], los: 7, radius: 0.3, cost: { food: 25, wood: 35 }, time: 22, age: 1,
-    cls: ['archer'], ranged: true, bonus: { archer: 3, spear: 3 },
+    cls: ['archer'], ranged: true, bonus: { archer: 3, spear: 3 }, line: 'skirmisher',
     desc: 'Cheap javelin thrower with thick padding against arrows. Counters archers.',
+  },
+  elite_skirmisher: {
+    name: 'Elite Skirmisher', icon: '🪃', hp: 35, speed: 2.3, atk: 3, range: 5, cd: 2.2,
+    armor: [0, 4], los: 8, radius: 0.3, cost: { food: 25, wood: 35 }, time: 22, age: 2, line: 'skirmisher',
+    cls: ['archer'], ranged: true, bonus: { archer: 4, spear: 3 },
+    desc: 'Better armoured, longer-ranged skirmisher. Hard counter to archers.',
   },
   scout: {
     name: 'Scout Cavalry', icon: '🏇', hp: 45, speed: 4.2, atk: 3, range: 0.5, cd: 2,
@@ -170,6 +186,7 @@ export const BUILDINGS = {
   archery_range: {
     name: 'Archery Range', icon: '🎯', size: 3, hp: 1200, armor: [1, 7], los: 5, age: 1,
     cost: { wood: 175 }, time: 50, trains: ['archer', 'skirmisher'],
+    research: ['crossbowman_up', 'arbalester_up', 'elite_skirmisher_up', 'thumb_ring'],
     desc: 'Trains archers and skirmishers.',
   },
   stable: {
@@ -246,6 +263,7 @@ export const TECH_KEYS = {
   masonry: 'M', treadmill_crane: 'T', chemistry: 'C',
   men_at_arms_up: 'E', long_swordsman_up: 'E', two_handed_up: 'E', champion_up: 'E', pikeman_up: 'P', halberdier_up: 'P',
   supplies: 'U', squires: 'Q', arson: 'R', gambesons: 'G',
+  crossbowman_up: 'E', arbalester_up: 'E', elite_skirmisher_up: 'P', thumb_ring: 'T',
 };
 
 export const RESOURCES = {
@@ -338,6 +356,23 @@ export const TECHS = {
   halberdier_up: {
     name: 'Halberdier', icon: '🪓', cost: { food: 300, gold: 600 }, time: 50, age: 3, upgrade: ['pikeman', 'halberdier'], req: 'pikeman_up',
     desc: 'Upgrades Pikemen to Halberdiers: +2 attack, +5 hit points, even more against cavalry.',
+  },
+  // Archery Range unit upgrades
+  crossbowman_up: {
+    name: 'Crossbowman', icon: '🎯', cost: { food: 125, gold: 75 }, time: 35, age: 2, upgrade: ['archer', 'crossbowman'],
+    desc: 'Upgrades Archers to Crossbowmen: +1 attack, +1 range, +5 hit points, faster to train.',
+  },
+  arbalester_up: {
+    name: 'Arbalester', icon: '🎯', cost: { food: 350, gold: 300 }, time: 50, age: 3, upgrade: ['crossbowman', 'arbalester'], req: 'crossbowman_up',
+    desc: 'Upgrades Crossbowmen to Arbalesters: +1 attack, +5 hit points, +1 pierce armour.',
+  },
+  elite_skirmisher_up: {
+    name: 'Elite Skirmisher', icon: '🪃', cost: { wood: 230, gold: 130 }, time: 50, age: 2, upgrade: ['skirmisher', 'elite_skirmisher'],
+    desc: 'Upgrades Skirmishers to Elite Skirmishers: +1 attack, +1 range, +5 hit points, +1 pierce armour.',
+  },
+  thumb_ring: {
+    name: 'Thumb Ring', icon: '💍', cost: { food: 300, wood: 250 }, time: 45, age: 2,
+    desc: 'Archer-line and skirmisher-line units shoot 15% faster.',
   },
   supplies: {
     name: 'Supplies', icon: '🥖', cost: { food: 150, gold: 100 }, time: 35, age: 1,

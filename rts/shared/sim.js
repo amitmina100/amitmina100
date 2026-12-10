@@ -1157,7 +1157,7 @@ export class Sim {
       u.angle = Math.atan2(t.x - u.x, t.z - u.z);
       u.anim = 'a';
       if (u.cd <= 0) {
-        u.cd = def.cd;
+        u.cd = def.ranged && def.cls.includes('archer') && this.hasTech(u.owner, 'thumb_ring') ? def.cd / 1.15 : def.cd;
         const arson = t.kind === 'building' && def.cls.includes('infantry') && this.hasTech(u.owner, 'arson') ? 2 : 0;
         this.strike(u, t, this.attackOf(u) + arson, !!def.ranged, def.bonus);
       }

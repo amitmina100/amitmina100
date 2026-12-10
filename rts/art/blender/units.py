@@ -1,4 +1,4 @@
-"""Rigged foot units: villager, militia, men-at-arms, spearman, archer, skirmisher, monk.
+"""Rigged foot units: villager, the militia, spearman, archer and skirmisher lines, and the monk.
 Each faces Blender -Y (game +Z). Material 'team_cloth' is tinted in game.
 Run: python art/blender/units.py [name ...]"""
 import math
@@ -359,6 +359,10 @@ def archer(r, M):
     P(box('dagger', (0.018, 0.018, 0.09), (-0.1, -0.07, 0.4), M['iron'], bevel=0), 'hips')
     P(box('dagger_hilt', (0.02, 0.02, 0.04), (-0.1, -0.07, 0.46), M['dleather'], bevel=0), 'hips')
 
+    return bow_actions()
+
+
+def bow_actions():
     def hold(arm_l):
         return {'arm.L': (arm_l, 0, 6), 'offhand': (-arm_l, 0, 0)}
 
@@ -397,6 +401,11 @@ def skirmisher(r, M):
     # pointed felt cap with a feather
     P(loft('felt_cap', [(0.845, 0.086, 0.094, 0.006), (0.88, 0.078, 0.084, 0.004), (0.93, 0.04, 0.046, -0.01), (0.97, 0.0, 0.0, -0.03)], M['felt'], seg=14), 'head')
     P(A.tube_path('plume', [(0.06, 0.02, 0.9), (0.08, 0.06, 0.98), (0.09, 0.1, 1.03)], [0.012, 0.01, 0.002], M['feather'], seg=5), 'head')
+    skirm_gear(P, M)
+    return skirm_actions()
+
+
+def skirm_gear(P, M, targe_r=0.1, rim=False):
     # javelin in the throwing hand, pointing forward; three more held in the left
     def javelin(name, x, y0, y1, z, bone):
         P(A.tube_path(name, [(x, y0, z), (x, y1, z)], [0.008, 0.008], M['wood'], seg=5), bone)
@@ -405,9 +414,13 @@ def skirmisher(r, M):
     for i, dz in enumerate((-0.012, 0.0, 0.012)):
         javelin(f'sheaf{i}', 0.15 + dz, 0.22, -0.42 - i * 0.02, 0.385 + dz * 1.5, 'offhand')
     # small round shield on the left forearm
-    P(cyl('targe', 0.1, 0.1, 0.02, (0.2, -0.02, 0.5), M['team'], seg=14, rot=(0, math.pi / 2, 0)), 'arm.L')
+    P(cyl('targe', targe_r, targe_r, 0.02, (0.2, -0.02, 0.5), M['team'], seg=14, rot=(0, math.pi / 2, 0)), 'arm.L')
     P(sphere('targe_boss', 0.026, (0.212, -0.02, 0.5), M['iron'], seg=8, rings=5), 'arm.L')
+    if rim:
+        P(cyl('targe_rim', targe_r + 0.008, targe_r + 0.008, 0.012, (0.196, -0.02, 0.5), M['iron'], seg=16, rot=(0, math.pi / 2, 0)), 'arm.L')
 
+
+def skirm_actions():
     def ready(k=0.0):
         return {'arm.R': (20, 0, 8), 'weapon': (25, 0, 0), 'arm.L': (30, 0, 8), 'offhand': (40, 0, 0)}
 
@@ -633,10 +646,125 @@ def halberdier(r, M):
     return spear_actions()
 
 
+
+# ------------------------------------------------------------------ the archer line, upgraded
+def crossbow(P, M, big=False):
+    """A crossbow in the right hand, stock pointing forward: tiller, prod across the front,
+    string drawn back to the nut, trigger and a foot stirrup."""
+    hx, hz = -0.15, 0.385
+    L = 0.5 if big else 0.42
+    P(box('tiller', (0.03, L, 0.035), (hx, -L / 2 + 0.13, hz + 0.01), M['wood'], bevel=0.006), 'weapon')
+    P(box('butt', (0.036, 0.1, 0.06), (hx, 0.1, hz - 0.005), M['dwood'], bevel=0.008), 'weapon')
+    P(box('trigger', (0.01, 0.014, 0.07), (hx, 0.01, hz - 0.04), M['iron'], bevel=0), 'weapon')
+    fy = -L + 0.15
+    half = 0.27 if big else 0.22
+    pts, rad = [], []
+    for i in range(11):
+        t = -1 + i / 5
+        pts.append((hx + half * t, fy + 0.05 * t * t, hz + 0.02))
+        rad.append((0.014 if big else 0.011) * (1 - 0.5 * abs(t)))
+    P(A.tube_path('prod', pts, rad, M['iron' if big else 'dwood'], seg=6), 'weapon')
+    ny = -0.06
+    P(A.tube_path('cbstring', [(hx - half, fy + 0.05, hz + 0.02), (hx, ny, hz + 0.03), (hx + half, fy + 0.05, hz + 0.02)],
+                  [0.0025] * 3, M['linen'], seg=4), 'weapon')
+    P(cyl('nut', 0.012, 0.012, 0.03, (hx, ny, hz + 0.03), M['iron'], seg=8, rot=(0, math.pi / 2, 0)), 'weapon')
+    P(A.tube_path('bolt', [(hx, ny - 0.01, hz + 0.04), (hx, fy - 0.04, hz + 0.04)], [0.005, 0.005], M['wood'], seg=4), 'weapon')
+    P(cyl('stirrup', 0.04, 0.04, 0.01, (hx, fy - 0.05, hz + 0.01), M['iron'], seg=10, rot=(math.pi / 2, 0, 0)), 'weapon')
+    if big:
+        # a windlass hook hanging at the belt
+        P(box('windlass', (0.06, 0.03, 0.08), (0.1, -0.06, 0.4), M['iron'], bevel=0.004), 'hips')
+
+
+def bolt_case(P, M):
+    P(box('bolt_case', (0.07, 0.05, 0.16), (0.13, 0.04, 0.36), M['leather'], bevel=0.01), 'hips')
+    for k in range(4):
+        P(box('bolt_fletch', (0.008, 0.008, 0.04), (0.11 + k * 0.014, 0.04, 0.46), M['feather'], bevel=0), 'hips')
+
+
+def crossbow_actions():
+    """Held level at the hip; raised to the shoulder to shoot, then lowered nose-down and spanned."""
+    def carry():
+        return {'arm.R': (28, 0, 4), 'weapon': (-28, 0, 0), 'arm.L': (34, 0, -24)}
+
+    def walk(k):
+        return merge(walk_base(k, arms=0), carry())
+
+    def aim(a):
+        return {'arm.R': (a, 0, 6), 'weapon': (-a, 0, 0), 'arm.L': (a - 8, 0, -30), 'head': (8, 0, 0), 'spine': (0, -6, 0)}
+
+    def attack(k):
+        if k < 0.2:       # shoulder it
+            return aim(28 + 50 * k / 0.2)
+        if k < 0.42:      # aim
+            return aim(78)
+        if k < 0.5:       # loose: recoil kicks the nose up
+            t = (k - 0.42) / 0.08
+            d = aim(78)
+            d['weapon'] = (-78 + 10 * S(t * math.pi), 0, 0)
+            d['spine'] = (-4 * S(t * math.pi), -6, 0)
+            return d
+        # nose down to the ground, foot in the stirrup, crank the string back, lift again
+        t = (k - 0.5) / 0.5
+        down = S(t * math.pi)
+        crank = 25 * S(t * 6 * math.pi) * down
+        return {'arm.R': (28 + 20 * down + crank, 0, 6), 'weapon': (-28 - 50 * down, 0, 0), 'arm.L': (34 + 10 * down, 0, -24),
+                'spine': (18 * down, 0, 0), 'leg.R': (-20 * down, 0, 0), 'leg.L': (10 * down, 0, 0)}
+
+    def idle(k):
+        return merge(idle_base(k), carry())
+    return {'walk': (18, 8, walk), 'attack': (30, 15, attack), 'idle': (72, 4, idle)}
+
+
+def crossbowman(r, M):
+    """Castle Age: padded gambeson under a team tunic, an iron skull cap, a crossbow and a bolt case."""
+    body(r, M, tunic='team', sleeve='linen', legs='hose', boots='leather', hair='short', beard='beard', seed=13)
+    P = r.part
+    P(loft('gambeson', [(0.44, 0.1, 0.08, 0, 0.0), (0.52, 0.094, 0.074, -0.002, 0.05), (0.6, 0.104, 0.08, -0.004, 0.05),
+                        (0.66, 0.088, 0.066, 0, 0.03), (0.69, 0.06, 0.05)], M['linen'], seg=28, folds=14, cap_bottom=False), 'spine')
+    P(loft('skullcap', [(0.85, 0.088, 0.096, 0.004), (0.89, 0.08, 0.088, 0.004), (0.925, 0.05, 0.056, 0.004), (0.945, 0.0, 0.0, 0.004)], M['iron'], seg=16), 'head')
+    P(loft('cap_band', [(0.845, 0.09, 0.098, 0.004), (0.86, 0.09, 0.098, 0.004)], M['steeldark'], seg=16), 'head')
+    crossbow(P, M)
+    bolt_case(P, M)
+    return crossbow_actions()
+
+
+def arbalester(r, M):
+    """Imperial Age: mail shirt and coif, a brimmed kettle hat, a steel-bowed arbalest and a
+    team-painted pavise slung on the back."""
+    body(r, M, tunic='team', sleeve='mail', legs='hose', boots='dleather', hair=None, beard='beard', seed=14)
+    P = r.part
+    mail_coat(P, M, hem=0.28)
+    coif(P, M)
+    P(loft('cap', [(0.845, 0.086, 0.094, 0.004), (0.89, 0.076, 0.084, 0.004), (0.925, 0.045, 0.05, 0.004), (0.94, 0.0, 0.0, 0.004)], M['iron'], seg=16), 'head')
+    P(loft('kettle_brim', [(0.835, 0.15, 0.155, 0.004), (0.85, 0.12, 0.125, 0.004), (0.858, 0.088, 0.095, 0.004)], M['iron'], seg=20), 'head')
+    # pavise on the back: tall, ridged, team-painted with a gold cross
+    P(box('pavise', (0.3, 0.03, 0.46), (0, 0.14, 0.5), M['team'], bevel=0.01, rot=(0.08, 0, 0)), 'spine')
+    P(box('pavise_ridge', (0.06, 0.03, 0.46), (0, 0.16, 0.5), M['dwood'], bevel=0.006, rot=(0.08, 0, 0)), 'spine')
+    P(box('pavise_cross', (0.18, 0.012, 0.035), (0, 0.124, 0.56), M['gold'], bevel=0, rot=(0.08, 0, 0)), 'spine')
+    crossbow(P, M, big=True)
+    bolt_case(P, M)
+    return crossbow_actions()
+
+
+def elite_skirmisher(r, M):
+    """Castle Age skirmisher: mail sleeves under the quilted jack, an iron cap with a brim, and a
+    larger iron-rimmed targe."""
+    body(r, M, tunic='team', sleeve='mail', legs='hose', boots='dleather', hair='short', beard='beard', seed=15)
+    P = r.part
+    P(loft('jack', [(0.42, 0.104, 0.084, 0, 0.0), (0.5, 0.098, 0.078, -0.002, 0.05), (0.6, 0.106, 0.082, -0.004, 0.05),
+                    (0.66, 0.088, 0.066, 0, 0.03), (0.69, 0.06, 0.05)], M['linen'], seg=28, folds=16, cap_bottom=False), 'spine')
+    P(loft('cap', [(0.845, 0.086, 0.094, 0.004), (0.885, 0.078, 0.086, 0.004), (0.92, 0.046, 0.052, 0.0), (0.95, 0.0, 0.0, -0.01)], M['iron'], seg=16), 'head')
+    P(loft('cap_brim', [(0.838, 0.11, 0.118, 0.004), (0.85, 0.09, 0.097, 0.004)], M['iron'], seg=18), 'head')
+    P(A.tube_path('plume', [(0.05, 0.02, 0.92), (0.07, 0.06, 1.0), (0.08, 0.1, 1.04)], [0.012, 0.01, 0.002], M['team'], seg=5), 'head')
+    skirm_gear(P, M, targe_r=0.125, rim=True)
+    return skirm_actions()
+
+
 BUILDERS = {'villager': villager, 'villager_b': villager_b, 'villager_f': villager_f, 'militia': militia, 'men_at_arms': men_at_arms,
             'spearman': spearman, 'archer': archer, 'skirmisher': skirmisher, 'monk': monk,
             'long_swordsman': long_swordsman, 'two_handed_swordsman': two_handed_swordsman, 'champion': champion,
-            'pikeman': pikeman, 'halberdier': halberdier}
+            'pikeman': pikeman, 'halberdier': halberdier,
+            'crossbowman': crossbowman, 'arbalester': arbalester, 'elite_skirmisher': elite_skirmisher}
 
 
 def build(name):

@@ -1,7 +1,7 @@
 // A simple scripted computer opponent. It plays through sim.command(),
 // the same interface human players use, so it cannot cheat.
 
-import { UNITS, BUILDINGS, TECHS, RESOURCES, canAfford, currentType, unitCost } from './defs.js';
+import { UNITS, BUILDINGS, TECHS, RESOURCES, canAfford, currentType, unitCost, baseType } from './defs.js';
 
 const RATIOS = [
   { food: 0.5, wood: 0.4, gold: 0.1, stone: 0 },        // Dark Age
@@ -155,6 +155,10 @@ export class AI {
       tryTech('barracks', 'halberdier_up', 200);
       tryTech('barracks', 'two_handed_up', 200);
       tryTech('barracks', 'champion_up', 300);
+      tryTech('archery_range', 'crossbowman_up', 150);
+      tryTech('archery_range', 'elite_skirmisher_up', 200);
+      tryTech('archery_range', 'thumb_ring', 250);
+      tryTech('archery_range', 'arbalester_up', 250);
       tryTech('blacksmith', 'fletching', 100);
       tryTech('mining_camp', 'gold_mining', 150);
       tryTech('blacksmith', 'chain_mail', 150);
@@ -190,8 +194,8 @@ export class AI {
     // --- military production ---
     const reserve = next && !agingUp && vilN >= next[1] - 2 && done(next[2]).length ? TECHS[next[0]].cost : {};
     const spare = (cost) => canAfford(res, Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, v + (reserve[k] || 0)])));
-    const enemy = (t) => s.units.filter((u) => u.owner !== this.pid && u.owner >= 0 && u.type === t).length;
-    const have = (t) => mine.army.filter((u) => u.type === t).length + queued(t);
+    const enemy = (t) => s.units.filter((u) => u.owner !== this.pid && u.owner >= 0 && baseType(u.type) === t).length;
+    const have = (t) => mine.army.filter((u) => baseType(u.type) === t).length + queued(t);
     const enemyKnights = enemy('knight') + enemy('scout');
     for (const b of done('barracks')) {
       if (b.queue.length >= 2) continue;
@@ -203,7 +207,7 @@ export class AI {
     for (const b of done('archery_range')) {
       if (b.queue.length >= 2) continue;
       const pick = enemy('archer') > have('skirmisher') + 2 || res.gold < 60 ? 'skirmisher' : 'archer';
-      if (spare(UNITS[pick].cost)) this.cmd({ c: 'train', id: b.id, type: pick });
+      if (spare(unitCost(currentType(pick, (t) => p.techs.has(t)), (t) => p.techs.has(t)))) this.cmd({ c: 'train', id: b.id, type: pick });
     }
     for (const b of done('stable')) if (p.age >= 2 && b.queue.length < 2 && spare(UNITS.knight.cost)) this.cmd({ c: 'train', id: b.id, type: 'knight' });
     for (const b of done('monastery')) if (b.queue.length < 1 && have('monk') < 3 && spare(UNITS.monk.cost)) this.cmd({ c: 'train', id: b.id, type: 'monk' });

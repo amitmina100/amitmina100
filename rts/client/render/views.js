@@ -407,7 +407,7 @@ export class Views {
     if (s === 'w') {
       legA = Math.sin(ph) * 0.65; armL = -Math.sin(ph) * 0.45; armR = Math.sin(ph) * 0.45; bob = Math.abs(Math.sin(ph)) * 0.035;
     } else if (s === 'a') {
-      if (e.t === 'archer') { armL = -1.45; armR = -1.35 + Math.max(0, Math.sin(t * 3.5 + v.phase)) * 0.4; }
+      if (UNITS[e.t].line === 'archer') { armL = -1.45; armR = -1.35 + Math.max(0, Math.sin(t * 3.5 + v.phase)) * 0.4; }
       else { const k = Math.sin(t * 4.5 + v.phase); armR = -0.6 - Math.max(0, k) * 1.5; armL = -0.4; lean = Math.max(0, k) * 0.12; }
     } else if (s === 'g' || s === 'b') {
       const k = Math.sin(t * 6.5 + v.phase);
