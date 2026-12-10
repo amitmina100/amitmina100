@@ -57,7 +57,7 @@ export class World {
     this.lastArrival = now; this.lastArrivalTick = s.tick;
     this.latest = s.tick;
     s.players.forEach((p, i) => {
-      Object.assign(this.players[i], { name: p.n, color: p.c, res: p.r, pop: p.p, cap: p.m, age: p.a, alive: p.al, bell: !!p.bl, techs: p.te, researching: p.rs, stats: p.st });
+      Object.assign(this.players[i], { name: p.n, color: p.c, res: p.r, pop: p.p, cap: p.m, age: p.a, alive: p.al, bell: !!p.bl, techs: p.te, researching: p.rs, stats: p.st, prices: p.pr });
     });
     for (const o of s.ents) {
       let e = this.ents.get(o.i);
@@ -144,6 +144,12 @@ export class World {
       while (da < -Math.PI) da += Math.PI * 2;
       e.ra += Math.abs(da) <= turn ? da : Math.sign(da) * turn;
     }
+  }
+
+  // full hit points: Masonry adds 10% to buildings
+  maxHp(e) {
+    const def = defOf(e.t);
+    return e.kind === 'building' && this.players[e.o]?.techs?.includes('masonry') ? Math.round(def.hp * 1.1) : def.hp;
   }
 
   canPlace(type, tx, tz) {

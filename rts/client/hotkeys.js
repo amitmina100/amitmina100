@@ -1,7 +1,7 @@
 // The hotkey reference panel. Built from the same tables the HUD uses, so it always
 // matches the keys shown on the command buttons.
 
-import { BUILDINGS, UNITS, TECHS, BUILD_MENU, TRAIN_KEYS, TECH_KEYS } from '../shared/defs.js';
+import { BUILDINGS, UNITS, TECHS, BUILD_MENU, BUILD_PAGES, TRAIN_KEYS, TECH_KEYS } from '../shared/defs.js';
 
 const k = (...keys) => keys.map((x) => `<kbd>${x}</kbd>`).join(' ');
 
@@ -17,8 +17,9 @@ function sections() {
   }
   return [
     { title: 'Villager', rows: [
-      [k('B'), 'Build menu'],
-      ...[...BUILD_MENU.eco, ...BUILD_MENU.mil, ...BUILD_MENU.more].map(([t, key]) => [k('B', key), BUILDINGS[t].name]),
+      [k('B'), 'Build economic buildings'],
+      [k('V'), 'Build military buildings'],
+      ...Object.entries(BUILD_PAGES).flatMap(([pg, bp]) => BUILD_MENU[pg].map(([t, key]) => [k(bp.key, key), BUILDINGS[t].name])),
       [k('Esc'), 'Back out of a build page'],
       [k('S'), 'Stop'],
       [k('Shift') + ' + click', 'Keep placing the same building'],
@@ -28,6 +29,10 @@ function sections() {
       [k('Shift') + ' + key', 'Queue 5 at once (also Shift-click)'],
     ] },
     { title: 'Research', rows: techRows },
+    { title: 'Market', rows: [
+      [k('F') + ' / ' + k('W') + ' / ' + k('S'), 'Buy 100 food / wood / stone'],
+      [k('Shift') + ' + ' + k('F') + ' / ' + k('W') + ' / ' + k('S'), 'Sell 100 food / wood / stone'],
+    ] },
     { title: 'Defence', rows: [
       [k('B'), 'Ring the Town Bell (Town Center selected); again for the all clear'],
       [k('U'), 'Ungarrison: send everyone out of the selected building'],

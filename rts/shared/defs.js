@@ -108,9 +108,9 @@ export const HUNT = { atk: 4, range: 3, cd: 1.5 };
 export const BUILDINGS = {
   town_center: {
     name: 'Town Center', icon: '🏰', size: 4, hp: 2400, armor: [3, 8], los: 9, pop: 5,
-    cost: { wood: 275, stone: 100 }, time: 120, drop: ['food', 'wood', 'gold', 'stone'],
+    cost: { wood: 275, stone: 100 }, time: 150, drop: ['food', 'wood', 'gold', 'stone'],
     trains: ['villager'], research: ['feudal_age', 'castle_age', 'imperial_age', 'wheelbarrow'],
-    attack: { atk: 5, range: 7, cd: 2 }, garrison: 15, buildable: false,
+    attack: { atk: 5, range: 7, cd: 2 }, garrison: 15, age: 2,
     desc: 'Trains villagers, accepts all resources and advances your age. Ring the Town Bell (B) to shelter villagers inside: each one adds an arrow.',
   },
   house: {
@@ -138,27 +138,47 @@ export const BUILDINGS = {
   },
   barracks: {
     name: 'Barracks', icon: '🛡️', size: 3, hp: 1200, armor: [1, 7], los: 5,
-    cost: { wood: 175 }, time: 50, trains: ['militia', 'men_at_arms', 'spearman'], research: ['forging', 'chain_mail', 'blast_furnace'],
+    cost: { wood: 175 }, time: 50, trains: ['militia', 'men_at_arms', 'spearman'],
     desc: 'Trains infantry.',
   },
   archery_range: {
     name: 'Archery Range', icon: '🎯', size: 3, hp: 1200, armor: [1, 7], los: 5, age: 1,
-    cost: { wood: 175 }, time: 30, trains: ['archer', 'skirmisher'], research: ['fletching', 'bodkin_arrow', 'bracer'],
+    cost: { wood: 175 }, time: 50, trains: ['archer', 'skirmisher'],
     desc: 'Trains archers and skirmishers.',
   },
   stable: {
     name: 'Stable', icon: '🐴', size: 3, hp: 1200, armor: [1, 7], los: 5, age: 1,
-    cost: { wood: 175 }, time: 30, trains: ['scout', 'knight'], research: ['barding'], desc: 'Trains cavalry.',
+    cost: { wood: 175 }, time: 50, trains: ['scout', 'knight'], desc: 'Trains cavalry.',
   },
   tower: {
     name: 'Watch Tower', icon: '🗼', size: 2, hp: 900, armor: [2, 7], los: 10, age: 1,
-    cost: { wood: 50, stone: 125 }, time: 40, attack: { atk: 6, range: 8, cd: 2 }, garrison: 5,
+    cost: { wood: 50, stone: 125 }, time: 80, attack: { atk: 6, range: 8, cd: 2 }, garrison: 5,
     desc: 'Shoots arrows at nearby enemies. Units inside add an arrow each.',
   },
   dock: {
     name: 'Dock', icon: '⚓', size: 3, hp: 1800, armor: [1, 7], los: 6, dock: true,
     cost: { wood: 150 }, time: 35, drop: ['food'], trains: ['fishing_ship'],
     desc: 'Built on water at the shore. Trains Fishing Ships, which bring their catch here.',
+  },
+  blacksmith: {
+    name: 'Blacksmith', icon: '⚒️', size: 3, hp: 1800, armor: [1, 7], los: 6, age: 1,
+    cost: { wood: 150 }, time: 40, research: ['forging', 'fletching', 'chain_mail', 'bodkin_arrow', 'barding', 'blast_furnace', 'bracer'],
+    desc: 'Researches attack and armour upgrades for infantry, archers and cavalry.',
+  },
+  market: {
+    name: 'Market', icon: '⚖️', size: 4, hp: 2100, armor: [1, 7], los: 6, age: 1, market: true,
+    cost: { wood: 175 }, time: 60,
+    desc: 'Buy and sell food, wood and stone for gold, 100 at a time. Every trade moves the price.',
+  },
+  university: {
+    name: 'University', icon: '📜', size: 3, hp: 2100, armor: [1, 7], los: 6, age: 2,
+    cost: { wood: 200 }, time: 60, research: ['masonry', 'treadmill_crane', 'chemistry'],
+    desc: 'Researches building and engineering technologies.',
+  },
+  castle: {
+    name: 'Castle', icon: '🏯', size: 4, hp: 4800, armor: [8, 11], los: 11, age: 2,
+    cost: { stone: 650 }, time: 200, attack: { atk: 11, range: 8, cd: 2, arrows: 5 }, garrison: 20,
+    desc: 'A stone fortress. Looses a volley of arrows, more with units garrisoned inside.',
   },
   outpost: {
     name: 'Outpost', icon: '🔥', size: 1, hp: 500, armor: [0, 0], los: 10,
@@ -183,18 +203,21 @@ export const BUILDINGS = {
 };
 
 // Classic (Age of Empires II style) hotkeys: a key is a letter from the name.
-// Villagers: B opens one build page with every building; the second key picks it (B Z = lumber camp).
-// Row 1 economy, row 2 military, row 3 dock, tower, outpost and walls.
+// Villagers: B opens the economic build page, V the military one; the second key picks it (B Z = lumber camp).
 export const BUILD_MENU = {
-  eco: [['house', 'H'], ['mill', 'M'], ['lumber_camp', 'Z'], ['mining_camp', 'G'], ['farm', 'F']],
-  mil: [['barracks', 'B'], ['archery_range', 'A'], ['stable', 'L'], ['siege_workshop', 'K'], ['monastery', 'Y']],
-  more: [['dock', 'D'], ['tower', 'T'], ['outpost', 'O'], ['palisade_wall', 'W'], ['palisade_gate', 'E']],
+  eco: [['house', 'H'], ['mill', 'M'], ['lumber_camp', 'Z'], ['mining_camp', 'G'], ['farm', 'F'],
+    ['dock', 'D'], ['blacksmith', 'S'], ['market', 'R'], ['university', 'U'], ['town_center', 'N']],
+  mil: [['barracks', 'B'], ['archery_range', 'A'], ['stable', 'L'], ['siege_workshop', 'K'], ['monastery', 'Y'],
+    ['tower', 'T'], ['castle', 'C'], ['outpost', 'O'], ['palisade_wall', 'W'], ['palisade_gate', 'E']],
 };
+// the two build pages: B economic, V military
+export const BUILD_PAGES = { eco: { key: 'B', name: 'Build Economic', icon: '🔨' }, mil: { key: 'V', name: 'Build Military', icon: '⚔️' } };
 // Train hotkeys: C for a building's first unit, S for its second (shift = 5 at once).
 export const TRAIN_KEYS = ['C', 'S', 'V', 'X'];
 export const TECH_KEYS = {
   feudal_age: 'A', castle_age: 'A', imperial_age: 'A', wheelbarrow: 'W', double_axe: 'D', crop_rotation: 'C', gold_mining: 'D',
-  forging: 'F', fletching: 'F', chain_mail: 'R', bodkin_arrow: 'R', barding: 'R', blast_furnace: 'U', bracer: 'U',
+  forging: 'F', fletching: 'T', chain_mail: 'C', bodkin_arrow: 'B', barding: 'R', blast_furnace: 'U', bracer: 'E',
+  masonry: 'M', treadmill_crane: 'T', chemistry: 'C',
 };
 
 export const RESOURCES = {
@@ -213,15 +236,15 @@ export const TECHS = {
   // Ages: each advance sets the player's age to `advance`; only the next one is offered.
   feudal_age: {
     name: 'Advance to Feudal Age', icon: '🏯', cost: { food: 500, gold: 200 }, time: 40, advance: 1,
-    desc: 'Unlocks Men-at-Arms, Spearmen, the Archery Range (Archers, Skirmishers), the Stable (Scout Cavalry), the Watch Tower, Forging and Fletching.',
+    desc: 'Unlocks Men-at-Arms, Spearmen, the Archery Range (Archers, Skirmishers), the Stable (Scout Cavalry), the Blacksmith, the Market and the Watch Tower.',
   },
   castle_age: {
     name: 'Advance to Castle Age', icon: '🏰', cost: { food: 800, gold: 200 }, time: 60, age: 1, advance: 2,
-    desc: 'Unlocks the Knight, the Monastery (Monks), the Siege Workshop (Mangonel, Battering Ram), Chain Mail, Bodkin Arrow and Barding.',
+    desc: 'Unlocks the Knight, the Monastery (Monks), the Siege Workshop (Mangonel, Battering Ram), the University, the Castle and more Town Centers.',
   },
   imperial_age: {
     name: 'Advance to Imperial Age', icon: '👑', cost: { food: 1500, gold: 800 }, time: 80, age: 2, advance: 3,
-    desc: 'Unlocks Blast Furnace and Bracer.',
+    desc: 'Unlocks Blast Furnace, Bracer and Chemistry.',
   },
   wheelbarrow: {
     name: 'Wheelbarrow', icon: '🛒', cost: { food: 150, wood: 50 }, time: 25,
@@ -262,6 +285,18 @@ export const TECHS = {
   blast_furnace: {
     name: 'Blast Furnace', icon: '🔥', cost: { food: 275, gold: 225 }, time: 50, age: 3,
     desc: 'Infantry and cavalry get +2 attack.',
+  },
+  masonry: {
+    name: 'Masonry', icon: '🧱', cost: { wood: 175, stone: 150 }, time: 50, age: 2,
+    desc: 'Buildings get +10% hit points and +1 armour against melee and arrows.',
+  },
+  treadmill_crane: {
+    name: 'Treadmill Crane', icon: '🏗️', cost: { food: 300, wood: 200 }, time: 40, age: 2,
+    desc: 'Villagers construct buildings 20% faster.',
+  },
+  chemistry: {
+    name: 'Chemistry', icon: '⚗️', cost: { food: 300, gold: 200 }, time: 60, age: 3,
+    desc: 'Archers, towers, castles, town centers and mangonels get +1 attack.',
   },
   bracer: {
     name: 'Bracer', icon: '🏹', cost: { food: 300, gold: 200 }, time: 50, age: 3,

@@ -1,6 +1,6 @@
 // HTML interface: resources, selection details, command buttons, minimap.
 
-import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf } from '../shared/defs.js';
+import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_PAGES, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 const RES_KEYS = ['food', 'wood', 'gold', 'stone'];
@@ -98,14 +98,20 @@ export class HUD {
           extra = `<div class="queue">${items}</div>${e.hs ? '<div class="warn-text">Need more houses!</div>' : ''}`;
         }
         if (BUILDINGS[e.t].farm && e.b >= 100) extra += `<div class="carry">Food left: ${e.f}</div>`;
-        if (BUILDINGS[e.t].attack) stats = `<span title="Attack">🏹 ${BUILDINGS[e.t].attack.atk}</span>${e.b >= 100 && BUILDINGS[e.t].garrison ? `<span title="Arrows per volley: one, plus one per unit inside">➶ ${1 + (e.g || 0)}</span>` : ''}`;
+        const pr = this.world.players[e.o]?.prices;
+        if (BUILDINGS[e.t].market && e.b >= 100 && e.o === this.world.you && pr) {
+          extra += `<div class="carry">Buy 100: 🍖 ${Math.round(pr[0] * 1.3)} · 🪵 ${Math.round(pr[1] * 1.3)} · 🪨 ${Math.round(pr[2] * 1.3)} gold</div>`;
+          extra += `<div class="carry">Sell 100: 🍖 ${Math.round(pr[0] * 0.7)} · 🪵 ${Math.round(pr[1] * 0.7)} · 🪨 ${Math.round(pr[2] * 0.7)} gold</div>`;
+        }
+        if (BUILDINGS[e.t].attack) stats = `<span title="Attack">🏹 ${BUILDINGS[e.t].attack.atk}</span>${e.b >= 100 && BUILDINGS[e.t].garrison ? `<span title="Arrows per volley, plus one per unit inside">➶ ${(BUILDINGS[e.t].attack.arrows || 1) + (e.g || 0)}</span>` : ''}`;
         if (BUILDINGS[e.t].garrison && e.b >= 100) extra += `<div class="carry" title="Units sheltering inside">🛖 Inside: ${e.g || 0} / ${BUILDINGS[e.t].garrison}</div>`;
         if (BUILDINGS[e.t].pop) stats += `<span title="Population">🏠 +${BUILDINGS[e.t].pop}</span>`;
       } else {
         extra = `<div class="carry">${RESOURCES[e.t].res}: ${e.m}</div>`;
       }
-      const hp = e.kind !== 'resource' ? `<div class="hpbar"><div style="width:${Math.max(0, (e.h / (def.hp || 1)) * 100)}%"></div><span>${e.h} / ${def.hp}</span></div>` : '';
-      const sig = JSON.stringify([e.id, e.h, e.n, e.b, e.q, e.p, e.hs, e.f, e.m, e.g, e.fa]);
+      const mhp = e.kind !== 'resource' ? this.world.maxHp(e) : 1;
+      const hp = e.kind !== 'resource' ? `<div class="hpbar"><div style="width:${Math.max(0, (e.h / (mhp || 1)) * 100)}%"></div><span>${e.h} / ${mhp}</span></div>` : '';
+      const sig = JSON.stringify([e.id, e.h, e.n, e.b, e.q, e.p, e.hs, e.f, e.m, e.g, e.fa, BUILDINGS[e.t]?.market && this.world.players[e.o]?.prices]);
       if (sig === this.infoSig) return;
       this.infoSig = sig;
       el.innerHTML = `<div class="single">
@@ -122,7 +128,7 @@ export class HUD {
     this.infoSig = sig;
     el.innerHTML = `<div class="multi">${sel.slice(0, 40).map((e) => {
       const def = defOf(e.t);
-      const f = e.h / def.hp;
+      const f = e.h / this.world.maxHp(e);
       return `<div class="mini" data-id="${e.id}" title="${def.name}">${def.icon}<i style="width:${f * 100}%;background:${f > 0.5 ? '#6c6' : f > 0.25 ? '#dc4' : '#d44'}"></i></div>`;
     }).join('')}</div>`;
     el.querySelectorAll('.mini').forEach((m) => m.addEventListener('click', (ev) => {
@@ -150,7 +156,7 @@ export class HUD {
       }
       if (units.some((u) => u.t === 'villager')) {
         if (this.page) {
-          const list = [...BUILD_MENU.eco.map((x, i) => [...x, i]), ...BUILD_MENU.mil.map((x, i) => [...x, 5 + i]), ...BUILD_MENU.more.map((x, i) => [...x, 10 + i])];
+          const list = BUILD_MENU[this.page].map((x, i) => [...x, i]);
           for (const [type, key, slot] of list) {
             const d = BUILDINGS[type];
             const locked = me.age < (d.age || 0);
@@ -160,10 +166,12 @@ export class HUD {
               run: () => { this.page = null; this.g.input.startPlacing(type); }, slot,
             });
           }
-          btns.push({ icon: '↩', key: 'Escape', label: 'Back', tip: 'Back', run: () => { this.page = null; }, slot: 19 });
+          btns.push({ icon: '↩', key: 'Escape', label: 'Back', tip: 'Back', run: () => { this.page = null; }, slot: 14 });
           return btns;
         }
-        btns.push({ icon: '🔨', key: 'B', label: 'Build', tip: 'Build', desc: [...BUILD_MENU.eco, ...BUILD_MENU.mil, ...BUILD_MENU.more].map(([t, k]) => `${k} ${BUILDINGS[t].name.toLowerCase()}`).join(' · ') + '.', run: () => { this.page = 'build'; } });
+        for (const [pg, bp] of Object.entries(BUILD_PAGES)) {
+          btns.push({ icon: bp.icon, key: bp.key, label: bp.name, tip: bp.name, desc: BUILD_MENU[pg].map(([t, k]) => `${k} ${BUILDINGS[t].name.toLowerCase()}`).join(' · ') + '.', run: () => { this.page = pg; } });
+        }
         btns.push({ icon: '✋', key: 'S', label: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }), tip: 'Stop', slot: 13 });
       } else if (units.every((u) => !UNITS[u.t].atk)) {
         btns.push({ icon: '✋', key: 'S', label: 'Stop', tip: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }) });
@@ -197,6 +205,16 @@ export class HUD {
       const busy = me.researching.includes(t);
       const locked = me.age < (td.age || 0);
       btns.push({ icon: td.icon, key: TECH_KEYS[t], label: td.name, cost: td.cost, locked, disabled: busy || locked || !canAfford(res, td.cost), tip: td.name + (busy ? ' (researching)' : locked ? ` (requires ${AGES[td.age]})` : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
+    }
+    if (d.market && me.prices) {
+      // AoE2 market: buy on the top row, sell below; prices move with every trade
+      const RES = [['food', '🍖', 0, 'F'], ['wood', '🪵', 1, 'W'], ['stone', '🪨', 3, 'S']];
+      RES.forEach(([r, icon, ri, key], i) => {
+        const price = me.prices[i];
+        const buy = Math.round(price * 1.3), sell = Math.round(price * 0.7);
+        btns.push({ icon, key, label: `Buy ${r}`, cost: { gold: buy }, disabled: res.gold < buy, tip: `Buy 100 ${r} for ${buy} gold`, desc: 'Each purchase raises the price.', run: () => this.g.send({ c: 'trade', id: b.id, res: r, buy: true }), slot: 5 + i });
+        btns.push({ icon, key: 'Shift+' + key, label: `Sell ${r}`, disabled: me.res[ri] < 100, tip: `Sell 100 ${r} for ${sell} gold`, desc: 'Shift + key. Each sale lowers the price.', run: () => this.g.send({ c: 'trade', id: b.id, res: r, buy: false }), slot: 10 + i, sell: true });
+      });
     }
     if (b.t === 'town_center') {
       btns.push(me.bell
@@ -235,7 +253,7 @@ export class HUD {
       const d = document.createElement('button');
       d.className = 'cmd';
       if (!b) { d.classList.add('empty'); d.disabled = true; el.appendChild(d); return; }
-      d.innerHTML = `<span class="ic">${b.icon}</span><span class="hk">${b.key === 'Delete' ? 'Del' : b.key === 'Escape' ? 'Esc' : b.key}</span>${b.count ? `<span class="cnt">${b.count}</span>` : ''}${b.locked ? '<span class="lock">🔒</span>' : ''}`;
+      d.innerHTML = `<span class="ic">${b.icon}</span><span class="hk">${b.key === 'Delete' ? 'Del' : b.key === 'Escape' ? 'Esc' : b.key.replace('Shift+', '⇧')}</span>${b.count ? `<span class="cnt">${b.count}</span>` : ''}${b.locked ? '<span class="lock">🔒</span>' : ''}`;
       if (b.disabled) d.classList.add('disabled');
       d.addEventListener('click', (ev) => this.press(b, ev));
       d.addEventListener('mouseenter', () => this.showTip(b, d));
@@ -256,7 +274,7 @@ export class HUD {
   hotkey(key, ev) {
     const k = key.length === 1 ? key.toUpperCase() : key;
     this.buttons = this.commandsFor(this.selection());
-    const b = this.buttons.find((x) => x.key === k);
+    const b = (ev?.shiftKey && this.buttons.find((x) => x.key === 'Shift+' + k)) || this.buttons.find((x) => x.key === k);
     if (!b) return false;
     this.press(b, ev);
     return true;

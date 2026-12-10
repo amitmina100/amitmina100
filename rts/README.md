@@ -27,10 +27,10 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
 - **Right-click** to move, gather, build, repair or attack. Right-click with a building selected to set its rally point.
 - **F1** (or Menu → Hotkeys) shows the full hotkey list.
 - Hotkeys follow the classic Age of Empires II idea of a letter from the name (shown on every button):
-  - Villager: **B** opens the build menu, then **H** house, **M** mill, **Z** lumber camp, **G** mining camp, **F** farm, **B** barracks, **A** archery range, **L** stable, **K** siege workshop, **Y** monastery, **D** dock, **T** watch tower, **O** outpost, **W** palisade wall, **E** palisade gate (so **B Z** places a lumber camp). **Esc** back, **S** stop.
+  - Villager: **B** opens the economic build page: **H** house, **M** mill, **Z** lumber camp, **G** mining camp, **F** farm, **D** dock, **S** blacksmith, **R** market, **U** university, **N** town center (so **B Z** places a lumber camp). **V** opens the military page: **B** barracks, **A** archery range, **L** stable, **K** siege workshop, **Y** monastery, **T** watch tower, **C** castle, **O** outpost, **W** palisade wall, **E** palisade gate. **Esc** back, **S** stop.
   - **H** selects the Town Center, so **H C** trains a villager.
   - Production: each unit button shows its letter (e.g. Barracks: **C** militia, **S** men-at-arms, **V** spearman); hold **Shift** to queue 5.
-  - Research: **A** advance age, **W** wheelbarrow, **D** double-bit axe / deep shafts, **C** crop rotation, **F** forging / fletching.
+  - Research: **A** advance age, **W** wheelbarrow, **D** double-bit axe / deep shafts, **C** crop rotation; at the Blacksmith **F** forging, **T** fletching, **C** chain mail, **B** bodkin arrow, **R** barding, **U** blast furnace, **E** bracer; at the University **M** masonry, **T** treadmill crane, **C** chemistry.
   - Army: **A** attack-move, **S** stop, **Del** delete.
 - You start with a mounted **Scout** (press **,** to select it): right-click across the map to explore and uncover the fog of war.
 - **Food from animals**, as in Age of Empires II:
@@ -43,11 +43,12 @@ This runs the game server on port 8080 and Vite on http://localhost:5173 (WebSoc
 - **Town Bell**: select the Town Center and press **B**. Every villager runs into the nearest Town Center (room for 15) or Watch Tower (room for 5), dropping off what they carry. Each unit inside adds an arrow to the building's volley and slowly heals. Press **B** again for the all clear: they come out and go back to the job they left. **U** empties a building; **Alt + right-click** a Town Center or tower garrisons the selected units.
 - Four ages, advanced at the Town Center:
   - **Dark Age**: Villager (25 s, Town Center), Barracks: Militia (21 s); Dock: Fishing Ship (40 s).
-- **Construction times** (one villager), as in AoE2: Palisade Wall 7 s a segment (3 wood), Farm 15 s, Outpost 15 s, House 25 s, Palisade Gate 30 s, Mill, Lumber Camp, Mining Camp and Dock 35 s, Barracks 50 s (175 wood). More builders work faster but with diminishing returns: n villagers take 3/(n+2) of the time.
-- **Walls**: with **B W**, press on the ground and drag to lay a line of palisade (it pays for as many segments as you can afford); the villagers build it segment by segment. Put a **Palisade Gate** (**B E**) in the line: your own units walk through it, enemies can't. Soldiers sent at something walled off hack through the wall or gate in the way first. The **Outpost** (**B O**) is a cheap lookout with a long line of sight.
-  - **Feudal Age** (500 food, 200 gold): Men-at-Arms (21 s), Spearman (22 s), Archery Range: Archer (35 s), Skirmisher (22 s), Stable: Scout Cavalry (30 s), Watch Tower, Forging, Fletching.
-  - **Castle Age** (800 food, 200 gold): Knight (30 s), Monastery: Monk (51 s), Siege Workshop: Mangonel (46 s), Battering Ram (36 s); Chain Mail, Bodkin Arrow, Barding.
-  - **Imperial Age** (1500 food, 800 gold): Blast Furnace (+2 infantry and cavalry attack), Bracer (archers and towers).
+  - **Feudal Age** (500 food, 200 gold): Men-at-Arms (21 s), Spearman (22 s), Archery Range: Archer (35 s), Skirmisher (22 s), Stable: Scout Cavalry (30 s), Blacksmith (Forging, Fletching), Market, Watch Tower.
+  - **Castle Age** (800 food, 200 gold): Knight (30 s), Monastery: Monk (51 s), Siege Workshop: Mangonel (46 s), Battering Ram (36 s); Chain Mail, Bodkin Arrow, Barding; University, Castle, more Town Centers.
+  - **Imperial Age** (1500 food, 800 gold): Blast Furnace (+2 infantry and cavalry attack), Bracer (archers and towers), Chemistry.
+- **Construction times** (one villager), as in AoE2: Palisade Wall 7 s a segment (3 wood), Farm 15 s, Outpost 15 s, House 25 s, Palisade Gate 30 s, Mill, Lumber Camp, Mining Camp and Dock 35 s, Blacksmith, Siege Workshop and Monastery 40 s, Barracks, Archery Range and Stable 50 s, Market and University 60 s, Watch Tower 80 s, Town Center 150 s, Castle 200 s. More builders work faster but with diminishing returns: n villagers take 3B/(N+2), where B is the time for one.
+- **Walls**: with **V W**, press on the ground and drag to lay a line of palisade (it pays for as many segments as you can afford); the villagers build it segment by segment. Put a **Palisade Gate** (**V E**) in the line: your own units walk through it, enemies can't. Soldiers sent at something walled off hack through the wall or gate in the way first. The **Outpost** (**V O**) is a cheap lookout with a long line of sight.
+- **Market** (Feudal): buy or sell 100 food, wood or stone for gold (**F**, **W**, **S** to buy; **Shift** + key to sell). Buying costs the price plus 30%, selling pays it less 30%, and every trade moves the price by 5. **University** (Castle): Masonry (+10% building hit points, +1/+1 armour), Treadmill Crane (villagers build 20% faster), Chemistry (Imperial: +1 attack for archers, towers, castles, town centers and mangonels). **Castle** (Castle, 650 stone): 4800 hit points, looses five arrows a volley plus one per unit inside. From the Castle Age you can also build more **Town Centers**.
 - **Fishing**: every player has a lake near home with fish. Build a Dock on the shore (it must sit in water next to land), train Fishing Ships and right-click fish; ships bring the food back to the dock.
 - **Monks** heal hurt allies (right-click your unit) and convert enemy units (right-click them). Converting takes a few seconds, after which the monk rests before it can convert again.
 - **Mangonel** throws stones that hit everything in a small area (not your own units) but can't fire at very close range; it backs away. **Battering Ram** only attacks buildings and shrugs off arrows. **Skirmishers** are cheap anti-archer troops.
@@ -97,7 +98,7 @@ python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a
 .venv/bin/python art/blender/props.py        # prop library: crates, barrels, carts, logs, rocks, bushes, ferns, reeds... -> public/models/props.json
 .venv/bin/python art/blender/catalog.py public/models/props.json props.png   # labelled catalogue sheet of a library
 .venv/bin/python art/blender/house.py        # -> public/models/house.json
-.venv/bin/python art/blender/buildings.py    # town center (Dark Age camp + castle from the Feudal Age), mill, camps, farm, barracks, range, stable, tower, dock, monastery, siege workshop, outpost, palisade wall/gate
+.venv/bin/python art/blender/buildings.py    # town center (Dark Age camp + castle from the Feudal Age), mill, camps, farm, barracks, range, stable, tower, dock, monastery, siege workshop, outpost, palisade wall/gate, blacksmith, market, university, castle
 .venv/bin/python art/blender/units.py        # villager (+ villager_b, villager_f looks), militia, men_at_arms, spearman, archer, skirmisher, monk
 .venv/bin/python art/blender/cavalry.py      # scout and knight: horse + rider rig, gallop/attack/idle
 .venv/bin/python art/blender/siege.py        # mangonel, battering ram, fishing ship

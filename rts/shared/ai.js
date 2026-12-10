@@ -102,8 +102,14 @@ export class AI {
     }
     // a dock on the home lake once the economy is going, for a few fishing ships
     if (vilN >= 10 && !all('dock').length && res.wood >= 150) this.buildDock(mine.vils);
+    if (p.age >= 1) {
+      if (!all('blacksmith').length && all('archery_range').length && res.wood >= 200) this.build('blacksmith', this.home.x, this.home.z, 9, mine.vils);
+      else if (!all('market').length && vilN >= 24 && all('blacksmith').length && res.wood >= 225) this.build('market', this.home.x, this.home.z, 10, mine.vils);
+    }
     if (p.age >= 2) {
-      if (!all('monastery').length && all('stable').length && res.wood >= 175) this.build('monastery', this.home.x, this.home.z, 9, mine.vils);
+      if (!all('castle').length && res.stone >= 650) this.build('castle', this.home.x, this.home.z, 9, mine.vils);
+      else if (!all('university').length && all('siege_workshop').length && res.wood >= 260) this.build('university', this.home.x, this.home.z, 10, mine.vils);
+      else if (!all('monastery').length && all('stable').length && res.wood >= 175) this.build('monastery', this.home.x, this.home.z, 9, mine.vils);
       else if (!all('siege_workshop').length && all('stable').length && res.wood >= 200) this.build('siege_workshop', this.home.x, this.home.z, 9, mine.vils);
     }
     if (p.age >= 1) {
@@ -139,14 +145,27 @@ export class AI {
       tryTech('lumber_camp', 'double_axe');
       tryTech('town_center', 'wheelbarrow', 100);
       tryTech('mill', 'crop_rotation', 100);
-      tryTech('barracks', 'forging', 100);
-      tryTech('archery_range', 'fletching', 100);
+      tryTech('blacksmith', 'forging', 100);
+      tryTech('blacksmith', 'fletching', 100);
       tryTech('mining_camp', 'gold_mining', 150);
-      tryTech('barracks', 'chain_mail', 150);
-      tryTech('archery_range', 'bodkin_arrow', 150);
-      tryTech('stable', 'barding', 150);
-      tryTech('barracks', 'blast_furnace', 200);
-      tryTech('archery_range', 'bracer', 200);
+      tryTech('blacksmith', 'chain_mail', 150);
+      tryTech('blacksmith', 'bodkin_arrow', 150);
+      tryTech('blacksmith', 'barding', 150);
+      tryTech('university', 'treadmill_crane', 200);
+      tryTech('university', 'masonry', 150);
+      tryTech('blacksmith', 'blast_furnace', 200);
+      tryTech('blacksmith', 'bracer', 200);
+      tryTech('university', 'chemistry', 250);
+    }
+
+    // --- market: turn big surpluses into gold, and gold into what we are short of ---
+    const mk = done('market')[0];
+    if (mk) {
+      const pr = p.prices;
+      const short = ['wood', 'food'].find((r) => res[r] < 80 && res.gold >= pr[r] * 1.3 + 300);
+      const glut = ['food', 'wood', 'stone'].find((r) => res[r] > (r === 'stone' ? 900 : 1300) && res.gold < 400);
+      if (short) this.cmd({ c: 'trade', id: mk.id, res: short, buy: true });
+      else if (glut) this.cmd({ c: 'trade', id: mk.id, res: glut, buy: false });
     }
 
     // --- fishing ships ---

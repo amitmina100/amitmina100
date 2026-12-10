@@ -71,7 +71,7 @@ export class Sim {
 
     this.players = players.slice(0, this.map.starts.length).map((p, i) => ({
       id: i, name: p.name || `Player ${i + 1}`, color: p.color || PLAYER_COLORS[i], ai: !!p.ai,
-      res: { ...START_RES }, age: 0, pop: 0, cap: 0, techs: new Set(), researching: new Set(),
+      res: { ...START_RES }, age: 0, pop: 0, cap: 0, techs: new Set(), researching: new Set(), prices: { food: 100, wood: 100, stone: 100 },
       alive: true, resigned: false, bell: false,
       // coarse explored map (EX-tile cells) used by auto-explore
       seen: new Uint8Array(Math.ceil(S / EX) ** 2), home: this.map.starts[i],
@@ -179,7 +179,7 @@ export class Sim {
     const def = BUILDINGS[type];
     const e = {
       id: this.nextId++, kind: 'building', type, owner, tx, tz, size: def.size,
-      x: tx + def.size / 2, z: tz + def.size / 2, hp: complete ? def.hp : 1, maxHp: def.hp,
+      x: tx + def.size / 2, z: tz + def.size / 2, hp: complete ? this.buildingHp(owner, type) : 1, maxHp: this.buildingHp(owner, type),
       built: complete ? 1 : 0, queue: [], prog: 0, rally: null, cd: 0, housed: false, garrison: [],
       food: def.farm ? def.food : 0, farmer: 0, farmerTick: -999,
     };
@@ -254,14 +254,17 @@ export class Sim {
       if (this.hasTech(u.owner, 'blast_furnace')) a += 2;
     }
     if (def.cls.includes('archer')) a += this.archery(u.owner);
+    if ((def.ranged && def.cls.includes('archer')) || def.splash) a += this.hasTech(u.owner, 'chemistry') ? 1 : 0;
     return a;
   }
   rangeOf(u) {
     const def = UNITS[u.type];
     return def.range + (def.ranged && def.cls.includes('archer') ? this.archery(u.owner) : 0);
   }
-  // armour from Chain Mail (infantry) and Barding (cavalry), against melee and arrows alike
+  buildingHp(owner, type) { return Math.round(BUILDINGS[type].hp * (this.hasTech(owner, 'masonry') ? 1.1 : 1)); }
+  // armour from Chain Mail (infantry), Barding (cavalry) and Masonry (buildings), against melee and arrows alike
   armorBonus(t) {
+    if (t.kind === 'building') return this.hasTech(t.owner, 'masonry') ? 1 : 0;
     if (t.kind !== 'unit' || t.owner < 0) return 0;
     const cls = UNITS[t.type].cls;
     return (cls.includes('infantry') && this.hasTech(t.owner, 'chain_mail') ? 1 : 0) +
@@ -356,6 +359,24 @@ export class Sim {
           if (b.queue.length >= MAX_QUEUE || !canAfford(p.res, ud.cost)) break;
           this.pay(p, ud.cost);
           b.queue.push({ kind: 'unit', type: c.type });
+        }
+        break;
+      }
+      case 'trade': {
+        // the Market: 100 food, wood or stone for gold. Buying costs the price plus 30%, selling
+        // pays the price less 30%, and every trade moves that resource's price by 5.
+        const b = this.ents.get(c.id);
+        if (!b || b.owner !== pid || b.built < 1 || !BUILDINGS[b.type].market || !(c.res in p.prices)) break;
+        const price = p.prices[c.res];
+        if (c.buy) {
+          const g = Math.round(price * 1.3);
+          if (p.res.gold < g) break;
+          p.res.gold -= g; p.res[c.res] += 100;
+          p.prices[c.res] = Math.min(1000, price + 5);
+        } else {
+          if (p.res[c.res] < 100) break;
+          p.res[c.res] -= 100; p.res.gold += Math.round(price * 0.7);
+          p.prices[c.res] = Math.max(25, price - 5);
         }
         break;
       }
@@ -1306,7 +1327,7 @@ export class Sim {
       if (t.bTick !== this.tickN) { t.bPrev = t.bCur || 1; t.bCur = 0; t.bTick = this.tickN; }
       t.bCur++;
       const n = Math.max(1, t.bPrev);
-      const inc = ((DT * BUILD_RATE) / bd.time) * (n + 2) / (3 * n);
+      const inc = ((DT * BUILD_RATE) / bd.time) * (n + 2) / (3 * n) * (this.hasTech(u.owner, 'treadmill_crane') ? 1.2 : 1);
       t.built = Math.min(1, t.built + inc);
       t.hp = Math.min(t.maxHp, t.hp + t.maxHp * inc);
       if (t.built >= 1) { t.built = 1; this.events.push({ e: 'built', i: t.id }); }
@@ -1393,6 +1414,9 @@ export class Sim {
           } else {
             p.techs.add(item.type);
             p.researching.delete(item.type);
+            if (item.type === 'masonry') {
+              for (const o of this.buildings) if (o.owner === b.owner) { const m = this.buildingHp(o.owner, o.type); o.hp = Math.round(o.hp * m / o.maxHp); o.maxHp = m; }
+            }
             if (TECHS[item.type].advance) p.age = TECHS[item.type].advance;
             this.events.push({ e: 'tech', p: b.owner, t: item.type });
           }
@@ -1402,12 +1426,12 @@ export class Sim {
     if (def.attack) {
       if (b.cd > 0) b.cd -= DT;
       if (b.cd <= 0) {
-        const fl = this.archery(b.owner);
+        const fl = this.archery(b.owner) + (this.hasTech(b.owner, 'chemistry') ? 1 : 0);
         const en = this.findEnemy(b, def.attack.range + fl, false);
         if (en) {
           b.cd = def.attack.cd;
           // one arrow, plus one for every unit sheltering inside
-          const n = 1 + b.garrison.length;
+          const n = (def.attack.arrows || 1) + b.garrison.length;
           const targets = [en];
           if (n > 1) this.unitsNear(b.x, b.z, def.attack.range + fl + b.size / 2, (u) => {
             if (u !== en && u.owner >= 0 && u.owner !== b.owner && u.hp > 0 && !isAnimal(u) && targets.length < 4 &&
@@ -1597,7 +1621,7 @@ export class Sim {
       tick: this.tickN,
       players: this.players.map((p) => ({
         n: p.name, c: p.color, r: [p.res.food, p.res.wood, p.res.gold, p.res.stone].map(Math.floor),
-        p: p.pop, m: p.cap, a: p.age, al: p.alive, bl: p.bell ? 1 : 0, te: [...p.techs], rs: [...p.researching], st: p.stats,
+        p: p.pop, m: p.cap, a: p.age, al: p.alive, bl: p.bell ? 1 : 0, te: [...p.techs], rs: [...p.researching], st: p.stats, pr: [p.prices.food, p.prices.wood, p.prices.stone],
       })),
       ents, rm: this.removed, gi: this.garrisoned, ev: this.events, over: this.over, winner: this.winner,
     };

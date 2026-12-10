@@ -871,10 +871,154 @@ def outpost(m):
     finish_export('outpost', P)
 
 
+def blacksmith(m):
+    """A stone forge with a tall chimney, an open workshop under a lean-to with an anvil, a quench
+    tub and a grindstone, and a rack of finished blades."""
+    P = []
+    plinth(P, m, 2.85, 2.85)
+    P.append(box('yard', (2.7, 2.7, 0.03), (0, 0, 0.17), m['soil'], bevel=0))
+    P.append(box('forge_house', (1.6, 1.3, 0.95), (-0.5, -0.6, 0.16 + 0.475), m['stone'], bevel=0.03))
+    gable_block(P, m, -0.5, -0.6, 1.6, 1.3, 1.11, 0.6, gable_mat='stone')
+    P.append(box('chimney', (0.42, 0.42, 1.9), (-1.05, -0.95, 1.1), m['dstone'], bevel=0.02))
+    P.append(box('chimney_cap', (0.5, 0.5, 0.08), (-1.05, -0.95, 2.08), m['stone'], bevel=0.01))
+    door(P, m, -0.5, 0.05, 0.16, w=0.4, h=0.55)
+    P.append(box('forge_glow', (0.3, 0.03, 0.22), (-1.0, 0.06, 0.4), m['red'], bevel=0))
+    # lean-to workshop on the right
+    for x in (0.45, 1.25):
+        for y in (-0.05, 0.75):
+            P.append(cyl('post', 0.04, 0.04, 0.9, (x, y, 0.61), m['wood'], seg=6))
+    P.append(box('leanto', (1.0, 1.0, 0.05), (0.85, 0.35, 1.1), m['roof'], bevel=0.01, rot=(-0.25, 0, 0)))
+    P.append(box('anvil_block', (0.22, 0.22, 0.22), (0.75, 0.35, 0.28), m['wood'], bevel=0.01))
+    P.append(box('anvil', (0.3, 0.1, 0.08), (0.75, 0.35, 0.43), m['iron'], bevel=0.01))
+    P.append(cyl('anvil_horn', 0.04, 0.0, 0.12, (0.95, 0.35, 0.44), m['iron'], seg=6, rot=(0, PI / 2, 0)))
+    P.append(cyl('tub', 0.14, 0.12, 0.2, (1.1, 0.0, 0.27), m['wood'], seg=12))
+    P.append(cyl('water', 0.12, 0.12, 0.01, (1.1, 0.0, 0.37), m['dark'], seg=12))
+    P.append(cyl('grindstone', 0.18, 0.18, 0.06, (0.55, 0.95, 0.4), m['rock'], seg=14, rot=(0, PI / 2, 0)))
+    P.append(box('grind_frame', (0.1, 0.36, 0.22), (0.55, 0.95, 0.27), m['wood'], bevel=0.005))
+    # weapons rack against the forge
+    P.append(box('rack', (0.8, 0.05, 0.05), (-0.5, 0.2, 0.75), m['wood']))
+    for i in range(5):
+        P.append(box('blade', (0.03, 0.01, 0.48), (-0.82 + i * 0.16, 0.22, 0.5), m['iron'], bevel=0))
+        P.append(box('hilt', (0.1, 0.02, 0.02), (-0.82 + i * 0.16, 0.22, 0.73), m['wood'], bevel=0))
+    wall_banner(P, m, 0.1, 0.06, 1.0, w=0.2, h=0.34)
+    banner(P, m, 1.25, -1.2, 0.16, h=1.5, w=0.3)
+    finish_export('blacksmith', P, props=[('barrels', 1.2, 1.15, 0.17, 0.3, 0.8), ('crates', -1.15, 1.1, 0.17, 0.5, 0.8)])
+
+
+def stall(P, m, cx, cy, goods, rot=0.0):
+    """A market stall: a counter with goods under a striped awning in team colours."""
+    w, d = 0.9, 0.55
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            P.append(cyl('pole', 0.03, 0.03, 0.85, (cx + sx * w / 2, cy + sy * d / 2, 0.6), m['wood'], seg=6))
+    for i in range(6):
+        P.append(box('awning', (w / 6 + 0.01, d + 0.25, 0.03), (cx - w / 2 + (i + 0.5) * w / 6, cy + 0.06, 1.05),
+                     m['team' if i % 2 else 'linen'], bevel=0, rot=(-0.22, 0, 0)))
+    P.append(box('counter', (w, 0.3, 0.32), (cx, cy + d / 2 - 0.12, 0.33), m['wood'], bevel=0.01))
+    for i, g in enumerate(goods):
+        x = cx - w / 2 + 0.15 + i * (w - 0.3) / max(1, len(goods) - 1)
+        P.append(sphere('goods', 0.07, (x, cy + d / 2 - 0.12, 0.54), m[g], seg=8, rings=5))
+
+
+def market(m):
+    """A town square: four stalls round a well, and a merchant's timber house at the back."""
+    P = []
+    plinth(P, m, 3.85, 3.85)
+    P.append(box('paving', (3.7, 3.7, 0.03), (0, 0, 0.17), m['dstone'], bevel=0))
+    top = timber_block(P, m, 0, -1.25, 2.6, 1.0, 0.75, 0.16)
+    gable_block(P, m, 0, -1.25, 2.6, 1.0, top, 0.6)
+    door(P, m, 0, -0.73, 0.16, w=0.4, h=0.55)
+    for x in (-0.8, 0.8):
+        window(P, m, x, -0.73, 0.55)
+    stall(P, m, -1.15, 0.1, ['hay', 'red', 'hay'])
+    stall(P, m, 1.15, 0.1, ['ore', 'linen', 'ore'])
+    stall(P, m, -1.15, 1.3, ['red', 'red', 'white'])
+    stall(P, m, 1.15, 1.3, ['sack', 'hay', 'sack'])
+    # the well
+    P.append(cyl('well', 0.3, 0.3, 0.35, (0, 0.75, 0.35), m['stone'], seg=14))
+    P.append(cyl('well_water', 0.24, 0.24, 0.01, (0, 0.75, 0.5), m['dark'], seg=14))
+    for sx in (-1, 1):
+        P.append(cyl('well_post', 0.03, 0.03, 0.6, (sx * 0.28, 0.75, 0.75), m['wood'], seg=6))
+    P.append(cyl('well_axle', 0.025, 0.025, 0.62, (0, 0.75, 1.0), m['wood'], seg=6, rot=(0, PI / 2, 0)))
+    P.append(cyl('well_roof', 0.42, 0.0, 0.25, (0, 0.75, 1.17), m['roof'], seg=4, rot=(0, 0, PI / 4)))
+    banner(P, m, -1.75, -0.4, 0.16, h=1.7, w=0.32)
+    banner(P, m, 1.75, -0.4, 0.16, h=1.7, w=0.32)
+    finish_export('market', P, props=[('barrels', 1.6, -0.55, 0.17, 0, 0.8), ('sacks', -1.6, -0.6, 0.17, 0, 0.8), ('crates', 0.0, 1.6, 0.17, 0.2, 0.8)])
+
+
+def university(m):
+    """A stone hall of learning with tall windows, a square tower with a spire over the entrance,
+    and steps up to the door."""
+    P = []
+    plinth(P, m, 2.85, 2.85, top=0.22)
+    P.append(box('hall', (2.4, 1.3, 1.1), (0, -0.4, 0.22 + 0.55), m['plaster'], bevel=0.02))
+    for sx in (-1, 1):
+        P.append(box('buttress', (0.12, 1.36, 1.1), (sx * 1.2, -0.4, 0.77), m['stone'], bevel=0.01))
+    gable_block(P, m, 0, -0.4, 2.4, 1.3, 1.32, 0.65, gable_mat='plaster')
+    for x in (-0.85, -0.45, 0.45, 0.85):
+        P.append(box('tall_window', (0.18, 0.04, 0.55), (x, 0.26, 0.85), m['dark'], bevel=0))
+        P.append(box('window_sill', (0.24, 0.06, 0.04), (x, 0.27, 0.56), m['stone'], bevel=0))
+    # entrance tower with a clock face and spire
+    P.append(box('tower', (0.75, 0.75, 2.2), (0, 0.45, 0.22 + 1.1), m['stone'], bevel=0.02))
+    merlons_rect(P, m, 0, 0.45, 0.75, 0.75, 2.42, size=0.1, gap=0.1)
+    P.append(cyl('spire', 0.5, 0.0, 1.0, (0, 0.45, 2.42 + 0.5), m['roof'], seg=4, rot=(0, 0, PI / 4)))
+    P.append(cyl('clock', 0.17, 0.17, 0.03, (0, 0.83, 1.95), m['white'], seg=16, rot=(PI / 2, 0, 0)))
+    P.append(box('hand', (0.02, 0.02, 0.12), (0, 0.85, 1.99), m['dark'], bevel=0))
+    door(P, m, 0, 0.8, 0.22, w=0.36, h=0.6)
+    for i in range(3):
+        P.append(box('step', (0.7, 0.14, 0.07), (0, 0.95 + i * 0.12, 0.2 - i * 0.07), m['stone'], bevel=0.005))
+    wall_banner(P, m, -0.55, 0.27, 1.25, w=0.2, h=0.36)
+    wall_banner(P, m, 0.55, 0.27, 1.25, w=0.2, h=0.36)
+    banner(P, m, 1.2, 1.2, 0.22, h=1.4, w=0.3)
+    finish_export('university', P, props=[('crates', -1.1, 1.0, 0.23, 0.3, 0.7)])
+
+
+def castle(m):
+    """A stone castle: a square keep inside curtain walls with round corner towers and a gatehouse
+    on the front (+Y)."""
+    P = []
+    plinth(P, m, 3.9, 3.9, top=0.2)
+    h = 1.3
+    # curtain walls
+    for sy in (-1, 1):
+        P.append(box('curtain', (3.2, 0.3, h), (0, sy * 1.6, 0.2 + h / 2), m['stone'], bevel=0.02))
+        merlons_rect(P, m, 0, sy * 1.6, 3.2, 0.3, 0.2 + h, size=0.13, gap=0.12)
+    for sx in (-1, 1):
+        P.append(box('curtain', (0.3, 3.2, h), (sx * 1.6, 0, 0.2 + h / 2), m['stone'], bevel=0.02))
+        merlons_rect(P, m, sx * 1.6, 0, 0.3, 3.2, 0.2 + h, size=0.13, gap=0.12)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            round_tower(P, m, sx * 1.6, sy * 1.6, 0.42, 1.9, roof_h=0.75, base=0.2)
+    # keep
+    P.append(box('keep', (1.5, 1.5, 2.6), (0, -0.2, 0.2 + 1.3), m['stone'], bevel=0.02))
+    P.append(box('keep_corbel', (1.62, 1.62, 0.12), (0, -0.2, 2.86), m['dstone'], bevel=0.01))
+    merlons_rect(P, m, 0, -0.2, 1.62, 1.62, 2.92, size=0.15, gap=0.13)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            P.append(box('turret', (0.3, 0.3, 0.5), (sx * 0.68, -0.2 + sy * 0.68, 3.1), m['stone'], bevel=0.01))
+            P.append(cyl('turret_roof', 0.26, 0.0, 0.4, (sx * 0.68, -0.2 + sy * 0.68, 3.55), m['roof'], seg=4, rot=(0, 0, PI / 4)))
+    for z in (1.3, 2.1):
+        for x in (-0.4, 0.4):
+            P.append(box('slit', (0.05, 0.03, 0.24), (x, 0.56, z), m['dark'], bevel=0))
+    wall_banner(P, m, 0, 0.56, 2.65, w=0.36, h=0.7)
+    # gatehouse
+    for sx in (-1, 1):
+        P.append(box('gate_tower', (0.45, 0.5, 1.75), (sx * 0.42, 1.62, 0.2 + 0.875), m['stone'], bevel=0.02))
+        merlons_rect(P, m, sx * 0.42, 1.62, 0.45, 0.5, 1.95, size=0.11, gap=0.1)
+    P.append(box('gate_arch', (0.4, 0.06, 0.65), (0, 1.88, 0.2 + 0.33), m['dark'], bevel=0))
+    P.append(box('portcullis', (0.38, 0.04, 0.5), (0, 1.9, 0.2 + 0.45), m['iron'], bevel=0))
+    P.append(box('bridge', (0.5, 0.4, 0.06), (0, 2.05, 0.18), m['wood'], bevel=0.005))
+    banner(P, m, 0, -0.2, 3.0, h=1.0, w=0.34)
+    banner(P, m, -1.6, 1.6, 2.9, h=0.6, w=0.22)
+    banner(P, m, 1.6, 1.6, 2.9, h=0.6, w=0.22)
+    finish_export('castle', P)
+
+
 BUILDERS = dict(town_center=town_center, town_center_dawn=town_center_dawn, mill=mill, lumber_camp=lumber_camp, mining_camp=mining_camp, farm=farm,
                 barracks=barracks, archery_range=archery_range, stable=stable, tower=tower,
                 dock=dock, monastery=monastery, siege_workshop=siege_workshop,
-                palisade_wall=palisade_wall, palisade_link=palisade_link, palisade_gate=palisade_gate, outpost=outpost)
+                palisade_wall=palisade_wall, palisade_link=palisade_link, palisade_gate=palisade_gate, outpost=outpost,
+                blacksmith=blacksmith, market=market, university=university, castle=castle)
 
 if __name__ == '__main__':
     for n in (sys.argv[1:] or list(BUILDERS)):

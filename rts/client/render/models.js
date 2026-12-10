@@ -418,6 +418,44 @@ export function createWallLink() {
 }
 
 const buildingBuilders = {
+  blacksmith(t) {
+    const p = new Parts();
+    plinth(p, 2.9, 2.9);
+    p.box(1.6, 1.0, 1.3, C.stone, -0.5, 0.5, -0.6);
+    p.add(G.gable(1.7, 0.6, 1.4), t.roof, -0.5, 1.0, -0.6);
+    p.box(0.4, 1.9, 0.4, C.darkstone, -1.05, 0.95, -0.95);
+    p.box(0.3, 0.12, 0.1, 0x444444, 0.75, 0.4, 0.35);
+    flag(p, t.main, 1.25, 0, -1.2);
+    return p;
+  },
+  market(t) {
+    const p = new Parts();
+    plinth(p, 3.9, 3.9, C.stone);
+    timberHouse(p, 2.6, 0.75, 1.0, t.roof, 0, -1.25);
+    for (const [x, z] of [[-1.15, 0.1], [1.15, 0.1], [-1.15, 1.3], [1.15, 1.3]]) {
+      p.box(0.9, 0.3, 0.3, C.wood, x, 0.2, z + 0.15);
+      p.box(0.95, 0.04, 0.7, t.main, x, 0.95, z);
+    }
+    return p;
+  },
+  university(t) {
+    const p = new Parts();
+    plinth(p, 2.9, 2.9, C.stone);
+    p.box(2.4, 1.1, 1.3, C.plaster, 0, 0.55, -0.4);
+    p.add(G.gable(2.5, 0.65, 1.4), t.roof, 0, 1.1, -0.4);
+    p.box(0.75, 2.2, 0.75, C.stone, 0, 1.1, 0.45);
+    p.add(G.pyramid(0.8, 1.0, 0.8), t.roof, 0, 2.7, 0.45);
+    return p;
+  },
+  castle(t) {
+    const p = new Parts();
+    plinth(p, 3.9, 3.9, C.stone);
+    for (const s of [-1, 1]) { p.box(3.2, 1.3, 0.3, C.stone, 0, 0.65, s * 1.6); p.box(0.3, 1.3, 3.2, C.stone, s * 1.6, 0.65, 0); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { p.add(G.cyl(0.42, 0.42, 1.9, 10), C.stone, sx * 1.6, 0.95, sz * 1.6); p.add(G.cone(0.48, 0.75, 10), t.roof, sx * 1.6, 2.3, sz * 1.6); }
+    p.box(1.5, 2.6, 1.5, C.stone, 0, 1.3, -0.2);
+    flag(p, t.main, 0, 2.6, -0.2, 1.0);
+    return p;
+  },
   palisade_wall() {
     const p = new Parts();
     stakes(p, [[-0.07, -0.04], [0.07, -0.04], [0, 0.07]], 1.05);

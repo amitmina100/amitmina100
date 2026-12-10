@@ -266,17 +266,18 @@ class Game {
     for (const e of w.ents.values()) {
       if (e.kind === 'resource') continue;
       const def = defOf(e.t);
-      const damaged = e.h < def.hp;
+      const mhp = w.maxHp(e);
+      const damaged = e.h < mhp;
       const building = e.kind === 'building';
       const constructing = building && e.b < 100;
       if (!sel.has(e.id) && !damaged && !constructing) continue;
       if (!w.isVisible(e)) continue;
       const x = building ? e.x : e.rx, z = building ? e.z : e.rz;
-      const hy = building ? (e.t === 'town_center' ? 3.6 : e.t === 'tower' ? 4.2 : e.size * 0.9 + 0.6) * (constructing ? Math.max(0.3, e.b / 100) : 1) : e.t === 'knight' || e.t === 'scout' ? 1.55 : e.t === 'mangonel' || e.t === 'ram' ? 1.3 : e.t === 'fishing_ship' ? 1.6 : 1.05;
+      const hy = building ? (e.t === 'town_center' ? 3.6 : e.t === 'tower' ? 4.2 : e.t === 'castle' ? 4.4 : e.size * 0.9 + 0.6) * (constructing ? Math.max(0.3, e.b / 100) : 1) : e.t === 'knight' || e.t === 'scout' ? 1.55 : e.t === 'mangonel' || e.t === 'ram' ? 1.3 : e.t === 'fishing_ship' ? 1.6 : 1.05;
       const p = s3d.toScreen(x, (building ? s3d.heightAt(x, z) : this.views.unitY(e)) + hy, z);
       if (p.behind || p.x < -50 || p.y < -50 || p.x > window.innerWidth + 50 || p.y > window.innerHeight) continue;
       const wd = building ? 16 + e.size * 12 : 26;
-      bar(p.x, p.y, wd, e.h / def.hp, e.o === w.you);
+      bar(p.x, p.y, wd, e.h / mhp, e.o === w.you);
       if (constructing) {
         c.fillStyle = 'rgba(0,0,0,0.65)';
         c.fillRect(p.x - wd / 2 - 1, p.y + 6, wd + 2, 5);

@@ -12,6 +12,7 @@ export const MODEL_NAMES = [
   'mangonel', 'ram', 'fishing_ship', 'sheep', 'boar', 'deer',
   'trees', 'resources', 'props', 'town_center', 'town_center_dawn', 'house', 'mill', 'lumber_camp', 'mining_camp', 'farm', 'barracks', 'archery_range', 'stable', 'tower',
   'dock', 'monastery', 'siege_workshop', 'outpost', 'palisade_wall', 'palisade_link', 'palisade_gate',
+  'blacksmith', 'market', 'university', 'castle',
 ];
 const gltfs = {};
 let loading = null;
