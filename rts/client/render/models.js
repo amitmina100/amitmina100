@@ -338,10 +338,15 @@ const unitCache = new Map();
 // Villagers come in several looks (bearded, women in long dresses); the unit id picks one so a
 // villager keeps the same face for the whole game.
 const VARIANTS = { villager: ['villager', 'villager_f', 'villager', 'villager_b', 'villager_f'] };
+// which model a unit wears: villagers come in several looks, fixed by their id
+export function lookOf(type, id = 0) {
+  const looks = VARIANTS[type];
+  return looks ? looks[Math.abs(id * 2654435761 >>> 0) % looks.length] : type;
+}
 export function createUnit(type, teamHex, id = 0) {
   const looks = VARIANTS[type];
   if (looks) {
-    const look = looks[Math.abs(id * 2654435761 >>> 0) % looks.length];
+    const look = lookOf(type, id);
     if (look !== type && hasModel(look)) return createModelUnit(look, teamHex, type);
   }
   if (hasModel(type)) return createModelUnit(type, teamHex);

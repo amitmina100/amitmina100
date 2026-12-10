@@ -136,6 +136,7 @@ The sound effects in `public/sounds` are original clips generated with the [Elev
 - Deaths, building collapses, sheep, boar and horses.
 - Alerts: the Town Bell, an alarm horn when you're attacked, and a fanfare when you reach a new age.
 - Each finished building plays its own sound when you select it (click, H or a control group): war drums at the Barracks, an arrow volley at the Archery Range, a battering ram at the Siege Workshop, wind over the crops at a Farm, and so on. These are `public/sounds/bld_<building>.mp3`, made from `art/sounds/buildings.txt` with `art/sounds/generate.sh buildings.txt`; the Barracks drum is one strike from its take played twice and made louder.
+- Selecting a villager, the scout or an animal plays a voice too: a short "yes?" or "aye?" from villagers (a woman's or a man's voice to match the model), a horse snort or whinny for the scout, and a bleat, grunt or snort for sheep, boar and deer. Each has two or three takes picked at random (`art/sounds/selection.txt`, made with `generate.sh selection.txt`).
 - A wind-and-birds ambient loop runs under everything.
 
 Sounds in the world are louder near the centre of the view and panned left and right. Off-screen sounds are silent, and each sound is rate-limited so big fights stay readable. Menu → Sound turns everything off.

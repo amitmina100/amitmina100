@@ -11,11 +11,17 @@ const FILES = [
   'horse', 'sheep', 'boar', 'collapse', 'bell', 'horn', 'fanfare', 'complete', 'ambient',
   // one per building, played when it is selected (bld_barracks.mp3 and so on)
   ...Object.keys(BUILDINGS).map((t) => `bld_${t}`),
+  // played when a unit or animal is selected, a few takes each
+  'sel_horse_a', 'sel_horse_b', 'sel_horse_c', 'sel_sheep_a', 'sel_sheep_b', 'sel_deer_a', 'sel_deer_b',
+  'sel_boar_a', 'sel_boar_b', 'sel_vil_m_a', 'sel_vil_m_b', 'sel_vil_m_c', 'sel_vil_f_a', 'sel_vil_f_b', 'sel_vil_f_c',
 ];
 // Each sound name may pick one of several files.
 const GROUPS = {
   chop: ['chop1', 'chop2'], mine: ['mine1', 'mine2'], build: ['build1', 'build2'],
   sword: ['sword1', 'sword2', 'sword3'], die: ['die1', 'die2'],
+  sel_horse: ['sel_horse_a', 'sel_horse_b', 'sel_horse_c'], sel_sheep: ['sel_sheep_a', 'sel_sheep_b'],
+  sel_deer: ['sel_deer_a', 'sel_deer_b'], sel_boar: ['sel_boar_a', 'sel_boar_b'],
+  sel_vil_m: ['sel_vil_m_a', 'sel_vil_m_b', 'sel_vil_m_c'], sel_vil_f: ['sel_vil_f_a', 'sel_vil_f_b', 'sel_vil_f_c'],
 };
 // per-sound volume and the most of it that may start within 120 ms
 const MIX = {
@@ -24,6 +30,7 @@ const MIX = {
   horse: [0.4, 1], sheep: [0.45, 1], boar: [0.5, 1], collapse: [0.6, 1],
   bell: [0.7, 1], horn: [0.55, 1], fanfare: [0.55, 1], complete: [0.45, 1],
   ...Object.fromEntries(Object.keys(BUILDINGS).map((t) => [`bld_${t}`, [0.5, 1]])),
+  sel_horse: [0.45, 1], sel_sheep: [0.45, 1], sel_deer: [0.45, 1], sel_boar: [0.45, 1], sel_vil_m: [0.5, 1], sel_vil_f: [0.5, 1],
 };
 
 const v3 = new THREE.Vector3();

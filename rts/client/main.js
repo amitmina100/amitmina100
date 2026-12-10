@@ -7,6 +7,7 @@ import { World } from './world.js';
 import { Scene3D } from './render/scene.js';
 import { FX } from './render/fx.js';
 import { Views } from './render/views.js';
+import { lookOf } from './render/models.js';
 import { HUD, escapeHtml } from './hud.js';
 import { Input } from './input.js';
 import { LocalConnection, NetConnection } from './net.js';
@@ -61,6 +62,14 @@ function sound(kind) {
   } catch { /* audio unavailable */ }
 }
 
+// the selection sound for a unit or animal, if it has one
+function unitVoice(e) {
+  if (e.t === 'scout') return 'sel_horse';
+  if (e.t === 'villager') return lookOf('villager', e.id) === 'villager_f' ? 'sel_vil_f' : 'sel_vil_m';
+  if (e.t === 'sheep' || e.t === 'deer' || e.t === 'boar') return `sel_${e.t}`;
+  return null;
+}
+
 class Game {
   constructor(conn, info) {
     this.conn = conn;
@@ -73,8 +82,8 @@ class Game {
     this.audio = audio;
     audio.startAmbient();
     this.selection = [];
-    // the plain selection click is left out when a building has just played its own sound
-    this.sound = (kind) => { if (kind === 'select' && performance.now() - (this.bldSoundAt || 0) < 80) return; sound(kind); };
+    // the plain selection click is left out when the selection has just played its own sound
+    this.sound = (kind) => { if (kind === 'select' && performance.now() - (this.voiceAt || 0) < 80) return; sound(kind); };
     this.hud = new HUD(this);
     this.input = new Input(this);
     this.vilDebug = new VilDebug(this);
@@ -131,7 +140,14 @@ class Game {
     const b = ents.length === 1 && ents[0].kind === 'building' ? ents[0] : null;
     if (b && b.b >= 100 && !(before.length === 1 && before[0] === b.id)) {
       audio.play(`bld_${b.t}`);
-      this.bldSoundAt = performance.now();
+      this.voiceAt = performance.now();
+    }
+    // so do scouts, villagers and animals, once per new selection
+    const u = ents.find((e) => e.kind === 'unit');
+    const voice = u && unitVoice(u);
+    if (voice && !ents.every((e) => before.includes(e.id))) {
+      audio.play(voice);
+      this.voiceAt = performance.now();
     }
     if (this.hud && !keepPage) this.hud.page = null;
     this.views.setSelection(this.selection);
