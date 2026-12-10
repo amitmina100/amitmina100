@@ -1,4 +1,4 @@
-"""Rigged foot units: villager, swordsman, spearman, archer.
+"""Rigged foot units: villager, militia, men-at-arms, spearman, archer, skirmisher, monk.
 Each faces Blender -Y (game +Z). Material 'team_cloth' is tinted in game.
 Run: python art/blender/units.py [name ...]"""
 import math
@@ -43,6 +43,9 @@ def mats():
         eyes=flat('eyes', (0.05, 0.04, 0.03), 0.3),
         feather=flat('feather', (0.9, 0.88, 0.82)),
         fletch_red=flat('fletch_red', (0.6, 0.12, 0.08)),
+        robe=flat('robe', (0.36, 0.22, 0.1)),
+        rope=flat('rope', (0.72, 0.64, 0.46)),
+        felt=flat('felt', (0.42, 0.3, 0.18)),
     )
 
 
@@ -219,8 +222,8 @@ def shield_plate(name, outline, thick, mat):
     return o
 
 
-# ------------------------------------------------------------------ swordsman
-def swordsman(r, M):
+# ------------------------------------------------------------------ men-at-arms
+def men_at_arms(r, M):
     body(r, M, tunic='team', sleeve='mail', legs='hose', boots='dleather', hair=None, seed=4)
     P = r.part
     # mail hauberk hem below the surcoat
@@ -245,7 +248,10 @@ def swordsman(r, M):
     P(shield_plate('shield_rim', [(x - 0.004, y + (0.008 if y > -0.03 else -0.008), z + (0.006 if z > 0.5 else -0.006)) for x, y, z in bm_pts], 0.012, M['dwood']), 'arm.L')
     P(box('shield_bar', (0.026, 0.035, 0.3), (0.214, -0.03, 0.44), M['gold'], bevel=0), 'arm.L')
     P(box('shield_bar2', (0.026, 0.18, 0.035), (0.214, -0.03, 0.53), M['gold'], bevel=0), 'arm.L')
+    return sword_actions()
 
+
+def sword_actions():
     def guard(k=0.0):
         return {'arm.R': (25, 0, 6), 'weapon': (45, 0, 0), 'arm.L': (30, 0, 10)}
 
@@ -269,6 +275,23 @@ def swordsman(r, M):
     def idle(k):
         return merge(idle_base(k), guard())
     return {'walk': (18, 8, walk), 'attack': (20, 10, attack), 'idle': (72, 4, idle)}
+
+
+# ------------------------------------------------------------------ militia
+def militia(r, M):
+    """Dark Age levy: padded linen coat, leather cap, short sword and a plain wooden buckler."""
+    body(r, M, tunic='team', sleeve='linen', legs='hose', boots='leather', hair='tousled', seed=7)
+    P = r.part
+    P(loft('padding', [(0.44, 0.098, 0.078, 0, 0.0), (0.54, 0.094, 0.074, -0.002, 0.04), (0.62, 0.1, 0.078, -0.004, 0.04),
+                       (0.67, 0.08, 0.062, 0, 0.02), (0.69, 0.058, 0.048)], M['linen'], seg=26, folds=10, cap_bottom=False), 'spine')
+    # round leather cap with a turned brim
+    P(loft('cap', [(0.84, 0.086, 0.094, 0.004), (0.88, 0.08, 0.088, 0.004), (0.92, 0.055, 0.06, 0.004), (0.945, 0.0, 0.0, 0.004)], M['leather'], seg=16), 'head')
+    P(loft('cap_rim', [(0.835, 0.09, 0.098, 0.004), (0.85, 0.09, 0.098, 0.004)], M['dleather'], seg=16), 'head')
+    A.sword(P, M, (-0.15, 0.0, 0.385), length=0.32, guard_w=0.09)
+    P(cyl('buckler', 0.11, 0.11, 0.022, (0.2, -0.03, 0.44), M['wood'], seg=14, rot=(0, math.pi / 2, 0)), 'arm.L')
+    P(cyl('buckler_rim', 0.115, 0.115, 0.014, (0.197, -0.03, 0.44), M['team'], seg=14, rot=(0, math.pi / 2, 0)), 'arm.L')
+    P(sphere('buckler_boss', 0.03, (0.214, -0.03, 0.44), M['iron'], seg=8, rings=5), 'arm.L')
+    return sword_actions()
 
 
 # ------------------------------------------------------------------ spearman
@@ -361,7 +384,94 @@ def archer(r, M):
     return {'walk': (18, 8, walk), 'attack': (24, 12, attack), 'idle': (72, 4, idle)}
 
 
-BUILDERS = {'villager': villager, 'villager_b': villager_b, 'villager_f': villager_f, 'swordsman': swordsman, 'spearman': spearman, 'archer': archer}
+# ------------------------------------------------------------------ skirmisher
+def skirmisher(r, M):
+    """Light javelin thrower: quilted jack, felt cap, a sheaf of javelins and one ready to throw."""
+    body(r, M, tunic='team', sleeve='linen', legs='hose', boots='leather', hair='short', seed=8)
+    P = r.part
+    P(loft('jack', [(0.42, 0.104, 0.084, 0, 0.0), (0.5, 0.098, 0.078, -0.002, 0.05), (0.6, 0.106, 0.082, -0.004, 0.05),
+                    (0.66, 0.088, 0.066, 0, 0.03), (0.69, 0.06, 0.05)], M['linen'], seg=28, folds=16, cap_bottom=False), 'spine')
+    # pointed felt cap with a feather
+    P(loft('felt_cap', [(0.845, 0.086, 0.094, 0.006), (0.88, 0.078, 0.084, 0.004), (0.93, 0.04, 0.046, -0.01), (0.97, 0.0, 0.0, -0.03)], M['felt'], seg=14), 'head')
+    P(A.tube_path('plume', [(0.06, 0.02, 0.9), (0.08, 0.06, 0.98), (0.09, 0.1, 1.03)], [0.012, 0.01, 0.002], M['feather'], seg=5), 'head')
+    # javelin in the throwing hand, pointing forward; three more held in the left
+    def javelin(name, x, y0, y1, z, bone):
+        P(A.tube_path(name, [(x, y0, z), (x, y1, z)], [0.008, 0.008], M['wood'], seg=5), bone)
+        P(cyl(name + '_tip', 0.014, 0.0, 0.06, (x, y1 - 0.03, z), M['iron'], seg=4, rot=(math.pi / 2, 0, 0)), bone)
+    javelin('javelin', -0.15, 0.25, -0.45, 0.385, 'weapon')
+    for i, dz in enumerate((-0.012, 0.0, 0.012)):
+        javelin(f'sheaf{i}', 0.15 + dz, 0.22, -0.42 - i * 0.02, 0.385 + dz * 1.5, 'offhand')
+    # small round shield on the left forearm
+    P(cyl('targe', 0.1, 0.1, 0.02, (0.2, -0.02, 0.5), M['team'], seg=14, rot=(0, math.pi / 2, 0)), 'arm.L')
+    P(sphere('targe_boss', 0.026, (0.212, -0.02, 0.5), M['iron'], seg=8, rings=5), 'arm.L')
+
+    def ready(k=0.0):
+        return {'arm.R': (20, 0, 8), 'weapon': (25, 0, 0), 'arm.L': (30, 0, 8), 'offhand': (40, 0, 0)}
+
+    def walk(k):
+        return merge(walk_base(k, arms=8), ready())
+
+    def attack(k):
+        # draw the javelin back over the shoulder, step and hurl it, follow through
+        if k < 0.45:
+            t = k / 0.45
+            arm, w, tw, lean = 20 + 130 * t, 25 - 10 * t, -20 * t, -8 * t
+        elif k < 0.62:
+            t = (k - 0.45) / 0.17
+            arm, w, tw, lean = 150 - 70 * t, 15 - 35 * t, -20 + 35 * t, -8 + 22 * t
+        else:
+            t = (k - 0.62) / 0.38
+            arm, w, tw, lean = 80 - 60 * t, -20 + 45 * t, 15 - 15 * t, 14 - 14 * t
+        return {'arm.R': (arm, 0, 10), 'weapon': (w, 0, 0), 'arm.L': (45, 0, 10), 'offhand': (40, 0, 0),
+                'spine': (lean, tw, 0), 'leg.L': (18, 0, 0), 'leg.R': (-14, 0, 0)}
+
+    def idle(k):
+        return merge(idle_base(k), ready())
+    return {'walk': (18, 8, walk), 'attack': (22, 11, attack), 'idle': (72, 4, idle)}
+
+
+# ------------------------------------------------------------------ monk
+def monk(r, M):
+    """A monk in a long brown habit with the hood down, a rope girdle, a team-coloured stole
+    and a tall staff."""
+    body(r, M, tunic='robe', sleeve='robe', legs='robe', boots='dleather', hair='bald', beard='beard', skirt=False, seed=9)
+    P = r.part
+    P(loft('habit', [(0.04, 0.17, 0.15, 0.004, 0.06), (0.16, 0.152, 0.13, 0, 0.05), (0.3, 0.13, 0.108, 0, 0.035),
+                     (0.42, 0.11, 0.086, 0, 0.0), (0.48, 0.098, 0.074)], M['robe'], seg=26, folds=9, cap_bottom=False, cap_top=False), 'hips')
+    # wide sleeves hanging from the forearms
+    for s_, side in ((1, 'L'), (-1, 'R')):
+        P(loft('sleeve', [(0.4, 0.05, 0.05, 0, 0.02), (0.47, 0.044, 0.044), (0.55, 0.04, 0.04)], M['robe'], x=s_ * 0.15, seg=12, cap_bottom=False, cap_top=False), f'arm.{side}')
+    # hood lying on the shoulders
+    P(loft('cowl', [(0.62, 0.1, 0.09, 0.01), (0.67, 0.11, 0.1, 0.02), (0.72, 0.085, 0.085, 0.03), (0.75, 0.05, 0.05, 0.035)], M['robe'], seg=18, cap_top=False), 'spine')
+    P(loft('girdle', [(0.445, 0.108, 0.084), (0.462, 0.106, 0.082)], M['rope'], seg=18), 'hips')
+    P(A.tube_path('cord', [(0.05, -0.085, 0.45), (0.06, -0.09, 0.35), (0.055, -0.092, 0.25)], [0.007, 0.007, 0.006], M['rope'], seg=5), 'hips')
+    P(A.panel('stole', 0.06, 0.7, 0.3, 0.1, 0.13, M['team'], flare=0.1), 'spine')
+    P(box('cross', (0.012, 0.01, 0.07), (0, -0.112, 0.56), M['gold'], bevel=0), 'spine')
+    P(box('cross_bar', (0.04, 0.01, 0.012), (0, -0.112, 0.575), M['gold'], bevel=0), 'spine')
+    # staff upright in the right hand
+    P(A.tube_path('staff', [(-0.15, -0.02, 0.02), (-0.15, -0.02, 0.6), (-0.15, -0.02, 1.08)], [0.012, 0.012, 0.011], M['dwood'], seg=6), 'weapon')
+    P(A.tube_path('crook', [(-0.15, -0.02, 1.08), (-0.15, -0.05, 1.13), (-0.15, -0.09, 1.12), (-0.15, -0.1, 1.07)], [0.011, 0.011, 0.01, 0.009], M['dwood'], seg=6), 'weapon')
+
+    def hold(k=0.0):
+        return {'arm.R': (14, 0, 6), 'weapon': (-14, 0, 0), 'arm.L': (8, 0, 4)}
+
+    def walk(k):
+        return merge(walk_base(k, arms=6), hold(), {'weapon': (-14 + 6 * S(k * TAU), 0, 0)})
+
+    def attack(k):
+        # raise the staff and the free hand and sway, chanting
+        sway = S(k * TAU)
+        up = min(1.0, k / 0.2) if k < 0.8 else (1 - (k - 0.8) / 0.2) * 0.4 + 0.6
+        return {'arm.R': (14 + 100 * up, 0, 10 + 6 * sway), 'weapon': (-14 - 100 * up, 0, 0), 'arm.L': (8 + 120 * up, 0, 18 + 8 * sway),
+                'spine': (-6 * up, 6 * sway, 0), 'head': (-12 * up, 0, 0)}
+
+    def idle(k):
+        return merge(idle_base(k), hold())
+    return {'walk': (22, 8, walk), 'attack': (24, 12, attack), 'idle': (72, 4, idle)}
+
+
+BUILDERS = {'villager': villager, 'villager_b': villager_b, 'villager_f': villager_f, 'militia': militia, 'men_at_arms': men_at_arms,
+            'spearman': spearman, 'archer': archer, 'skirmisher': skirmisher, 'monk': monk}
 
 
 def build(name):

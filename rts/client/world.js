@@ -4,7 +4,7 @@
 
 import { generateMap } from '../shared/map.js';
 import { typeKind, defOf, BUILDINGS, TICK_RATE, SNAP_EVERY } from '../shared/defs.js';
-import { T_FREE, T_WATER, T_RES, T_BUILD, T_FARM } from '../shared/sim.js';
+import { T_FREE, T_WATER, T_RES, T_BUILD, T_FARM, placeable } from '../shared/sim.js';
 
 const DELAY = SNAP_EVERY + 0.6; // ticks behind the newest snapshot that we draw (plus jitter)
 const TURN = 11; // radians per second a unit can turn on screen
@@ -81,7 +81,7 @@ export class World {
           if (h.length > 8) h.splice(0, h.length - 8);
         }
         Object.assign(e, o);
-        if (e.kind === 'unit') { e.q = o.q || null; e.ex = o.ex || 0; } // absent = cleared
+        if (e.kind === 'unit') { e.q = o.q || null; e.ex = o.ex || 0; e.fa = o.fa || 0; } // absent = cleared
         this.emit('change', e);
       }
     }
@@ -90,7 +90,7 @@ export class World {
       const e = this.ents.get(id);
       if (!e) continue;
       e.inside = inside.has(id); // went into a building rather than died
-      if (e.kind !== 'unit') this.mark(e, T_FREE);
+      if (e.kind !== 'unit') this.mark(e, null); // back to bare land or water
       this.ents.delete(id);
       this.emit('remove', e);
     }
@@ -101,7 +101,10 @@ export class World {
   mark(e, code) {
     for (let z = e.tz; z < e.tz + e.size; z++)
       for (let x = e.tx; x < e.tx + e.size; x++) {
-        if (x >= 0 && z >= 0 && x < this.size && z < this.size) this.grid[z * this.size + x] = code;
+        if (x >= 0 && z >= 0 && x < this.size && z < this.size) {
+          const i = z * this.size + x;
+          this.grid[i] = code ?? (this.map.tiles[i] ? T_WATER : T_FREE);
+        }
       }
   }
 
@@ -144,13 +147,12 @@ export class World {
   }
 
   canPlace(type, tx, tz) {
+    if (!placeable(this.grid, this.size, type, tx, tz)) return false;
     const size = BUILDINGS[type].size;
-    for (let z = tz; z < tz + size; z++)
-      for (let x = tx; x < tx + size; x++) {
-        if (x < 0 || z < 0 || x >= this.size || z >= this.size) return false;
-        if (this.grid[z * this.size + x] !== T_FREE) return false;
-        if (!this.revealAll && this.fog[z * this.size + x] === 0) return false;
-      }
+    if (!this.revealAll) {
+      for (let z = tz; z < tz + size; z++)
+        for (let x = tx; x < tx + size; x++) if (this.fog[z * this.size + x] === 0) return false;
+    }
     return true;
   }
 

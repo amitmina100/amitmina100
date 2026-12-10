@@ -14,6 +14,32 @@ export const T_FREE = 0, T_WATER = 1, T_RES = 2, T_BUILD = 3, T_FARM = 4;
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const isAnimal = (e) => e.kind === 'unit' && !!UNITS[e.type].animal;
+const isNaval = (e) => e.kind === 'unit' && !!UNITS[e.type].naval;
+const MONK_REST = 40; // seconds a monk needs between conversions
+const HEAL_RANGE = 4, HEAL_RATE = 1.2; // hit points a second
+
+// Can a building of this type stand here? Shared by the server and the client's placement preview.
+// A Dock goes on open water touching the shore; everything else on free land.
+export function placeable(grid, S, type, tx, tz) {
+  const def = BUILDINGS[type], size = def.size;
+  const want = def.dock ? T_WATER : T_FREE;
+  for (let z = tz; z < tz + size; z++)
+    for (let x = tx; x < tx + size; x++) {
+      if (x < 0 || z < 0 || x >= S || z >= S || grid[z * S + x] !== want) return false;
+    }
+  if (!def.dock) return true;
+  let land = 0, water = 0;
+  for (let z = tz - 1; z <= tz + size; z++)
+    for (let x = tx - 1; x <= tx + size; x++) {
+      if (x >= tx && x < tx + size && z >= tz && z < tz + size) continue;
+      if ((x < tx || x >= tx + size) && (z < tz || z >= tz + size)) continue; // corners don't count
+      if (x < 0 || z < 0 || x >= S || z >= S) continue;
+      const c = grid[z * S + x];
+      if (c === T_FREE) land++;
+      else if (c === T_WATER) water++;
+    }
+  return land >= 2 && water >= 2;
+}
 const EX = 4; // tiles per explore cell
 const MAX_WP = 40; // queued waypoints per unit
 
@@ -26,6 +52,7 @@ export class Sim {
     this.occ = new Int32Array(S * S);
     for (let i = 0; i < S * S; i++) this.grid[i] = this.map.tiles[i] ? T_WATER : T_FREE;
     this.pf = new PathFinder(S, (x, z) => this.passableTile(x, z));
+    this.pfw = new PathFinder(S, (x, z) => this.waterTile(x, z)); // ships
 
     this.ents = new Map();
     this.resources = new Map();
@@ -82,25 +109,26 @@ export class Sim {
     return c === T_FREE || c === T_FARM;
   }
   passableAt(x, z) { return this.passableTile(Math.floor(x), Math.floor(z)); }
+  waterTile(x, z) { return this.inBounds(x, z) && this.grid[z * this.size + x] === T_WATER; }
+  // per unit: ships keep to open water, everyone else to land
+  pfOf(u) { return isNaval(u) ? this.pfw : this.pf; }
+  tileOk(u) { return isNaval(u) ? (x, z) => this.waterTile(x, z) : (x, z) => this.passableTile(x, z); }
+  canStand(u, x, z) { return isNaval(u) ? this.waterTile(Math.floor(x), Math.floor(z)) : this.passableAt(x, z); }
+  invalidatePaths() { this.pf.invalidate(); this.pfw.invalidate(); }
+  // what lies under a tile once a building or resource on it is gone
+  bareTile(i) { return this.map.tiles[i] ? T_WATER : T_FREE; }
 
-  canPlace(type, tx, tz) {
-    const size = BUILDINGS[type].size;
-    for (let z = tz; z < tz + size; z++)
-      for (let x = tx; x < tx + size; x++) {
-        if (!this.inBounds(x, z) || this.grid[z * this.size + x] !== T_FREE) return false;
-      }
-    return true;
-  }
+  canPlace(type, tx, tz) { return placeable(this.grid, this.size, type, tx, tz); }
 
-  nearestFree(x, z, maxR = 12) {
+  nearestFree(x, z, maxR = 12, ok = (a, b) => this.passableTile(a, b)) {
     const cx = Math.floor(x), cz = Math.floor(z);
-    if (this.passableTile(cx, cz)) return [x, z];
+    if (ok(cx, cz)) return [x, z];
     for (let r = 1; r <= maxR; r++) {
       let best = null, bd = Infinity;
       for (let dz = -r; dz <= r; dz++)
         for (let dx = -r; dx <= r; dx++) {
           if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-          if (!this.passableTile(cx + dx, cz + dz)) continue;
+          if (!ok(cx + dx, cz + dz)) continue;
           const d = dx * dx + dz * dz;
           if (d < bd) { bd = d; best = [cx + dx + 0.5, cz + dz + 0.5]; }
         }
@@ -131,7 +159,7 @@ export class Sim {
     this.resources.set(e.id, e);
     const i = tz * this.size + tx;
     this.grid[i] = T_RES; this.occ[i] = e.id;
-    this.pf.invalidate();
+    this.invalidatePaths();
     return e;
   }
 
@@ -150,13 +178,13 @@ export class Sim {
         const i = z * this.size + x;
         this.grid[i] = code; this.occ[i] = e.id;
       }
-    this.pf.invalidate();
+    this.invalidatePaths();
     if (!def.farm) {
       // push any units standing on the footprint out of the way
       for (const u of this.ents.values()) {
         if (u.kind !== 'unit') continue;
         if (u.x > tx - 0.2 && u.x < tx + def.size + 0.2 && u.z > tz - 0.2 && u.z < tz + def.size + 0.2) {
-          const [nx, nz] = this.nearestFree(u.x, u.z);
+          const [nx, nz] = this.nearestFree(u.x, u.z, 12, this.tileOk(u));
           u.x = nx; u.z = nz; u.path = null;
         }
       }
@@ -172,6 +200,7 @@ export class Sim {
       angle: Math.PI * 0.25, order: { type: 'idle' }, path: null, pi: 0, cd: 0,
       carry: '', carryAmt: 0, anim: 'i', stuck: 0, px: x, pz: z, pathTick: -999,
     };
+    if (def.monk) e.faith = 1;
     this.ents.set(e.id, e);
     return e;
   }
@@ -186,9 +215,9 @@ export class Sim {
       for (let z = e.tz; z < e.tz + e.size; z++)
         for (let x = e.tx; x < e.tx + e.size; x++) {
           const i = z * this.size + x;
-          if (this.occ[i] === e.id) { this.grid[i] = T_FREE; this.occ[i] = 0; }
+          if (this.occ[i] === e.id) { this.grid[i] = this.bareTile(i); this.occ[i] = 0; }
         }
-      this.pf.invalidate();
+      this.invalidatePaths();
     }
   }
 
@@ -199,7 +228,10 @@ export class Sim {
     if (u.type === 'villager' && this.hasTech(u.owner, 'wheelbarrow')) s *= 1.1;
     return s;
   }
-  carryCap(u) { return UNITS.villager.carry + (this.hasTech(u.owner, 'wheelbarrow') ? 3 : 0); }
+  carryCap(u) {
+    if (u.type !== 'villager') return UNITS[u.type].carry || 10;
+    return UNITS.villager.carry + (this.hasTech(u.owner, 'wheelbarrow') ? 3 : 0);
+  }
   // +1 attack and range for archers and towers per archery upgrade
   archery(owner) { return ['fletching', 'bodkin_arrow', 'bracer'].filter((t) => this.hasTech(owner, t)).length; }
   attackOf(u) {
@@ -214,7 +246,7 @@ export class Sim {
   }
   rangeOf(u) {
     const def = UNITS[u.type];
-    return def.range + (def.ranged ? this.archery(u.owner) : 0);
+    return def.range + (def.ranged && def.cls.includes('archer') ? this.archery(u.owner) : 0);
   }
   // armour from Chain Mail (infantry) and Barding (cavalry), against melee and arrows alike
   armorBonus(t) {
@@ -224,7 +256,7 @@ export class Sim {
       (cls.includes('cavalry') && this.hasTech(t.owner, 'barding') ? 1 : 0);
   }
   gatherRate(u, res, farm, hunt) {
-    let r = farm ? GATHER_RATE.farm : hunt ? GATHER_RATE.hunt : GATHER_RATE[res];
+    let r = farm ? GATHER_RATE.farm : hunt ? GATHER_RATE.hunt : isNaval(u) ? GATHER_RATE.fish : GATHER_RATE[res];
     if (res === 'wood' && this.hasTech(u.owner, 'double_axe')) r *= 1.2;
     if (res === 'food' && this.hasTech(u.owner, 'crop_rotation')) r *= 1.2;
     if ((res === 'gold' || res === 'stone') && this.hasTech(u.owner, 'gold_mining')) r *= 1.2;
@@ -256,7 +288,7 @@ export class Sim {
       }
       case 'explore':
         for (const u of own(c.ids)) {
-          if (isAnimal(u) || u.type === 'villager') continue;
+          if (isAnimal(u) || u.type === 'villager' || isNaval(u) || UNITS[u.type].monk) continue;
           u.order = { type: 'explore' }; u.path = null; u.stuck = 0;
         }
         break;
@@ -334,7 +366,10 @@ export class Sim {
       case 'garrison': {
         const b = this.ents.get(c.target);
         if (!b || b.owner !== pid || !this.canHold(b)) break;
-        for (const u of own(c.ids)) { if (!isAnimal(u)) { u.order = { type: 'garrison', target: b.id }; u.path = null; u.stuck = 0; } }
+        for (const u of own(c.ids)) {
+          if (isAnimal(u) || isNaval(u) || UNITS[u.type].cls.includes('siege')) continue;
+          u.order = { type: 'garrison', target: b.id }; u.path = null; u.stuck = 0;
+        }
         break;
       }
       case 'ungarrison': {
@@ -462,7 +497,7 @@ export class Sim {
 
   moveGroup(us, x, z, amove) {
     for (const [u, dx, dz] of this.slots(us, x, z, false)) {
-      u.order = { type: 'move', x: dx, z: dz, amove };
+      u.order = { type: 'move', x: dx, z: dz, amove: amove && this.fights(u) };
       u.stuck = 0;
       this.pathToPoint(u, dx, dz);
     }
@@ -502,7 +537,7 @@ export class Sim {
       let dx = x + rx * ox + fx * oz, dz = z + rz * ox + fz * oz;
       dx = Math.max(0.5, Math.min(this.size - 0.5, dx));
       dz = Math.max(0.5, Math.min(this.size - 0.5, dz));
-      [dx, dz] = this.nearestFree(dx, dz);
+      [dx, dz] = this.nearestFree(dx, dz, 12, this.tileOk(u));
       return [u, dx, dz];
     });
   }
@@ -570,9 +605,29 @@ export class Sim {
   orderTarget(u, t) {
     u.stuck = 0; u.path = null;
     const isVil = u.type === 'villager';
+    const def = UNITS[u.type];
     if (isAnimal(u)) { this.moveGroup([u], t.x, t.z, false); return; }
+    if (isNaval(u)) {
+      // fishing ships: fish, or their own dock to unload
+      if (t.kind === 'resource' && RESOURCES[t.type].water) { u.order = { type: 'gather', target: t.id, res: 'food', lx: t.x, lz: t.z, skip: [] }; return; }
+      if (t.kind === 'building' && t.owner === u.owner && BUILDINGS[t.type].dock && u.carryAmt > 0) {
+        u.order = { type: 'gather', target: 0, res: 'food', phase: 'return', drop: t.id, idleAfter: true, lx: u.x, lz: u.z, skip: [] };
+        return;
+      }
+      this.moveGroup([u], t.x, t.z, false);
+      return;
+    }
+    if (def.monk) {
+      // monks heal their own side and convert the enemy's units (not buildings)
+      if (t.kind === 'unit' && !isAnimal(t) && t.owner === u.owner && t !== u) { u.order = { type: 'heal', target: t.id }; return; }
+      if (t.kind === 'unit' && !isAnimal(t) && t.owner >= 0 && t.owner !== u.owner) { u.order = { type: 'convert', target: t.id }; return; }
+      this.moveGroup([u], t.x, t.z, false);
+      return;
+    }
+    if (def.buildingsOnly && (t.kind !== 'building' || t.owner === u.owner || t.owner < 0)) { this.moveGroup([u], t.x, t.z, false); return; }
     if (isAnimal(t)) {
       if (isVil) { u.order = { type: 'hunt', target: t.id }; return; }
+      if (!def.atk) { this.moveGroup([u], t.x, t.z, false); return; }
       if (t.owner === u.owner) { this.moveGroup([u], t.x, t.z, false); return; }
       u.order = { type: 'attack', target: t.id };
       return;
@@ -582,7 +637,7 @@ export class Sim {
       return;
     }
     if (t.kind === 'resource') {
-      if (isVil) { u.order = { type: 'gather', target: t.id, res: RESOURCES[t.type].res, lx: t.x, lz: t.z, skip: [] }; return; }
+      if (isVil && !RESOURCES[t.type].water) { u.order = { type: 'gather', target: t.id, res: RESOURCES[t.type].res, lx: t.x, lz: t.z, skip: [] }; return; }
       this.moveGroup([u], t.x, t.z, false);
       return;
     }
@@ -598,24 +653,36 @@ export class Sim {
       this.moveGroup([u], t.x, t.z, false);
       return;
     }
-    if (t.owner >= 0) { u.order = { type: 'attack', target: t.id }; return; }
+    if (t.owner >= 0 && def.atk) { u.order = { type: 'attack', target: t.id }; return; }
     this.moveGroup([u], t.x, t.z, false);
+  }
+
+  // Can this unit fight at all (monks and fishing ships cannot)?
+  fights(u) { return UNITS[u.type].atk > 0 && !isAnimal(u); }
+  // Can attacker a hit target t: rams only hit buildings, and only ranged units reach ships.
+  canHit(a, t) {
+    const d = UNITS[a.type];
+    if (!d || !d.atk) return false;
+    if (d.buildingsOnly) return t.kind === 'building';
+    if (isNaval(t) && !d.ranged) return false;
+    return true;
   }
 
   // ---------- movement ----------
   pathToPoint(u, x, z) {
     u.pi = 0; u.pathTick = this.tickN;
-    if (Math.hypot(x - u.x, z - u.z) < 14 && this.pf.lineClear(u.x, u.z, x, z)) { u.path = [[x, z]]; return; }
+    const pf = this.pfOf(u);
+    if (Math.hypot(x - u.x, z - u.z) < 14 && pf.lineClear(u.x, u.z, x, z)) { u.path = [[x, z]]; return; }
     // a spot we cannot reach (an island, inside a wood, a walled-in corner): head for the
     // nearest reachable tile instead of searching the whole map for it
-    const home = this.pf.region(Math.floor(u.x), Math.floor(u.z));
-    if (home > 0 && this.pf.region(Math.floor(x), Math.floor(z)) !== home) {
-      const alt = this.pf.nearestIn(home, x, z);
+    const home = pf.region(Math.floor(u.x), Math.floor(u.z));
+    if (home > 0 && pf.region(Math.floor(x), Math.floor(z)) !== home) {
+      const alt = pf.nearestIn(home, x, z);
       if (alt) { x = alt[0]; z = alt[1]; }
     }
     const tx = Math.floor(x), tz = Math.floor(z);
-    const r = this.pf.find(u.x, u.z, (cx, cz) => cx === tx && cz === tz, x, z);
-    const p = this.pf.smooth(u.x, u.z, r.path);
+    const r = pf.find(u.x, u.z, (cx, cz) => cx === tx && cz === tz, x, z);
+    const p = pf.smooth(u.x, u.z, r.path);
     if (r.complete) { if (p.length) p[p.length - 1] = [x, z]; else p.push([x, z]); }
     u.path = p;
   }
@@ -628,29 +695,31 @@ export class Sim {
       u.path = []; u.stuck++;
       return;
     }
-    const r = this.pf.find(u.x, u.z, goal, t.x, t.z);
-    u.path = this.pf.smooth(u.x, u.z, r.path);
+    const pf = this.pfOf(u);
+    const r = pf.find(u.x, u.z, goal, t.x, t.z);
+    u.path = pf.smooth(u.x, u.z, r.path);
   }
 
   // Is any tile within reach of t in the same region as u?
   reachable(u, t, reach) {
-    const home = this.pf.region(Math.floor(u.x), Math.floor(u.z));
+    const pf = this.pfOf(u);
+    const home = pf.region(Math.floor(u.x), Math.floor(u.z));
     if (home <= 0) return true; // standing somewhere odd: let the search sort it out
     const r = Math.ceil(reach + 0.6);
     const x0 = t.kind === 'unit' ? Math.floor(t.x) : t.tx, z0 = t.kind === 'unit' ? Math.floor(t.z) : t.tz;
     const sz = t.kind === 'unit' ? 1 : t.size;
     for (let z = z0 - r; z < z0 + sz + r; z++)
       for (let x = x0 - r; x < x0 + sz + r; x++) {
-        if (this.pf.region(x, z) !== home) continue;
+        if (pf.region(x, z) !== home) continue;
         if (this.distToEnt(x + 0.5, z + 0.5, t) <= reach + 0.55) return true;
       }
     return false;
   }
 
   tryMove(u, nx, nz) {
-    if (this.passableAt(nx, nz)) { u.x = nx; u.z = nz; return; }
-    if (this.passableAt(nx, u.z)) { u.x = nx; return; }
-    if (this.passableAt(u.x, nz)) { u.z = nz; }
+    if (this.canStand(u, nx, nz)) { u.x = nx; u.z = nz; return; }
+    if (this.canStand(u, nx, u.z)) { u.x = nx; return; }
+    if (this.canStand(u, u.x, nz)) { u.z = nz; }
   }
 
   moveToward(u, x, z, speed) {
@@ -669,7 +738,7 @@ export class Sim {
     // look ahead: if the corner after this one is already in plain view, skip this one
     if (!last && (this.tickN + u.id) % 5 === 0) {
       const [nx, nz] = u.path[u.pi + 1];
-      if (this.pf.lineClear(u.x, u.z, nx, nz)) u.pi++;
+      if (this.pfOf(u).lineClear(u.x, u.z, nx, nz)) u.pi++;
     }
     const [wx, wz] = u.path[u.pi];
     // round the corners: move on to the next leg a little before reaching a turning point
@@ -693,7 +762,7 @@ export class Sim {
     const speed = this.speed(u);
     u.anim = 'w';
     const [cx, cz] = this.closestPoint(u.x, u.z, t);
-    if (Math.hypot(cx - u.x, cz - u.z) < 4 && this.pf.lineClear(u.x, u.z, cx, cz)) {
+    if (Math.hypot(cx - u.x, cz - u.z) < 4 && this.pfOf(u).lineClear(u.x, u.z, cx, cz)) {
       u.path = null;
       this.moveToward(u, cx, cz, speed);
     } else {
@@ -731,8 +800,11 @@ export class Sim {
   findEnemy(src, radius, includeBuildings) {
     let best = null, bd = Infinity;
     const owner = src.owner;
-    this.unitsNear(src.x, src.z, radius + 1, (u) => {
+    const sd = src.kind === 'unit' ? UNITS[src.type] : null;
+    if (sd && sd.buildingsOnly) includeBuildings = true;
+    if (!sd || !sd.buildingsOnly) this.unitsNear(src.x, src.z, radius + 1, (u) => {
       if (u.owner === owner || u.hp <= 0) return;
+      if (sd && sd.atk && !this.canHit(src, u)) return;
       // animals are only fought when they attack (a boar chasing a hunter)
       if ((u.owner < 0 || isAnimal(u)) && !(isAnimal(u) && u.order.type === 'attack')) return;
       let d = this.distToEnt(src.x, src.z, u);
@@ -752,7 +824,8 @@ export class Sim {
 
   findResource(u, res, farm, x, z, radius, skip = []) {
     let best = null, bd = Infinity;
-    if (farm || res === 'food') {
+    const water = isNaval(u);
+    if (!water && (farm || res === 'food')) {
       for (const b of this.buildings) {
         if (b.owner !== u.owner || !BUILDINGS[b.type].farm || b.built < 1 || b.food <= 0) continue;
         if (b.farmer && b.farmer !== u.id && this.tickN - b.farmerTick < 40) continue;
@@ -762,7 +835,7 @@ export class Sim {
       if (farm && best) return best;
     }
     for (const r of this.resources.values()) {
-      if (RESOURCES[r.type].res !== res || skip.includes(r.id)) continue;
+      if (RESOURCES[r.type].res !== res || skip.includes(r.id) || !!RESOURCES[r.type].water !== water) continue;
       const d = Math.hypot(r.x - x, r.z - z);
       if (d <= radius && d < bd && this.reachable(u, r, 0.75)) { bd = d; best = r; }
     }
@@ -774,7 +847,7 @@ export class Sim {
     for (const b of this.buildings) {
       if (b.owner !== u.owner || b.built < 1) continue;
       const drop = BUILDINGS[b.type].drop;
-      if (!drop || !drop.includes(res)) continue;
+      if (!drop || !drop.includes(res) || !!BUILDINGS[b.type].dock !== isNaval(u)) continue; // ships unload at docks only
       const d = this.distToEnt(u.x, u.z, b);
       if (d < bd) { bd = d; best = b; }
     }
@@ -783,6 +856,14 @@ export class Sim {
 
   // ---------- combat ----------
   strike(src, t, atk, ranged, bonus) {
+    const sd = src.kind === 'unit' ? UNITS[src.type] : null;
+    if (sd && sd.splash) {
+      // a stone lobbed at where the target stands now: it hits whatever is there when it lands
+      const d = Math.hypot(t.x - src.x, t.z - src.z);
+      this.projectiles.push({ owner: src.owner, src: src.id, target: t.id, x: t.x, z: t.z, splash: sd.splash, atk, bonus, time: d / 9 + 0.1 });
+      this.events.push({ e: 'shot', a: src.id, b: t.id, k: 'rock', x: r2(t.x), z: r2(t.z) });
+      return;
+    }
     if (ranged) {
       const d = Math.hypot(t.x - src.x, t.z - src.z);
       this.projectiles.push({ owner: src.owner, src: src.id, target: t.id, atk, bonus, time: d / 16 + 0.05 });
@@ -791,6 +872,20 @@ export class Sim {
       this.damage(src.owner, src.id, t, atk, false, bonus);
       this.events.push({ e: 'hit', a: src.id, b: t.id });
     }
+  }
+
+  // A mangonel stone landing: full damage at the centre, less towards the edge, to every enemy
+  // unit and building it touches (it counts as a melee blow, so arrow padding does not help).
+  blast(pr) {
+    const r = pr.splash;
+    const hit = (t, d) => {
+      if (t.hp <= 0 || t.owner === pr.owner || d > r) return;
+      if (t.owner < 0 && !isAnimal(t)) return;
+      this.damage(pr.owner, pr.src, t, pr.atk * (1 - 0.5 * d / r), false, pr.bonus);
+    };
+    this.unitsNear(pr.x, pr.z, r + 1, (u) => hit(u, Math.max(0, Math.hypot(u.x - pr.x, u.z - pr.z) - UNITS[u.type].radius)));
+    for (const b of this.buildings) hit(b, this.distToEnt(pr.x, pr.z, b));
+    this.events.push({ e: 'blast', x: r2(pr.x), z: r2(pr.z) });
   }
 
   damage(owner, srcId, t, atk, ranged, bonus) {
@@ -825,7 +920,7 @@ export class Sim {
     // retaliate
     if (t.kind === 'unit' && t.hp > 0 && t.order.type === 'idle' && t.type !== 'villager') {
       const src = this.ents.get(srcId);
-      if (src && src.owner !== t.owner) t.order = { type: 'attack', target: src.id, auto: true, ox: t.x, oz: t.z };
+      if (src && src.owner !== t.owner && src.kind === 'unit' && this.canHit(t, src)) t.order = { type: 'attack', target: src.id, auto: true, ox: t.x, oz: t.z };
     }
   }
 
@@ -833,11 +928,15 @@ export class Sim {
   updateUnit(u) {
     if (u.cd > 0) u.cd -= DT;
     u.anim = 'i';
-    if (UNITS[u.type].animal === 'herd' && (this.tickN + u.id) % 10 === 0) this.herd(u);
+    const def = UNITS[u.type];
+    if (def.animal === 'herd' && (this.tickN + u.id) % 10 === 0) this.herd(u);
+    if (def.monk && u.faith < 1) u.faith = Math.min(1, u.faith + DT / MONK_REST);
     const o = u.order;
     switch (o.type) {
       case 'idle':
         if (isAnimal(u)) { this.animalIdle(u); break; }
+        if (def.monk) { if ((this.tickN + u.id) % 10 === 0) this.monkLook(u); break; }
+        if (!this.fights(u)) break;
         if (u.type !== 'villager' && (this.tickN + u.id) % 6 === 0) {
           const en = this.findEnemy(u, UNITS[u.type].los, false);
           if (en) u.order = { type: 'attack', target: en.id, auto: true, ox: u.x, oz: u.z };
@@ -864,14 +963,76 @@ export class Sim {
       case 'build': this.doBuild(u); break;
       case 'garrison': this.doGarrison(u); break;
       case 'explore': this.doExplore(u); break;
+      case 'heal': this.doHeal(u); break;
+      case 'convert': this.doConvert(u); break;
     }
+  }
+
+  // ---------- monks ----------
+  canHeal(t) { return t.kind === 'unit' && !isAnimal(t) && !isNaval(t) && !UNITS[t.type].cls.includes('siege'); }
+
+  // An idle monk converts enemy units that come within range once rested, and otherwise looks
+  // after hurt units of its own side nearby.
+  monkLook(u) {
+    if (u.faith >= 1) {
+      const en = this.findEnemy(u, UNITS[u.type].range, false);
+      if (en && !isNaval(en)) { u.order = { type: 'convert', target: en.id, auto: true }; u.path = null; u.stuck = 0; return; }
+    }
+    let best = null, bd = Infinity;
+    this.unitsNear(u.x, u.z, UNITS[u.type].los, (t) => {
+      if (t === u || t.owner !== u.owner || t.hp <= 0 || t.hp >= t.maxHp || !this.canHeal(t)) return;
+      const d = Math.hypot(t.x - u.x, t.z - u.z);
+      if (d <= UNITS[u.type].los && d < bd) { bd = d; best = t; }
+    });
+    if (best) { u.order = { type: 'heal', target: best.id, auto: true }; u.path = null; u.stuck = 0; }
+  }
+
+  doHeal(u) {
+    const t = this.ents.get(u.order.target);
+    if (!t || t.hp <= 0 || t.owner !== u.owner || !this.canHeal(t) || t.hp >= t.maxHp) {
+      u.order = { type: 'idle' }; u.path = null;
+      if (t && t.hp >= t.maxHp) this.monkLook(u); // on to the next patient
+      return;
+    }
+    if (this.approach(u, t, HEAL_RANGE)) {
+      u.path = null; u.stuck = 0; u.anim = 'a';
+      u.angle = Math.atan2(t.x - u.x, t.z - u.z);
+      t.hp = Math.min(t.maxHp, t.hp + HEAL_RATE * DT);
+    } else if (u.stuck >= 4) { u.order = { type: 'idle' }; u.path = null; }
+  }
+
+  // Preach to an enemy unit until it changes sides. It takes 4 to 10 seconds in range, then the
+  // monk must rest before it can convert again.
+  doConvert(u) {
+    const o = u.order;
+    const t = this.ents.get(o.target);
+    if (!t || t.hp <= 0 || t.owner === u.owner || t.owner < 0) { u.order = { type: 'idle' }; u.path = null; return; }
+    if (!this.approach(u, t, UNITS[u.type].range)) {
+      if (u.stuck >= 4) { u.order = { type: 'idle' }; u.path = null; }
+      return;
+    }
+    u.path = null; u.stuck = 0;
+    u.angle = Math.atan2(t.x - u.x, t.z - u.z);
+    if (u.faith < 1) return; // resting: wait in range
+    u.anim = 'a';
+    if (o.need === undefined) { o.need = 4 + ((u.id * 7919 + t.id * 104729 + this.tickN) % 1000) / 1000 * 6; o.prog = 0; }
+    o.prog += DT;
+    if (o.prog < o.need) return;
+    const from = t.owner;
+    t.owner = u.owner;
+    t.order = { type: 'idle' }; t.path = null; t.wp = null;
+    if (t.inside) t.inside = 0;
+    this.lastSig.delete(t.id);
+    u.faith = 0;
+    u.order = { type: 'idle' };
+    this.events.push({ e: 'convert', i: t.id, o: u.owner, from, t: t.type, m: u.id });
   }
 
   doAttack(u) {
     const o = u.order;
     const def = UNITS[u.type];
     const t = this.ents.get(o.target);
-    if (!t || t.hp <= 0 || t.owner === u.owner) {
+    if (!t || t.hp <= 0 || t.owner === u.owner || !this.canHit(u, t)) {
       if (o.amove || o.auto) {
         const en = this.findEnemy(u, def.los, !!o.amove);
         if (en) { o.target = en.id; u.path = null; return; }
@@ -885,6 +1046,16 @@ export class Sim {
       u.order = { type: 'move', x: o.ox, z: o.oz }; u.path = null; return;
     }
     const reach = this.rangeOf(u) + def.radius;
+    if (def.minRange && this.distToEnt(u.x, u.z, t) < def.minRange) {
+      // too close for the mangonel: roll back out
+      const dx = u.x - t.x, dz = u.z - t.z, d = Math.hypot(dx, dz) || 1;
+      u.anim = 'w'; u.path = null;
+      this.moveToward(u, u.x + dx / d, u.z + dz / d, this.speed(u));
+      u.angle = Math.atan2(-dx, -dz);
+      this.trackStuck(u);
+      if (u.stuck >= 3) { u.order = { type: 'idle' }; u.stuck = 0; }
+      return;
+    }
     if (this.approach(u, t, reach)) {
       u.path = null; u.stuck = 0;
       u.angle = Math.atan2(t.x - u.x, t.z - u.z);
@@ -900,7 +1071,7 @@ export class Sim {
 
   doGather(u) {
     const o = u.order;
-    const def = UNITS.villager;
+    const def = UNITS[u.type];
     const reach = def.radius + 0.45;
     if (o.phase === 'return') {
       const ds = (o.drop && this.ents.get(o.drop)) || this.findDropsite(u, u.carry);
@@ -943,7 +1114,7 @@ export class Sim {
       }
     }
     if (!t || (t.kind === 'resource' && t.amount <= 0) || (t.kind === 'building' && (t.hp <= 0 || t.food <= 0 || t.owner !== u.owner))) {
-      const nt = this.findResource(u, o.res, o.farm, o.lx, o.lz, o.farm ? 12 : 9, o.skip);
+      const nt = this.findResource(u, o.res, o.farm, o.lx, o.lz, o.farm ? 12 : isNaval(u) ? 20 : 9, o.skip);
       if (nt) { o.target = nt.id; t = nt; u.path = null; u.stuck = 0; o.farm = nt.kind === 'building'; }
       else {
         if (u.carryAmt > 0) { o.phase = 'return'; o.idleAfter = true; return; }
@@ -1103,7 +1274,7 @@ export class Sim {
 
   // ---------- buildings ----------
   spawnFrom(b, type, toward) {
-    const best = this.exitSpot(b, toward || b.rally);
+    const best = this.exitSpot(b, toward || b.rally, !!UNITS[type].naval);
     const u = this.spawnUnit(b.owner, type, best[0], best[1]);
     this.units.push(u);
     if (b.rally) {
@@ -1115,20 +1286,21 @@ export class Sim {
   }
 
   // A free tile just outside a building, toward a point, avoiding crowds.
-  exitSpot(b, toward) {
+  exitSpot(b, toward, water = false) {
     const tgt = toward || { x: this.size / 2, z: this.size / 2 };
+    const ok = water ? (x, z) => this.waterTile(x, z) : (x, z) => this.passableTile(x, z);
     let best = null, bd = Infinity;
     const x0 = b.tx - 1, z0 = b.tz - 1, x1 = b.tx + b.size, z1 = b.tz + b.size;
     for (let z = z0; z <= z1; z++)
       for (let x = x0; x <= x1; x++) {
         if (x > x0 && x < x1 && z > z0 && z < z1) continue;
-        if (!this.passableTile(x, z)) continue;
+        if (!ok(x, z)) continue;
         let crowd = 0;
         for (const u of this.units) if (Math.abs(u.x - x - 0.5) < 0.6 && Math.abs(u.z - z - 0.5) < 0.6) crowd++;
         const d = Math.hypot(x + 0.5 - tgt.x, z + 0.5 - tgt.z) + crowd * 1.5;
         if (d < bd) { bd = d; best = [x + 0.5, z + 0.5]; }
       }
-    if (!best) best = this.nearestFree(b.x, b.z + b.size);
+    if (!best) best = this.nearestFree(b.x, b.z + b.size, 12, ok);
     return best;
   }
 
@@ -1213,8 +1385,11 @@ export class Sim {
       const pr = this.projectiles[i];
       pr.time -= DT;
       if (pr.time <= 0) {
-        const t = this.ents.get(pr.target);
-        if (t) this.damage(pr.owner, pr.src, t, pr.atk, true, pr.bonus);
+        if (pr.splash) this.blast(pr);
+        else {
+          const t = this.ents.get(pr.target);
+          if (t) this.damage(pr.owner, pr.src, t, pr.atk, true, pr.bonus);
+        }
         this.projectiles.splice(i, 1);
       }
     }
@@ -1256,7 +1431,7 @@ export class Sim {
       if (a.hp <= 0) continue;
       const ra = UNITS[a.type].radius;
       this.unitsNear(a.x, a.z, 1.2, (b) => {
-        if (b.id <= a.id || b.hp <= 0) return;
+        if (b.id <= a.id || b.hp <= 0 || isNaval(a) !== isNaval(b)) return;
         const rb = UNITS[b.type].radius;
         let dx = b.x - a.x, dz = b.z - a.z;
         let d = Math.hypot(dx, dz);
@@ -1313,6 +1488,7 @@ export class Sim {
   workKind(o) {
     if (o.farm) return 'farm';
     if (o.hunt) return 'meat';
+    if (o.res === 'food' && !o.farm && o.target && RESOURCES[this.ents.get(o.target)?.type]?.water) return 'fish';
     if (o.res === 'food') return 'berry';
     return o.res;
   }
@@ -1323,6 +1499,7 @@ export class Sim {
       if (e.anim === 'g' && e.order.type === 'gather') o.w = this.workKind(e.order); // for gathering sounds
       if (e.wp && e.wp.length && e.order.type === 'move') o.q = [[r2(e.order.x), r2(e.order.z)], ...e.wp.map((w) => [r2(w[0]), r2(w[1])])]; // flags
       if (e.order.type === 'explore') o.ex = 1;
+      if (e.faith !== undefined && e.faith < 1) o.fa = Math.floor(e.faith * 100); // monk resting
       return o;
     }
     if (e.kind === 'building') {

@@ -18,7 +18,7 @@ function sections() {
   return [
     { title: 'Villager', rows: [
       [k('B'), 'Build menu'],
-      ...[...BUILD_MENU.eco, ...BUILD_MENU.mil].map(([t, key]) => [k('B', key), BUILDINGS[t].name]),
+      ...[...BUILD_MENU.eco, ...BUILD_MENU.mil, ...BUILD_MENU.more].map(([t, key]) => [k('B', key), BUILDINGS[t].name]),
       [k('Esc'), 'Back out of a build page'],
       [k('S'), 'Stop'],
       [k('Shift') + ' + click', 'Keep placing the same building'],

@@ -5,9 +5,9 @@ import { UNITS, BUILDINGS, TECHS, RESOURCES, canAfford } from './defs.js';
 
 const RATIOS = [
   { food: 0.5, wood: 0.4, gold: 0.1, stone: 0 },        // Dark Age
-  { food: 0.42, wood: 0.3, gold: 0.22, stone: 0.06 },   // Feudal Age
-  { food: 0.42, wood: 0.24, gold: 0.3, stone: 0.04 },   // Castle Age
-  { food: 0.4, wood: 0.22, gold: 0.34, stone: 0.04 },   // Imperial Age
+  { food: 0.43, wood: 0.32, gold: 0.22, stone: 0.03 },  // Feudal Age
+  { food: 0.4, wood: 0.32, gold: 0.28, stone: 0 },      // Castle Age (siege and farms eat wood)
+  { food: 0.38, wood: 0.32, gold: 0.3, stone: 0 },      // Imperial Age
 ];
 // next age: the tech, how many villagers first, and the building that must stand
 const NEXT_AGE = [['feudal_age', 18, 'barracks'], ['castle_age', 26, 'archery_range'], ['imperial_age', 30, 'stable']];
@@ -34,6 +34,7 @@ export class AI {
       mine.units.push(u);
       if (u.type === 'villager') mine.vils.push(u);
       else if (u.type === 'scout') mine.scouts = (mine.scouts || []).concat(u);
+      else if (UNITS[u.type].naval) (mine.ships ||= []).push(u);
       else mine.army.push(u);
     }
     for (const b of s.buildings) {
@@ -66,7 +67,7 @@ export class AI {
 
     // --- houses ---
     const housesBuilding = all('house').filter((b) => b.built < 1).length;
-    const prodBuildings = done('barracks').length + done('archery_range').length + done('stable').length + 1;
+    const prodBuildings = ['barracks', 'archery_range', 'stable', 'dock', 'monastery', 'siege_workshop'].reduce((n, t) => n + done(t).length, 1);
     if (p.cap < 200 && p.cap - p.pop <= 2 + prodBuildings * 1.5 && housesBuilding < (p.pop > 30 ? 2 : 1) && res.wood >= 25) {
       this.build('house', this.home.x, this.home.z, 5, mine.vils);
     }
@@ -76,6 +77,17 @@ export class AI {
     if (vilN >= 5 && !all('lumber_camp').length && res.wood >= 100) {
       const t = this.nearestRes('wood', this.home.x, this.home.z);
       if (t) this.build('lumber_camp', t.x, t.z, 2, mine.vils);
+    }
+    // a new lumber camp once the woodcutters walk far from the old ones
+    if (all('lumber_camp').length && all('lumber_camp').length < 4 && all('lumber_camp').every((b) => b.built >= 1) && res.wood >= 100 && (s.tickN / 10) % 15 === 0) {
+      const camps = all('lumber_camp');
+      const far = mine.vils.filter((v) => v.order.type === 'gather' && v.order.res === 'wood' && v.order.lx !== undefined &&
+        Math.min(...camps.map((b) => Math.hypot(b.x - v.order.lx, b.z - v.order.lz))) > 7);
+      if (far.length >= 4) {
+        const v = far[Math.floor(far.length / 2)];
+        const t = this.nearestRes('wood', v.order.lx, v.order.lz, 6);
+        if (t) this.build('lumber_camp', t.x, t.z, 2, mine.vils);
+      }
     }
     if (vilN >= 8 && !all('mill').length && res.wood >= 100) {
       const t = this.nearestRes('food', this.home.x, this.home.z);
@@ -87,6 +99,12 @@ export class AI {
     }
     if (vilN >= 12 && !all('barracks').length && res.wood >= 150) {
       this.build('barracks', this.home.x, this.home.z, 7, mine.vils);
+    }
+    // a dock on the home lake once the economy is going, for a few fishing ships
+    if (vilN >= 10 && !all('dock').length && res.wood >= 150) this.buildDock(mine.vils);
+    if (p.age >= 2) {
+      if (!all('monastery').length && all('stable').length && res.wood >= 175) this.build('monastery', this.home.x, this.home.z, 9, mine.vils);
+      else if (!all('siege_workshop').length && all('stable').length && res.wood >= 200) this.build('siege_workshop', this.home.x, this.home.z, 9, mine.vils);
     }
     if (p.age >= 1) {
       if (!all('archery_range').length && res.wood >= 175) this.build('archery_range', this.home.x, this.home.z, 8, mine.vils);
@@ -131,17 +149,41 @@ export class AI {
       tryTech('archery_range', 'bracer', 200);
     }
 
+    // --- fishing ships ---
+    for (const b of done('dock')) {
+      if (b.queue.length < 1 && (mine.ships || []).length + queued('fishing_ship') < 4 && canAfford(res, { wood: 75 + 60 })) this.cmd({ c: 'train', id: b.id, type: 'fishing_ship' });
+    }
+    for (const sh of mine.ships || []) {
+      if (sh.order.type !== 'idle') continue;
+      const f = s.findResource(sh, 'food', false, sh.x, sh.z, 40);
+      if (f) this.cmd({ c: 'target', ids: [sh.id], target: f.id });
+    }
+
     // --- military production ---
     const reserve = next && !agingUp && vilN >= next[1] - 2 && done(next[2]).length ? TECHS[next[0]].cost : {};
     const spare = (cost) => canAfford(res, Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, v + (reserve[k] || 0)])));
-    const enemyKnights = s.units.filter((u) => u.owner !== this.pid && u.type === 'knight').length;
+    const enemy = (t) => s.units.filter((u) => u.owner !== this.pid && u.owner >= 0 && u.type === t).length;
+    const have = (t) => mine.army.filter((u) => u.type === t).length + queued(t);
+    const enemyKnights = enemy('knight') + enemy('scout');
     for (const b of done('barracks')) {
       if (b.queue.length >= 2) continue;
-      const pick = enemyKnights > 2 || res.gold < 40 ? 'spearman' : (Math.random() < 0.55 ? 'swordsman' : 'spearman');
+      let pick;
+      if (p.age === 0) pick = have('militia') < 3 ? 'militia' : null; // a few guards, then save for Feudal
+      else pick = enemyKnights > 2 || res.gold < 40 ? 'spearman' : (Math.random() < 0.55 ? 'men_at_arms' : 'spearman');
+      if (pick && spare(UNITS[pick].cost)) this.cmd({ c: 'train', id: b.id, type: pick });
+    }
+    for (const b of done('archery_range')) {
+      if (b.queue.length >= 2) continue;
+      const pick = enemy('archer') > have('skirmisher') + 2 || res.gold < 60 ? 'skirmisher' : 'archer';
       if (spare(UNITS[pick].cost)) this.cmd({ c: 'train', id: b.id, type: pick });
     }
-    for (const b of done('archery_range')) if (b.queue.length < 2 && spare(UNITS.archer.cost)) this.cmd({ c: 'train', id: b.id, type: 'archer' });
     for (const b of done('stable')) if (p.age >= 2 && b.queue.length < 2 && spare(UNITS.knight.cost)) this.cmd({ c: 'train', id: b.id, type: 'knight' });
+    for (const b of done('monastery')) if (b.queue.length < 1 && have('monk') < 3 && spare(UNITS.monk.cost)) this.cmd({ c: 'train', id: b.id, type: 'monk' });
+    for (const b of done('siege_workshop')) {
+      if (b.queue.length >= 1) continue;
+      const pick = have('ram') < 2 ? 'ram' : have('mangonel') < 2 ? 'mangonel' : null;
+      if (pick && spare(UNITS[pick].cost)) this.cmd({ c: 'train', id: b.id, type: pick });
+    }
 
     // --- rebalance when one resource piles up while another runs dry ---
     if ((s.tickN / 10) % 6 === 0) {
@@ -161,7 +203,7 @@ export class AI {
     // --- defense ---
     let threat = null;
     for (const u of s.units) {
-      if (u.owner === this.pid || u.owner < 0) continue;
+      if (u.owner === this.pid || u.owner < 0 || UNITS[u.type].naval || !UNITS[u.type].atk) continue;
       for (const bt in mine.b) {
         for (const b of mine.b[bt]) {
           if (Math.hypot(u.x - b.x, u.z - b.z) < 12) { threat = u; break; }
@@ -222,7 +264,7 @@ export class AI {
   nearestRes(res, x, z, maxD = 40) {
     let best = null, bd = maxD;
     for (const r of this.sim.resources.values()) {
-      if (RESOURCES[r.type].res !== res) continue;
+      if (RESOURCES[r.type].res !== res || RESOURCES[r.type].water) continue;
       const d = Math.hypot(r.x - x, r.z - z);
       if (d < bd) { bd = d; best = r; }
     }
@@ -263,6 +305,27 @@ export class AI {
         this.cmd({ c: 'target', ids: [v.id], target: t.id });
       }
     }
+  }
+
+  // A dock on the nearest shore that fits one.
+  buildDock(vils) {
+    const s = this.sim;
+    if (!vils.length || !canAfford(s.players[this.pid].res, BUILDINGS.dock.cost)) return false;
+    let spot = null, bd = 26;
+    const hx = Math.floor(this.home.x), hz = Math.floor(this.home.z);
+    for (let z = hz - 26; z <= hz + 26; z++)
+      for (let x = hx - 26; x <= hx + 26; x++) {
+        const d = Math.hypot(x + 1.5 - this.home.x, z + 1.5 - this.home.z);
+        if (d < bd && s.canPlace('dock', x, z)) { bd = d; spot = [x, z]; }
+      }
+    if (!spot) return false;
+    let builder = null, best = Infinity;
+    for (const v of vils) {
+      const d = Math.hypot(v.x - spot[0], v.z - spot[1]) + (v.order.type === 'build' ? 100 : v.order.type === 'idle' ? -30 : 0);
+      if (d < best) { best = d; builder = v; }
+    }
+    this.cmd({ c: 'build', type: 'dock', tx: spot[0], tz: spot[1], ids: [builder.id] });
+    return true;
   }
 
   // Find a spot near (x, z) and order a villager to build there.

@@ -73,6 +73,19 @@ export class FX {
     }
   }
 
+  // A mangonel stone: a slow, high lob.
+  rock(from, to) {
+    if (!this.rockGeo) {
+      this.rockGeo = new THREE.DodecahedronGeometry(0.13, 0);
+      this.rockMat = new THREE.MeshStandardMaterial({ color: 0x8a8378, roughness: 0.9, flatShading: true });
+    }
+    const m = new THREE.Mesh(this.rockGeo, this.rockMat);
+    m.castShadow = true;
+    this.s3d.scene.add(m);
+    const d = Math.hypot(to.x - from.x, to.z - from.z);
+    this.arrows.push({ m, from, to, t: 0, dur: d / 9 + 0.1, arc: 1 + d * 0.3, rock: true });
+  }
+
   arrow(from, to) {
     let m = this.arrowPool.pop();
     if (!m) { m = new THREE.Mesh(this.arrowGeo, this.arrowMat); this.s3d.scene.add(m); }
@@ -124,10 +137,11 @@ export class FX {
       const x2 = a.from.x + (a.to.x - a.from.x) * f2, z2 = a.from.z + (a.to.z - a.from.z) * f2;
       const y2 = a.from.y + (a.to.y - a.from.y) * f2 + Math.sin(f2 * Math.PI) * a.arc;
       a.m.position.set(x, y, z);
-      a.m.lookAt(x2, y2, z2);
+      if (a.rock) a.m.rotation.set(a.t * 7, a.t * 5, 0);
+      else a.m.lookAt(x2, y2, z2);
       if (f >= 1) {
-        a.m.visible = false;
-        this.arrowPool.push(a.m);
+        if (a.rock) this.s3d.scene.remove(a.m);
+        else { a.m.visible = false; this.arrowPool.push(a.m); }
         this.arrows.splice(i, 1);
       }
     }

@@ -8,8 +8,10 @@ import { applyFog } from './scene.js';
 import { teamColors } from './models.js';
 
 export const MODEL_NAMES = [
-  'villager', 'villager_b', 'villager_f', 'swordsman', 'spearman', 'archer', 'scout', 'knight', 'sheep', 'boar', 'deer',
+  'villager', 'villager_b', 'villager_f', 'militia', 'men_at_arms', 'spearman', 'archer', 'skirmisher', 'scout', 'knight', 'monk',
+  'mangonel', 'ram', 'fishing_ship', 'sheep', 'boar', 'deer',
   'trees', 'resources', 'props', 'town_center', 'town_center_dawn', 'house', 'mill', 'lumber_camp', 'mining_camp', 'farm', 'barracks', 'archery_range', 'stable', 'tower',
+  'dock', 'monastery', 'siege_workshop',
 ];
 const gltfs = {};
 let loading = null;

@@ -211,7 +211,9 @@ export class Input {
       this.g.sound('ack');
       return;
     }
-    if (target && target.id !== units[0].id && (target.kind !== 'unit' || target.o !== w.you || (UNITS[target.t].animal && units.some((u) => u.t === 'villager')))) {
+    const monks = units.some((u) => UNITS[u.t].monk);
+    if (target && target.id !== units[0].id && (target.kind !== 'unit' || target.o !== w.you || (UNITS[target.t].animal && units.some((u) => u.t === 'villager')) ||
+      (monks && !UNITS[target.t].animal && target.h < UNITS[target.t].hp))) { // monks heal a hurt unit of yours
       this.g.send({ c: 'target', ids: units.map((u) => u.id), target: target.id });
       const enemy = target.o >= 0 && target.o !== w.you;
       this.g.flashTarget(target, enemy ? 'enemy' : target.o < 0 ? 'neutral' : 'own');
@@ -418,7 +420,8 @@ export class Input {
         else if (animal && t.o !== w.you && !sel.every((u) => UNITS[u.t].animal)) cur = 'c-attack';
         else if (animal) cur = 'c-hover';
         else if (t.o >= 0 && t.o !== w.you) cur = 'c-attack';
-        else if (t.kind === 'resource' && sel.some((u) => u.t === 'villager')) cur = 'c-gather';
+        else if (t.kind === 'resource' && sel.some((u) => u.t === 'villager' || UNITS[u.t].naval)) cur = 'c-gather';
+        else if (t.kind === 'unit' && t.o === w.you && t.h < UNITS[t.t].hp && sel.some((u) => UNITS[u.t].monk)) cur = 'c-gather';
         else if (t.kind === 'building' && t.o === w.you && sel.some((u) => u.t === 'villager') && (t.b < 100 || BUILDINGS[t.t].farm)) cur = 'c-build';
       } else if (t) cur = 'c-hover';
       if (cur !== this._cur) {

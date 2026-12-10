@@ -4,6 +4,9 @@ import { audio } from '../audio.js';
 import * as THREE from 'three';
 import { createUnit, createBuilding, createResource, createCarcass } from './models.js';
 import { UNITS, BUILDINGS, RESOURCES, HUNT } from '../../shared/defs.js';
+import { WATER_LEVEL } from '../../shared/map.js';
+
+const WATER_Y = WATER_LEVEL + 0.06; // the drawn water surface
 
 const ringGeo = new THREE.RingGeometry(0.88, 1, 32).rotateX(-Math.PI / 2);
 const ringMats = {
@@ -106,7 +109,7 @@ export class Views {
     if (e.kind === 'unit') {
       const { group, parts } = createUnit(e.t, this.color(e.o), e.id);
       scene.add(group);
-      v = { e, group, parts, phase: Math.random() * 10, act: 0 };
+      v = { e, group, parts, phase: Math.random() * 10, act: 0, owner: e.o };
     } else if (e.kind === 'building') {
       const variant = this.variantOf(e);
       const { group, parts } = createBuilding(e.t, this.color(e.o), variant);
@@ -115,8 +118,9 @@ export class Views {
       // sit on the lowest corner so the plinth covers the slope
       let y = Infinity;
       for (const [dx, dz] of [[0, 0], [s, 0], [0, s], [s, s], [s / 2, s / 2]]) y = Math.min(y, this.s3d.heightAt(e.tx + dx, e.tz + dz));
+      if (BUILDINGS[e.t].dock) { y = WATER_Y; group.rotation.y = this.shoreAngle(e); } // decking on the water, facing land
+      else if (e.o === 1) group.rotation.y = Math.PI; // face the centre-ish
       group.position.set(e.x, y + 0.02, e.z);
-      if (e.o === 1) group.rotation.y = Math.PI; // face the centre-ish
       scene.add(group);
       v = { e, group, parts, built: -1, variant, bare: false };
     } else if (e.t === 'tree') {
@@ -131,12 +135,24 @@ export class Views {
       v = { e, group: g, carcass: true };
     } else {
       const mesh = createResource(e.t, (e.tx * 31 + e.tz * 17) % 97 / 97);
-      mesh.position.set(e.x, this.s3d.heightAt(e.x, e.z) - 0.02, e.z);
+      mesh.position.set(e.x, RESOURCES[e.t].water ? WATER_Y : this.s3d.heightAt(e.x, e.z) - 0.02, e.z);
       mesh.rotation.y = (e.tx * 13 + e.tz * 7) % 6;
       scene.add(mesh);
       v = { e, group: mesh, max: RESOURCES[e.t].amount };
     }
     this.views.set(e.id, v);
+  }
+
+  // A dock's front (+z of the model) points at the land beside it.
+  shoreAngle(e) {
+    const w = this.world, S = w.size;
+    let ax = 0, az = 0;
+    for (let z = e.tz - 1; z <= e.tz + e.size; z++)
+      for (let x = e.tx - 1; x <= e.tx + e.size; x++) {
+        if (x < 0 || z < 0 || x >= S || z >= S || w.map.tiles[z * S + x]) continue;
+        ax += x + 0.5 - e.x; az += z + 0.5 - e.z;
+      }
+    return Math.atan2(ax, az);
   }
 
   // The Town Center is a camp of tents in the Dark Age and a castle from the Feudal Age on.
@@ -172,6 +188,20 @@ export class Views {
 
   event(ev) {
     const w = this.world;
+    if (ev.e === 'shot' && ev.k === 'rock') {
+      const a = w.ents.get(ev.a);
+      if (!a || (!w.isVisible(a) && w.fogAt(ev.x, ev.z) !== 2)) return;
+      const ay = this.unitY(a) + 0.7, by = this.s3d.heightAt(ev.x, ev.z) + 0.2;
+      this.fx.rock({ x: a.rx, y: ay, z: a.rz }, { x: ev.x, y: by, z: ev.z });
+      return;
+    }
+    if (ev.e === 'blast') {
+      if (w.fogAt(ev.x, ev.z) !== 2 && !w.revealAll) return;
+      const y = this.s3d.heightAt(ev.x, ev.z);
+      this.fx.burst(ev.x, y + 0.2, ev.z, { count: 14, color: 0x9a8f80, size: 0.5, speed: 2.2, up: 1.4, life: 1.1, spread: 0.8, alpha: 0.85, grow: 2 });
+      this.fx.burst(ev.x, y + 0.2, ev.z, { count: 8, color: 0x6b5a48, size: 0.1, speed: 3, up: 3, gravity: 9, life: 0.7, alpha: 1, grow: 0 });
+      return;
+    }
     if (ev.e === 'shot') {
       const a = w.ents.get(ev.a), b = w.ents.get(ev.b);
       if (!a || !b) return;
@@ -235,9 +265,10 @@ export class Views {
       if (v.ring) {
         v.ring.visible = vis;
         const x = e.kind === 'unit' ? e.rx : e.x, z = e.kind === 'unit' ? e.rz : e.z;
-        v.ring.position.set(x, h(x, z) + 0.05, z);
+        v.ring.position.set(x, (e.kind === 'unit' ? this.unitY(e) : h(x, z)) + 0.05, z);
       }
       if (!vis) continue;
+      if (e.kind === 'unit' && v.owner !== e.o) { this.recolor(v); continue; } // converted by a monk
       if (e.kind === 'unit') this.animateUnit(v, t, dt);
       else if (e.kind === 'building') {
         if (v.variant !== this.variantOf(e)) {
@@ -299,10 +330,27 @@ export class Views {
     }
   }
 
+  // ground height under a unit; ships float on the water
+  unitY(e) {
+    const x = e.rx ?? e.x, z = e.rz ?? e.z, h = this.s3d.heightAt(x, z);
+    return UNITS[e.t]?.naval ? Math.max(h, WATER_Y - 0.04) : h;
+  }
+
+  // A unit that changed sides: rebuild it in its new colours, keeping the selection ring.
+  recolor(v) {
+    const e = v.e, ring = v.ring;
+    this.setRing(v, null);
+    this.s3d.scene.remove(v.group);
+    this.views.delete(e.id);
+    this.add(e);
+    if (ring && this.selected.has(e.id)) this.setRing(this.views.get(e.id), e.o === this.world.you ? 'own' : 'enemy');
+  }
+
   animateUnit(v, t, dt) {
     const e = v.e, p = v.parts;
     const x = e.rx, z = e.rz;
-    v.group.position.set(x, this.s3d.heightAt(x, z), z);
+    v.group.position.set(x, this.unitY(e), z);
+    if (UNITS[e.t].naval) { v.group.position.y += Math.sin(t * 1.6 + v.phase) * 0.03; v.group.rotation.z = Math.sin(t * 1.1 + v.phase) * 0.04; }
     v.group.rotation.y = e.ra;
     const s = e.s;
     if (p.mixer) { this.animateModel(v, e, p, x, z, s, t, dt); return; }
@@ -356,7 +404,7 @@ export class Views {
       // one swing per attack cooldown; stride matched to the unit's speed
       if (want === 'attack') next.timeScale = dur / def.cd;
       else if (want === 'shoot') next.timeScale = dur / HUNT.cd;
-      else if (want === 'walk') next.timeScale = def.speed / (def.cls.includes('cavalry') ? 3.8 : 2.4);
+      else if (want === 'walk') next.timeScale = def.cls.includes('siege') || def.naval ? 1 : def.speed / (def.cls.includes('cavalry') ? 3.8 : 2.4);
       else next.timeScale = 1;
       next.reset().play();
       if (p.current) p.actions[p.current].crossFadeTo(next, 0.18, false);
@@ -383,7 +431,7 @@ export class Views {
   // The sound of a tool landing: axe, pick, hoe, hands in a bush or a hammer.
   workSound(e, s, x, z) {
     if (!this.world.isVisible(e)) return;
-    const kind = s === 'b' ? 'build' : ({ wood: 'chop', gold: 'mine', stone: 'mine', farm: 'farm', berry: 'forage', meat: 'farm' })[e.w || e.c];
+    const kind = s === 'b' ? 'build' : ({ wood: 'chop', gold: 'mine', stone: 'mine', farm: 'farm', berry: 'forage', meat: 'farm', fish: 'forage' })[e.w || e.c];
     if (kind) audio.play(kind, { x, z, vol: kind === 'forage' ? 0.8 : 1 });
   }
 

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyFog } from './scene.js';
 import { hasModel, instantiate, resourceModel } from './assets.js';
+import { BUILDINGS } from '../../shared/defs.js';
 
 const C = {
   skin: 0xe2b48c, pants: 0x5b4632, boot: 0x2e2620, leather: 0x7a5230, wood: 0x8a5d34, darkwood: 0x5a3b22,
@@ -128,7 +129,7 @@ const unitBuilders = {
     p.armR.box(0.02, 0.09, 0.07, C.metal, 0, -0.24, 0.25);
     return assemble(p);
   },
-  swordsman(team) {
+  men_at_arms(team) {
     const p = humanoid(team, { sleeve: C.darkmetal });
     p.body.add(G.sphere(0.1, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), C.metal, 0, 0.75, 0);
     p.body.box(0.02, 0.08, 0.02, C.metal, 0, 0.72, 0.09);
@@ -165,7 +166,59 @@ const unitBuilders = {
   boar(team) { return beast(0.6, 0.34, 0x4a3222, 0x1e140c, 0x4a3222); },
   deer(team) { return beast(0.55, 0.62, 0x8c5c34, 0x2a1c12, 0x8c5c34); },
   scout(team) { return cavalry(team, true); },
+  // simple stand-ins for the new roster, only used if a Blender model fails to load
+  militia(team) {
+    const p = humanoid(team, { sleeve: team.main });
+    p.armR.box(0.025, 0.32, 0.012, C.metal, 0, -0.27, 0.18, Math.PI / 2, 0, 0);
+    return assemble(p);
+  },
+  skirmisher(team) {
+    const p = humanoid(team, { sleeve: C.leather });
+    p.body.box(0.27, 0.2, 0.17, 0xc9b994, 0, 0.5, 0);
+    p.armR.add(G.cyl(0.01, 0.01, 0.7, 4), C.wood, 0, -0.25, 0.1, Math.PI / 2, 0, 0);
+    return assemble(p);
+  },
+  monk(team) {
+    const p = humanoid(team, { tunic: 0xb07a3a, sleeve: 0xb07a3a, pants: 0xb07a3a });
+    p.body.box(0.3, 0.5, 0.22, 0xb07a3a, 0, 0.3, 0);
+    p.armR.add(G.cyl(0.015, 0.015, 1.1, 5), C.darkwood, 0, -0.2, 0.05);
+    return assemble(p);
+  },
+  mangonel(team) { return engine(team, true); },
+  ram(team) { return engine(team, false); },
+  fishing_ship(team) {
+    const hull = new Parts();
+    hull.box(0.5, 0.22, 1.3, C.wood, 0, 0.1, 0);
+    hull.box(0.4, 0.04, 1.2, C.darkwood, 0, 0.22, 0);
+    hull.add(G.cyl(0.025, 0.025, 1.3, 5), C.darkwood, 0, 0.85, 0.05);
+    hull.box(0.02, 0.8, 0.6, team.main, 0, 0.95, 0.05);
+    const g = new THREE.Group(), root = new THREE.Group();
+    g.add(root);
+    const m = hull.mesh();
+    root.add(m);
+    return { group: g, parts: { root, body: m, armL: new THREE.Object3D(), armR: new THREE.Object3D(), bob: true } };
+  },
 };
+
+// Siege engines on wheels: a throwing arm (mangonel) or a roofed ram.
+function engine(team, thrower) {
+  const p = new Parts();
+  p.box(0.6, 0.12, 1.2, C.wood, 0, 0.3, 0);
+  for (const [x, z] of [[-0.34, 0.4], [0.34, 0.4], [-0.34, -0.4], [0.34, -0.4]]) p.add(G.cyl(0.17, 0.17, 0.06, 10), C.darkwood, x, 0.17, z, 0, 0, Math.PI / 2);
+  if (thrower) {
+    p.box(0.08, 0.5, 0.08, C.darkwood, -0.2, 0.6, 0.2); p.box(0.08, 0.5, 0.08, C.darkwood, 0.2, 0.6, 0.2);
+    p.box(0.06, 0.06, 1.0, C.wood, 0, 0.75, -0.1, -0.5, 0, 0);
+    p.box(0.5, 0.1, 0.1, team.main, 0, 0.42, 0.55);
+  } else {
+    p.add(G.gable(1.25, 0.5, 0.75), team.roof, 0, 0.36, 0);
+    p.add(G.cyl(0.08, 0.08, 1.4, 8), C.darkwood, 0, 0.5, 0.1, Math.PI / 2, 0, 0);
+  }
+  const g = new THREE.Group(), root = new THREE.Group();
+  g.add(root);
+  const m = p.mesh();
+  root.add(m);
+  return { group: g, parts: { root, body: m, armL: new THREE.Object3D(), armR: new THREE.Object3D() } };
+}
 
 // Mounted units. The scout rides a lighter, unarmoured horse.
 function cavalry(team, scout) {
@@ -343,6 +396,31 @@ function flag(p, color, x, y, z, h = 0.9) {
 }
 
 const buildingBuilders = {
+  dock(t) {
+    const p = new Parts();
+    for (const x of [-1.2, 0, 1.2]) for (const z of [-1.2, 0, 1.2]) p.add(G.cyl(0.07, 0.07, 2.4, 6), C.darkwood, x, -1.0, z);
+    p.box(2.9, 0.1, 2.9, C.wood, 0, 0.18, 0);
+    timberHouse(p, 1.4, 0.8, 1.0, t.roof, -0.6, -0.6, 0.23);
+    flag(p, t.main, 1.1, 0.23, -1.1);
+    return p;
+  },
+  monastery(t) {
+    const p = new Parts();
+    plinth(p, 2.9, 2.9, C.stone);
+    p.box(1.4, 1.5, 2.4, C.plaster, 0, 0.75, 0);
+    p.add(G.gable(2.5, 0.7, 1.6), t.roof, 0, 1.5, 0);
+    p.box(0.6, 2.4, 0.6, C.stone, 0.9, 1.2, -0.9);
+    p.add(G.pyramid(0.7, 0.6, 0.7), t.roof, 0.9, 2.7, -0.9);
+    return p;
+  },
+  siege_workshop(t) {
+    const p = new Parts();
+    plinth(p, 2.9, 2.9);
+    timberHouse(p, 2.4, 1.2, 1.6, t.roof, 0, -0.4, 0);
+    p.box(0.8, 0.08, 1.4, C.wood, 0.4, 0.2, 0.9);
+    flag(p, t.main, 1.2, 0, 1.2);
+    return p;
+  },
   town_center(t) {
     const p = new Parts();
     plinth(p, 3.9, 3.9, C.stone);
@@ -567,7 +645,7 @@ export function createBuilding(type, teamHex, variant) {
     parts.crops = m;
   }
   // construction scaffolding
-  const size = { town_center: 4, house: 2, mill: 2, lumber_camp: 2, mining_camp: 2, farm: 3, barracks: 3, archery_range: 3, stable: 3, tower: 2 }[type];
+  const size = BUILDINGS[type].size;
   const sc = new Parts();
   const e = size / 2 - 0.12;
   sc.box(size - 0.1, 0.06, size - 0.1, 0x8a6b45, 0, 0.03, 0);
@@ -593,6 +671,18 @@ export function createResource(type, seed = 0.5) {
   const p = new Parts();
   const rnd = (k) => { const s = Math.sin(seed * 999 + k * 77.7) * 43758.5; return s - Math.floor(s); };
   let mat = vcMat;
+  if (type === 'fish') {
+    // a shoal just under the surface: silver backs, fins breaking the water and a few ripples
+    for (let i = 0; i < 5; i++) {
+      const a = rnd(i) * 6.28, r = 0.12 + rnd(i + 3) * 0.28;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r, yaw = rnd(i + 6) * 6.28;
+      p.add(G.sphere(0.06, 6, 4), i % 2 ? 0x8fa3ad : 0x6d808a, x, -0.01, z, 0, yaw, 0, 1, 0.5, 2.6);
+      p.add(G.cone(0.025, 0.07, 3), 0x4f5d66, x, 0.03, z, 0, yaw, 0);
+      p.add(G.cone(0.05, 0.08, 3), 0x6d808a, x - Math.sin(yaw) * 0.17, -0.01, z - Math.cos(yaw) * 0.17, Math.PI / 2, yaw, 0, 1, 0.3, 1);
+    }
+    for (let i = 0; i < 3; i++) p.add(G.torus(0.16 + i * 0.14, 0.008, 3, 20), 0xdfeaf0, (rnd(i + 20) - 0.5) * 0.2, 0.0, (rnd(i + 21) - 0.5) * 0.2, Math.PI / 2, 0, 0);
+    return p.mesh(mat);
+  }
   if (type === 'berry') {
     for (let i = 0; i < 4; i++) p.add(G.ico(0.22 + rnd(i) * 0.08, 0), i % 2 ? 0x3f7a2c : 0x4c8a34, (rnd(i + 9) - 0.5) * 0.35, 0.22 + rnd(i + 3) * 0.1, (rnd(i + 5) - 0.5) * 0.35);
     for (let i = 0; i < 10; i++) p.add(G.ico(0.04, 0), rnd(i + 20) > 0.5 ? 0xc0304a : 0x7d2a80, (rnd(i + 30) - 0.5) * 0.55, 0.22 + rnd(i + 40) * 0.25, (rnd(i + 50) - 0.5) * 0.55);

@@ -71,6 +71,14 @@ function tryGenerate(seed, size) {
     const lake = fbm(x / 15 + ox2, z / 15 + oz2, 3);
     return { h, lake };
   };
+  // A fishing lake beside each base (mirrored), off to one side of the road between them, so
+  // every map has water for a Dock. Its own random stream keeps the rest of the map unchanged.
+  const lr = mulberry32((seed ^ 0x5bd1e995) >>> 0);
+  const lside = lr() < 0.5 ? 1 : -1;
+  const la = Math.PI / 4 + lside * (Math.PI / 2 + (lr() - 0.5) * 0.8), ld = 15 + lr() * 3, LR = 6.5;
+  const clampL = (v) => Math.max(LR + 2, Math.min(S - LR - 2, v));
+  const lake0 = { x: clampL(starts[0].x + Math.cos(la) * ld), z: clampL(starts[0].z + Math.sin(la) * ld) };
+  const lakes = [lake0, { x: S - lake0.x, z: S - lake0.z }];
   const heights = new Float32Array(V * V);
   for (let z = 0; z < V; z++) {
     for (let x = 0; x < V; x++) {
@@ -83,6 +91,10 @@ function tryGenerate(seed, size) {
       for (const s of starts) d = Math.min(d, Math.hypot(x - s.x, z - s.z));
       const k = smoothstep(9, 16, d);
       h = 0.9 * (1 - k) + h * k;
+      for (const L of lakes) {
+        const dl = Math.hypot(x - L.x, z - L.z);
+        if (dl < LR) h -= (1 - smoothstep(LR * 0.45, LR, dl)) * 3.2;
+      }
       // keep the map edge as land
       const edge = Math.min(x, z, S - x, S - z);
       if (edge < 3) h = Math.max(h, 0.4);
@@ -236,6 +248,37 @@ function tryGenerate(seed, size) {
   group('boar', 0.45, 15, 1);
   group('deer', 5.9, 19, 4);
 
+  // Fish: a few shoals in each home lake and some in any other big water, never touching
+  // the shore or each other, so a fishing ship can always pull up beside one.
+  const fishOk = (x, z) => {
+    if (x < 1 || z < 1 || x >= S - 1 || z >= S - 1) return false;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const j = (z + dz) * S + x + dx;
+      if (!tiles[j] || used[j]) return false;
+    }
+    return true;
+  };
+  const placeFish = (x, z) => {
+    const mx = S - 1 - x, mz = S - 1 - z;
+    if (!fishOk(x, z) || !fishOk(mx, mz) || (Math.abs(mx - x) < 2 && Math.abs(mz - z) < 2)) return false;
+    used[z * S + x] = 1; used[mz * S + mx] = 1;
+    resources.push({ type: 'fish', tx: x, tz: z }, { type: 'fish', tx: mx, tz: mz });
+    return true;
+  };
+  {
+    const cx = Math.floor(lake0.x), cz = Math.floor(lake0.z);
+    const cands = [];
+    for (let dz = -6; dz <= 6; dz++) for (let dx = -6; dx <= 6; dx++) cands.push([cx + dx, cz + dz, Math.hypot(dx - 0.5, dz - 0.5)]);
+    cands.sort((a, b) => Math.abs(a[2] - 2.6) - Math.abs(b[2] - 2.6) || a[0] - b[0] || a[1] - b[1]);
+    let n = 0;
+    for (const [x, z] of cands) if (n < 4 && placeFish(x, z)) n++;
+    let extra = 0;
+    for (let z = 1; z < S - 1; z++) for (let x = 1; x < S - 1; x++) {
+      if (x + z > S - 1 || Math.hypot(x - lake0.x, z - lake0.z) < LR + 2) continue;
+      if (fishOk(x, z) && rnd() < 0.04 && extra < 8 && placeFish(x, z)) extra++;
+    }
+  }
+
   // Contested resources in the middle.
   const c = S / 2;
   cluster('gold', c - 4, c + 6, 5, 0, 0.2);
@@ -346,7 +389,7 @@ function tryGenerate(seed, size) {
   const variety = new Float32Array(S * S);
   for (let i = 0; i < S * S; i++) variety[i] = rnd();
 
-  return { size: S, heights, tiles, resources, animals, starts, variety, heightAt };
+  return { size: S, heights, tiles, resources, animals, starts, variety, heightAt, lakes };
 }
 
 // Is there a route between the two starts that keeps at least `w` tiles away from blocked tiles?

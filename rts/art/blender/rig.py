@@ -7,7 +7,7 @@ from mathutils import Vector, noise
 from kit import material
 
 # shading kinds baked into the vertex colours (see Rig.bake)
-CLOTH = ('team_cloth', 'pants', 'hose', 'linen', 'green', 'feather', 'apron', 'dress', 'kerchief', 'wool')
+CLOTH = ('team_cloth', 'pants', 'hose', 'linen', 'green', 'feather', 'apron', 'dress', 'kerchief', 'wool', 'robe', 'rope', 'felt')
 LEATHER = ('leather', 'dleather')
 MAIL = ('steel',)
 

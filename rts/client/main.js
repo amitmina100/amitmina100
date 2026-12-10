@@ -11,7 +11,7 @@ import { loadGround } from './render/ground.js';
 import { setGraphicsHigh } from './render/post.js';
 import { MouseLock } from './mouselock.js';
 import { audio } from './audio.js';
-import { UNITS, BUILDINGS, TECHS, defOf } from '../shared/defs.js';
+import { UNITS, BUILDINGS, TECHS, AGES, defOf } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -135,7 +135,11 @@ class Game {
     const w = this.world;
     if (!t || !(w.isVisible(t) || (a && w.isVisible(a)))) return;
     const tx = t.rx ?? t.x, tz = t.rz ?? t.z;
-    if (ev.e === 'shot') {
+    if (ev.e === 'shot' && ev.k === 'rock') {
+      if (a) audio.play('build', { x: a.rx ?? a.x, z: a.rz ?? a.z, rate: 0.5 });
+      const d = a ? Math.hypot(ev.x - (a.rx ?? a.x), ev.z - (a.rz ?? a.z)) : 4;
+      audio.play('collapse', { x: ev.x, z: ev.z, vol: 0.4, rate: 1.5, delay: d / 9 + 0.1 });
+    } else if (ev.e === 'shot') {
       if (a) audio.play('bow', { x: a.rx ?? a.x, z: a.rz ?? a.z });
       const d = a ? Math.hypot(tx - (a.rx ?? a.x), tz - (a.rz ?? a.z)) : 4;
       audio.play('arrowhit', { x: tx, z: tz, delay: d / 16 + 0.05 });
@@ -191,6 +195,10 @@ class Game {
       this.hud.notify('Town Bell! Villagers are taking shelter.', 'warn'); audio.play('bell');
     } else if (ev.e === 'allclear' && ev.p === me) {
       this.hud.notify('All clear: villagers are going back to work.', 'good'); sound('allclear'); audio.play('bell', { vol: 0.35, rate: 1.15 });
+    } else if (ev.e === 'convert' && ev.t !== 'sheep') {
+      const name = UNITS[ev.t].name;
+      if (ev.o === me) { this.hud.notify(`Your monk converted an enemy ${name}!`, 'good'); audio.play('fanfare', { vol: 0.4, rate: 1.4 }); }
+      else if (ev.from === me) { this.hud.notify(`Your ${name} was converted by an enemy monk!`, 'warn'); audio.play('horn', { vol: 0.6 }); }
     } else if (ev.e === 'convert' && ev.o === me) {
       if (performance.now() - (this.lastSheep || 0) > 4000) { this.hud.notify('Sheep found!', 'good'); audio.play('sheep'); }
       this.lastSheep = performance.now();
@@ -264,8 +272,8 @@ class Game {
       if (!sel.has(e.id) && !damaged && !constructing) continue;
       if (!w.isVisible(e)) continue;
       const x = building ? e.x : e.rx, z = building ? e.z : e.rz;
-      const hy = building ? (e.t === 'town_center' ? 3.6 : e.t === 'tower' ? 4.2 : e.size * 0.9 + 0.6) * (constructing ? Math.max(0.3, e.b / 100) : 1) : e.t === 'knight' || e.t === 'scout' ? 1.55 : 1.05;
-      const p = s3d.toScreen(x, s3d.heightAt(x, z) + hy, z);
+      const hy = building ? (e.t === 'town_center' ? 3.6 : e.t === 'tower' ? 4.2 : e.size * 0.9 + 0.6) * (constructing ? Math.max(0.3, e.b / 100) : 1) : e.t === 'knight' || e.t === 'scout' ? 1.55 : e.t === 'mangonel' || e.t === 'ram' ? 1.3 : e.t === 'fishing_ship' ? 1.6 : 1.05;
+      const p = s3d.toScreen(x, (building ? s3d.heightAt(x, z) : this.views.unitY(e)) + hy, z);
       if (p.behind || p.x < -50 || p.y < -50 || p.x > window.innerWidth + 50 || p.y > window.innerHeight) continue;
       const wd = building ? 16 + e.size * 12 : 26;
       bar(p.x, p.y, wd, e.h / def.hp, e.o === w.you);

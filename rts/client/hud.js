@@ -76,9 +76,15 @@ export class HUD {
       let stats = '';
       let extra = '';
       if (e.kind === 'unit') {
-        const atk = def.atk + (this.hasTech(e.o, 'forging') && !def.ranged && e.t !== 'villager' ? 1 : 0) + (this.hasTech(e.o, 'fletching') && def.ranged ? 1 : 0);
-        stats = `<span title="Attack">⚔ ${atk}</span><span title="Melee / pierce armor">🛡 ${def.armor[0]}/${def.armor[1]}</span>${def.ranged ? `<span title="Range">🎯 ${def.range + (this.hasTech(e.o, 'fletching') ? 1 : 0)}</span>` : ''}<span title="Speed">👣 ${def.speed}</span>`;
-        if (e.t === 'villager' && e.n > 0) extra = `<div class="carry">Carrying ${e.n} ${e.c}</div>`;
+        // the same upgrade rules as the simulation (Sim.attackOf, rangeOf, armorBonus)
+        const has = (t) => this.hasTech(e.o, t), cls = def.cls;
+        const melee = cls.includes('infantry') || cls.includes('cavalry');
+        const arch = cls.includes('archer') ? ['fletching', 'bodkin_arrow', 'bracer'].filter(has).length : 0;
+        const atk = def.atk + (melee && has('forging') ? 1 : 0) + (melee && has('blast_furnace') ? 2 : 0) + arch;
+        const arm = (cls.includes('infantry') && has('chain_mail') ? 1 : 0) + (cls.includes('cavalry') && has('barding') ? 1 : 0);
+        stats = `${def.atk ? `<span title="Attack">⚔ ${atk}</span>` : ''}<span title="Melee / pierce armor">🛡 ${def.armor[0] + arm}/${def.armor[1] + arm}</span>${def.ranged || def.monk ? `<span title="Range">🎯 ${def.range + arch}</span>` : ''}<span title="Speed">👣 ${def.speed}</span>`;
+        if ((e.t === 'villager' || def.naval) && e.n > 0) extra = `<div class="carry">Carrying ${e.n} ${e.c}</div>`;
+        if (def.monk) extra = e.fa ? `<div class="carry" title="A monk must rest after converting">🙏 Resting: ${e.fa}%</div>` : `<div class="carry">🙏 Ready to convert</div>`;
         if (e.ex) extra += `<div class="carry">🧭 Exploring</div>`;
         else if (e.q && e.o === this.world.you) extra += `<div class="carry">🚩 ${e.q.length} flags to go</div>`;
         if (def.animal) {
@@ -99,7 +105,7 @@ export class HUD {
         extra = `<div class="carry">${RESOURCES[e.t].res}: ${e.m}</div>`;
       }
       const hp = e.kind !== 'resource' ? `<div class="hpbar"><div style="width:${Math.max(0, (e.h / (def.hp || 1)) * 100)}%"></div><span>${e.h} / ${def.hp}</span></div>` : '';
-      const sig = JSON.stringify([e.id, e.h, e.n, e.b, e.q, e.p, e.hs, e.f, e.m, e.g]);
+      const sig = JSON.stringify([e.id, e.h, e.n, e.b, e.q, e.p, e.hs, e.f, e.m, e.g, e.fa]);
       if (sig === this.infoSig) return;
       this.infoSig = sig;
       el.innerHTML = `<div class="single">
@@ -144,7 +150,7 @@ export class HUD {
       }
       if (units.some((u) => u.t === 'villager')) {
         if (this.page) {
-          const list = [...BUILD_MENU.eco.map((x, i) => [...x, i]), ...BUILD_MENU.mil.map((x, i) => [...x, 5 + i])];
+          const list = [...BUILD_MENU.eco.map((x, i) => [...x, i]), ...BUILD_MENU.mil.map((x, i) => [...x, 5 + i]), ...BUILD_MENU.more.map((x, i) => [...x, 10 + i])];
           for (const [type, key, slot] of list) {
             const d = BUILDINGS[type];
             const locked = me.age < (d.age || 0);
@@ -157,8 +163,10 @@ export class HUD {
           btns.push({ icon: '↩', key: 'Escape', label: 'Back', tip: 'Back', run: () => { this.page = null; }, slot: 14 });
           return btns;
         }
-        btns.push({ icon: '🔨', key: 'B', label: 'Build', tip: 'Build', desc: 'H house · M mill · Z lumber camp · G mining camp · F farm · B barracks · A archery range · L stable · T watch tower.', run: () => { this.page = 'build'; } });
+        btns.push({ icon: '🔨', key: 'B', label: 'Build', tip: 'Build', desc: [...BUILD_MENU.eco, ...BUILD_MENU.mil, ...BUILD_MENU.more].map(([t, k]) => `${k} ${BUILDINGS[t].name.toLowerCase()}`).join(' · ') + '.', run: () => { this.page = 'build'; } });
         btns.push({ icon: '✋', key: 'S', label: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }), tip: 'Stop', slot: 13 });
+      } else if (units.every((u) => !UNITS[u.t].atk)) {
+        btns.push({ icon: '✋', key: 'S', label: 'Stop', tip: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }) });
       } else {
         btns.push({ icon: '🧭', key: 'X', label: 'Explore', tip: 'Auto-explore', desc: 'Keep riding to unexplored land until the whole map is known, then come home. Best with a Scout.', run: () => { this.g.send({ c: 'explore', ids: units.map((u) => u.id) }); this.g.sound('ack'); } });
         btns.push({ icon: '⚔️', key: 'A', label: 'Attack-move', tip: 'Attack-move', desc: 'Move and fight anything on the way. Then click the ground.', run: () => this.g.input.startAttackMove() });

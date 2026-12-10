@@ -615,8 +615,171 @@ def tower(m):
     finish_export('tower', P)
 
 
+def strut(P, m, a, b, t, mat='wood'):
+    """A square timber from point a to point b."""
+    from mathutils import Vector
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    o = box('strut', (t, t, d.length), tuple((a + b) / 2), m[mat], bevel=0.006)
+    o.rotation_mode = 'QUATERNION'
+    o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    bpy.context.view_layer.update()
+    apply_transform(o)
+    P.append(o)
+
+
+def ring(P, m, x, y, z, r, w, t, n=16, mat='wood'):
+    """A wheel rim in the YZ plane made of n short timbers."""
+    for i in range(n):
+        a0, a1 = i / n * 2 * PI, (i + 1) / n * 2 * PI
+        strut(P, m, (x, y + r * math.cos(a0), z + r * math.sin(a0)), (x, y + r * math.cos(a1), z + r * math.sin(a1)), t, mat)
+
+
+def dock(m):
+    """A timber dock on piles over the water: a deck with a slip for the boats on the water side
+    (+Y), a net shed, a crane and drying nets. The game sits it at the water surface (z = 0) and
+    turns it so -Y faces the shore."""
+    P = []
+    top = 0.22
+    # piles down to the lake bed
+    for x in (-1.3, -0.45, 0.45, 1.3):
+        for y in (-1.3, -0.5, 0.25):
+            P.append(cyl('pile', 0.07, 0.08, 2.9, (x, y, top - 1.45), m['wood'], seg=8))
+    for x in (-1.3, -0.95, 0.95, 1.3):
+        for y in (0.8, 1.35):
+            P.append(cyl('pile', 0.07, 0.08, 2.9, (x, y, top - 1.45), m['wood'], seg=8))
+    # deck planks across the landward half, and two jetties either side of the slip
+    n = 11
+    for i in range(n):
+        y = -1.42 + (i + 0.5) * (1.55 / n)
+        P.append(box('plank', (2.9, 1.55 / n - 0.018, 0.05), (0, y, top), m['wood'], bevel=0.006))
+    for sx in (-1, 1):
+        for i in range(4):
+            x = sx * (0.88 + (i + 0.5) * 0.14)
+            P.append(box('jetty_plank', (0.125, 1.3, 0.05), (x, 0.78, top), m['wood'], bevel=0.006))
+        P.append(box('stringer', (0.6, 0.06, 0.08), (sx * 1.15, 1.42, top - 0.05), m['wood'], bevel=0.006))
+        P.append(cyl('bollard', 0.05, 0.06, 0.22, (sx * 0.92, 1.35, top + 0.13), m['wood'], seg=8))
+        P.append(cyl('bollard_cap', 0.065, 0.065, 0.03, (sx * 0.92, 1.35, top + 0.25), m['iron'], seg=8))
+    P.append(box('slip_beam', (1.8, 0.08, 0.08), (0, 0.08, top - 0.04), m['wood'], bevel=0.006))
+    # a ramp up onto the shore
+    P.append(box('ramp', (0.9, 0.7, 0.05), (0.55, -1.72, top + 0.16), m['wood'], bevel=0.006, rot=(-0.5, 0, 0)))
+    # net shed with a team roof
+    tb = timber_block(P, m, -0.75, -0.85, 1.15, 0.85, 0.55, top + 0.03, braces=False)
+    gable_block(P, m, -0.75, -0.85, 1.15, 0.85, tb, 0.42)
+    door(P, m, -0.75, -0.42, top + 0.03, w=0.3, h=0.42, arch=False)
+    # crane over the slip: post, boom, rope and a basket
+    P.append(cyl('crane_post', 0.06, 0.07, 1.5, (0.75, -0.25, top + 0.75), m['wood'], seg=8))
+    strut(P, m, (0.75, -0.3, top + 1.4), (0.42, 0.66, top + 1.22), 0.07)
+    strut(P, m, (0.75, -0.25, top + 0.95), (0.62, 0.1, top + 1.33), 0.05)
+    P.append(cyl('crane_rope', 0.008, 0.008, 0.58, (0.42, 0.66, top + 0.93), m['linen'], seg=4))
+    P.append(cyl('crane_basket', 0.1, 0.08, 0.12, (0.45, 0.62, top + 0.58), m['hay'], seg=10))
+    # drying nets on a frame
+    for x in (0.2, 1.25):
+        P.append(cyl('net_post', 0.03, 0.03, 0.8, (x, -1.2, top + 0.4), m['wood'], seg=6))
+    P.append(box('net', (1.0, 0.02, 0.5), (0.72, -1.2, top + 0.48), m['dirt'], bevel=0))
+    P.append(box('net_rope', (1.1, 0.025, 0.025), (0.72, -1.2, top + 0.76), m['linen'], bevel=0))
+    for i in range(6):
+        P.append(cyl('float', 0.03, 0.03, 0.05, (0.3 + i * 0.17, -1.19, top + 0.75), m['white'], seg=6, rot=(PI / 2, 0, 0)))
+    banner(P, m, -1.32, 1.3, top, h=1.2, w=0.26)
+    finish_export('dock', P, props=[
+        ('barrels', 1.1, -0.75, top + 0.025, 0.4, 0.75), ('crates', -1.15, 0.0, top + 0.025, 0.2, 0.7), ('sacks', 0.1, -0.35, top + 0.025, 0, 0.7)])
+
+
+def monastery(m):
+    """A stone church with a bell tower and spire, an apse, and a little walled herb garden."""
+    P = []
+    plinth(P, m, 2.85, 2.85)
+    P.append(box('garden', (2.7, 1.0, 0.03), (0, 0.85, 0.17), m['soil'], bevel=0))
+    cx, cy = 0.15, -0.45
+    P.append(box('nave', (1.9, 1.05, 1.15), (cx, cy, 0.16 + 0.575), m['stone'], bevel=0.02))
+    gable_block(P, m, cx, cy, 1.9, 1.05, 1.31, 0.7, gable_mat='stone')
+    # apse with a half-cone roof
+    P.append(cyl('apse', 0.48, 0.48, 0.95, (cx + 0.95, cy, 0.16 + 0.475), m['stone'], seg=16))
+    P.append(cyl('apse_roof', 0.56, 0.0, 0.55, (cx + 0.95, cy, 1.11 + 0.27), m['roof'], seg=16))
+    # buttresses and tall lancet windows along the front wall, door in the middle
+    for x in (-0.7, -0.15, 0.45, 1.0):
+        P.append(box('buttress', (0.14, 0.18, 0.85), (cx + x - 0.15, cy + 0.6, 0.6), m['dstone'], bevel=0.02))
+    for x in (-0.45, 0.75):
+        P.append(box('lancet', (0.12, 0.03, 0.42), (cx + x - 0.15, cy + 0.53, 0.86), m['dark'], bevel=0))
+        P.append(cyl('lancet_top', 0.06, 0.06, 0.03, (cx + x - 0.15, cy + 0.53, 1.07), m['dark'], seg=10, rot=(PI / 2, 0, 0)))
+    door(P, m, cx + 0.15, cy + 0.52, 0.16, w=0.36, h=0.55)
+    P.append(cyl('rose', 0.13, 0.13, 0.03, (cx + 0.15, cy + 0.535, 1.12), m['dark'], seg=14, rot=(PI / 2, 0, 0)))
+    P.append(cyl('rose_ring', 0.15, 0.15, 0.025, (cx + 0.15, cy + 0.53, 1.12), m['dstone'], seg=14, rot=(PI / 2, 0, 0)))
+    # bell tower with an open belfry and a team-roofed spire topped by a cross
+    tx = cx - 1.15
+    P.append(box('tower', (0.62, 0.62, 2.0), (tx, cy, 0.16 + 1.0), m['stone'], bevel=0.02))
+    P.append(box('belfry_floor', (0.7, 0.7, 0.08), (tx, cy, 2.2), m['dstone'], bevel=0.01))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            P.append(box('belfry_post', (0.12, 0.12, 0.45), (tx + sx * 0.26, cy + sy * 0.26, 2.46), m['stone'], bevel=0.01))
+    P.append(cyl('bell', 0.1, 0.13, 0.18, (tx, cy, 2.4), m['gold'], seg=10))
+    P.append(box('belfry_top', (0.72, 0.72, 0.08), (tx, cy, 2.72), m['dstone'], bevel=0.01))
+    P.append(cyl('spire', 0.5, 0.0, 1.1, (tx, cy, 2.76 + 0.55), m['roof'], seg=4, rot=(0, 0, PI / 4)))
+    P.append(box('cross_v', (0.04, 0.04, 0.32), (tx, cy, 3.98), m['gold'], bevel=0))
+    P.append(box('cross_h', (0.2, 0.04, 0.04), (tx, cy, 4.04), m['gold'], bevel=0))
+    for z in (0.7, 1.4):
+        P.append(box('slit', (0.06, 0.03, 0.22), (tx, cy + 0.32, z), m['dark'], bevel=0))
+    wall_banner(P, m, tx, cy + 0.315, 1.95, w=0.24, h=0.45)
+    # garden wall, herb beds and a well
+    fence(P, m, [(-1.35, 0.3), (-1.35, 1.35), (1.35, 1.35), (1.35, 0.3)], z=0.17, h=0.26)
+    for x in (-0.85, -0.35):
+        P.append(box('bed', (0.38, 0.6, 0.06), (x, 0.85, 0.2), m['dirt'], bevel=0.01))
+    P.append(cyl('well', 0.2, 0.2, 0.28, (0.75, 0.85, 0.3), m['stone'], seg=12))
+    P.append(cyl('well_water', 0.15, 0.15, 0.02, (0.75, 0.85, 0.43), m['dark'], seg=12))
+    for s in (-1, 1):
+        P.append(box('well_post', (0.04, 0.04, 0.45), (0.75 + s * 0.2, 0.85, 0.6), m['wood']))
+    P.append(box('well_roof', (0.5, 0.3, 0.04), (0.75, 0.85, 0.84), m['roof'], bevel=0.01))
+    finish_export('monastery', P, props=[
+        ('flowers_b', -0.85, 0.85, 0.23, 0, 0.6), ('bush_b', -0.35, 0.8, 0.23, 1.0, 0.7), ('flowers_c', -0.35, 1.05, 0.23, 0, 0.5),
+        ('barrel', 1.15, 0.45, 0.17, 0, 0.8)])
+
+
+def siege_workshop(m):
+    """A carpenters' yard: an open timber shed, a treadwheel crane and a mangonel being built."""
+    P = []
+    plinth(P, m, 2.85, 2.85)
+    P.append(box('yard', (2.7, 2.7, 0.03), (0, 0, 0.17), m['soil'], bevel=0))
+    shed(P, m, 0.15, -0.8, 2.3, 1.05, 1.15, roof='roof')
+    for x in (-0.5, 0.75):
+        wall_banner(P, m, x, -1.3, 1.1, w=0.24, h=0.4)
+    # treadwheel crane
+    wx, wy = -1.0, 0.35
+    for s in (-1, 1):
+        ring(P, m, wx + s * 0.12, wy, 0.72, 0.47, 0.05, 0.06)
+        P.append(box('wheel_leg', (0.06, 0.06, 0.8), (wx + s * 0.2, wy, 0.56), m['wood']))
+    for i in range(10):
+        a = i / 10 * 2 * PI
+        P.append(box('tread', (0.3, 0.05, 0.03), (wx, wy + 0.47 * math.cos(a), 0.72 + 0.47 * math.sin(a)), m['wood'], bevel=0, rot=(a, 0, 0)))
+    for i in range(8):
+        a = i / 8 * PI
+        P.append(box('wheel_spoke', (0.04, 0.03, 0.95), (wx, wy, 0.72), m['wood'], rot=(a, 0, 0)))
+    P.append(box('crane_mast', (0.1, 0.1, 1.9), (wx, wy - 0.4, 1.1), m['wood']))
+    P.append(box('crane_jib', (0.08, 0.9, 0.08), (wx, wy - 0.05, 1.95), m['wood'], rot=(-0.35, 0, 0)))
+    P.append(cyl('crane_rope', 0.008, 0.008, 0.9, (wx, wy + 0.35, 1.65), m['linen'], seg=4))
+    P.append(box('crane_load', (0.5, 0.12, 0.12), (wx, wy + 0.35, 1.2), m['wood']))
+    # a mangonel frame on the stocks
+    mx, my = 0.45, 0.55
+    for s in (-1, 1):
+        P.append(box('frame_rail', (0.07, 1.0, 0.08), (mx + s * 0.25, my, 0.36), m['wood']))
+        P.append(cyl('frame_wheel', 0.17, 0.17, 0.05, (mx + s * 0.36, my - 0.32, 0.34), m['wood'], seg=14, rot=(0, PI / 2, 0)))
+        P.append(box('frame_upright', (0.07, 0.07, 0.55), (mx + s * 0.22, my - 0.15, 0.65), m['wood'], rot=(0.25, 0, 0)))
+    for y in (-0.35, 0.0, 0.35):
+        P.append(box('frame_cross', (0.56, 0.07, 0.06), (mx, my + y, 0.4), m['wood']))
+    P.append(box('frame_arm', (0.06, 0.8, 0.06), (mx, my + 0.2, 0.47), m['wood'], rot=(0.12, 0, 0)))
+    P.append(box('trestle', (0.5, 0.06, 0.2), (mx, my + 0.55, 0.27), m['wood']))
+    # spare wheels leaning on the shed and a pile of shot
+    for i in range(2):
+        P.append(cyl('spare_wheel', 0.2, 0.2, 0.05, (1.15, -0.1 + i * 0.12, 0.38), m['wood'], seg=14, rot=(0.25, PI / 2, 0)))
+    for i, (x, y, z) in enumerate(((-0.2, 1.05, 0.25), (-0.05, 1.08, 0.25), (-0.13, 0.95, 0.25), (-0.12, 1.02, 0.36))):
+        P.append(sphere('shot', 0.08, (x, y, z), m['rock'], seg=8, rings=6))
+    banner(P, m, 1.3, 1.3, 0.16, h=1.4)
+    finish_export('siege_workshop', P, props=[
+        ('logs', -0.2, 0.3, 0.17, 0.2, 0.8), ('tools', 0.9, -0.15, 0.17, 0.0, 0.8), ('blocks', 1.05, 1.0, 0.17, 0.5, 0.7)])
+
+
 BUILDERS = dict(town_center=town_center, town_center_dawn=town_center_dawn, mill=mill, lumber_camp=lumber_camp, mining_camp=mining_camp, farm=farm,
-                barracks=barracks, archery_range=archery_range, stable=stable, tower=tower)
+                barracks=barracks, archery_range=archery_range, stable=stable, tower=tower,
+                dock=dock, monastery=monastery, siege_workshop=siege_workshop)
 
 if __name__ == '__main__':
     for n in (sys.argv[1:] or list(BUILDERS)):

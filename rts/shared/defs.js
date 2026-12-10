@@ -14,36 +14,71 @@ export const AGES = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
 export const PLAYER_COLORS = ['#2f6fe0', '#d23a32', '#e3b72a', '#3aa655'];
 
 // armor: [melee, pierce]
+// Training times are in game seconds (1x speed), after the classic RTS reference values.
 export const UNITS = {
   villager: {
     name: 'Villager', icon: '🧑‍🌾', hp: 25, speed: 2.4, atk: 3, range: 0.4, cd: 1.5,
-    armor: [0, 0], los: 6, radius: 0.3, cost: { food: 50 }, time: 10, cls: ['villager'],
+    armor: [0, 0], los: 6, radius: 0.3, cost: { food: 50 }, time: 25, cls: ['villager'],
     carry: 10, desc: 'Gathers resources and constructs buildings.',
   },
-  swordsman: {
-    name: 'Swordsman', icon: '⚔️', hp: 60, speed: 2.1, atk: 9, range: 0.4, cd: 1.4,
-    armor: [1, 1], los: 6, radius: 0.32, cost: { food: 60, gold: 20 }, time: 14,
-    cls: ['infantry'], bonus: { building: 5 }, desc: 'Sturdy infantry. Good against buildings.',
+  militia: {
+    name: 'Militia', icon: '🗡️', hp: 40, speed: 2.1, atk: 4, range: 0.4, cd: 1.6,
+    armor: [0, 1], los: 6, radius: 0.3, cost: { food: 60, gold: 20 }, time: 21,
+    cls: ['infantry'], bonus: { building: 2 }, desc: 'Basic Dark Age swordsman.',
+  },
+  men_at_arms: {
+    name: 'Men-at-Arms', icon: '⚔️', hp: 45, speed: 2.1, atk: 6, range: 0.4, cd: 1.5,
+    armor: [0, 1], los: 6, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 1,
+    cls: ['infantry'], bonus: { building: 4 }, desc: 'Armoured swordsman. Good against infantry and buildings.',
   },
   spearman: {
     name: 'Spearman', icon: '🔱', hp: 45, speed: 2.3, atk: 4, range: 0.6, cd: 1.6,
-    armor: [0, 0], los: 6, radius: 0.3, cost: { food: 35, wood: 25 }, time: 10,
-    cls: ['infantry'], bonus: { cavalry: 14 }, desc: 'Cheap infantry that counters cavalry.',
+    armor: [0, 0], los: 6, radius: 0.3, cost: { food: 35, wood: 25 }, time: 22, age: 1,
+    cls: ['infantry', 'spear'], bonus: { cavalry: 14 }, desc: 'Cheap infantry that counters cavalry.',
   },
   archer: {
     name: 'Archer', icon: '🏹', hp: 30, speed: 2.2, atk: 5, range: 6, cd: 1.8,
-    armor: [0, 0], los: 8, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 12,
+    armor: [0, 0], los: 8, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 35, age: 1,
     cls: ['archer'], ranged: true, bonus: { infantry: 1 }, desc: 'Ranged unit. Strong against infantry.',
   },
+  skirmisher: {
+    name: 'Skirmisher', icon: '🪃', hp: 30, speed: 2.3, atk: 2, range: 4, cd: 2.2,
+    armor: [0, 3], los: 7, radius: 0.3, cost: { food: 25, wood: 35 }, time: 22, age: 1,
+    cls: ['archer'], ranged: true, bonus: { archer: 3, spear: 3 },
+    desc: 'Cheap javelin thrower with thick padding against arrows. Counters archers.',
+  },
   scout: {
-    name: 'Scout', icon: '🏇', hp: 45, speed: 4.2, atk: 3, range: 0.5, cd: 2,
-    armor: [0, 2], los: 10, radius: 0.45, cost: { food: 80 }, time: 20,
+    name: 'Scout Cavalry', icon: '🏇', hp: 45, speed: 4.2, atk: 3, range: 0.5, cd: 2,
+    armor: [0, 2], los: 10, radius: 0.45, cost: { food: 80 }, time: 30, age: 1,
     cls: ['cavalry'], desc: 'Very fast rider with a wide view. Explores the map; weak in battle.',
   },
   knight: {
     name: 'Knight', icon: '🐎', hp: 110, speed: 3.4, atk: 10, range: 0.5, cd: 1.6,
-    armor: [2, 2], los: 7, radius: 0.48, cost: { food: 60, gold: 75 }, time: 18, age: 2,
+    armor: [2, 2], los: 7, radius: 0.48, cost: { food: 60, gold: 75 }, time: 30, age: 2,
     cls: ['cavalry'], bonus: { archer: 4 }, desc: 'Fast, heavy cavalry. Hunts archers.',
+  },
+  monk: {
+    name: 'Monk', icon: '📿', hp: 30, speed: 1.9, atk: 0, range: 7, cd: 2,
+    armor: [0, 0], los: 9, radius: 0.3, cost: { gold: 100 }, time: 51, age: 2,
+    cls: ['monk'], monk: true,
+    desc: 'Heals your units and converts enemy units to your side. Needs to rest between conversions.',
+  },
+  mangonel: {
+    name: 'Mangonel', icon: '☄️', hp: 50, speed: 1.4, atk: 16, range: 7, minRange: 3, cd: 6,
+    armor: [0, 6], los: 9, radius: 0.55, cost: { wood: 160, gold: 135 }, time: 46, age: 2,
+    cls: ['siege'], ranged: true, splash: 1.1, bonus: { building: 20 },
+    desc: 'Hurls a stone that hits everything where it lands. Cannot shoot units that come too close.',
+  },
+  ram: {
+    name: 'Battering Ram', icon: '🐏', hp: 175, speed: 1.3, atk: 2, range: 0.5, cd: 5,
+    armor: [0, 50], los: 5, radius: 0.55, cost: { wood: 160, gold: 75 }, time: 36, age: 2,
+    cls: ['siege'], buildingsOnly: true, bonus: { building: 125 },
+    desc: 'Smashes buildings and shrugs off arrows. Cannot attack units.',
+  },
+  fishing_ship: {
+    name: 'Fishing Ship', icon: '⛵', hp: 60, speed: 2.8, atk: 0, range: 0, cd: 2,
+    armor: [0, 4], los: 6, radius: 0.5, cost: { wood: 75 }, time: 40,
+    cls: ['ship'], naval: true, carry: 15, desc: 'Catches fish and brings it to a Dock.',
   },
 };
 
@@ -103,13 +138,13 @@ export const BUILDINGS = {
   },
   barracks: {
     name: 'Barracks', icon: '🛡️', size: 3, hp: 1200, armor: [1, 7], los: 5,
-    cost: { wood: 150 }, time: 30, trains: ['swordsman', 'spearman'], research: ['forging', 'chain_mail', 'blast_furnace'],
+    cost: { wood: 150 }, time: 30, trains: ['militia', 'men_at_arms', 'spearman'], research: ['forging', 'chain_mail', 'blast_furnace'],
     desc: 'Trains infantry.',
   },
   archery_range: {
     name: 'Archery Range', icon: '🎯', size: 3, hp: 1200, armor: [1, 7], los: 5, age: 1,
-    cost: { wood: 175 }, time: 30, trains: ['archer'], research: ['fletching', 'bodkin_arrow', 'bracer'],
-    desc: 'Trains archers.',
+    cost: { wood: 175 }, time: 30, trains: ['archer', 'skirmisher'], research: ['fletching', 'bodkin_arrow', 'bracer'],
+    desc: 'Trains archers and skirmishers.',
   },
   stable: {
     name: 'Stable', icon: '🐴', size: 3, hp: 1200, armor: [1, 7], los: 5, age: 1,
@@ -120,14 +155,28 @@ export const BUILDINGS = {
     cost: { wood: 50, stone: 125 }, time: 40, attack: { atk: 6, range: 8, cd: 2 }, garrison: 5,
     desc: 'Shoots arrows at nearby enemies. Units inside add an arrow each.',
   },
+  dock: {
+    name: 'Dock', icon: '⚓', size: 3, hp: 1800, armor: [1, 7], los: 6, dock: true,
+    cost: { wood: 150 }, time: 35, drop: ['food'], trains: ['fishing_ship'],
+    desc: 'Built on water at the shore. Trains Fishing Ships, which bring their catch here.',
+  },
+  monastery: {
+    name: 'Monastery', icon: '⛪', size: 3, hp: 2100, armor: [3, 7], los: 6, age: 2,
+    cost: { wood: 175 }, time: 40, trains: ['monk'], desc: 'Trains monks.',
+  },
+  siege_workshop: {
+    name: 'Siege Workshop', icon: '🛠️', size: 3, hp: 2100, armor: [1, 7], los: 6, age: 2,
+    cost: { wood: 200 }, time: 40, trains: ['mangonel', 'ram'], desc: 'Builds mangonels and battering rams.',
+  },
 };
 
 // Classic (Age of Empires II style) hotkeys: a key is a letter from the name.
 // Villagers: B opens one build page with every building; the second key picks it (B Z = lumber camp).
-// Row 1 economy, row 2 military.
+// Row 1 economy, row 2 military, row 3 dock and tower.
 export const BUILD_MENU = {
   eco: [['house', 'H'], ['mill', 'M'], ['lumber_camp', 'Z'], ['mining_camp', 'G'], ['farm', 'F']],
-  mil: [['barracks', 'B'], ['archery_range', 'A'], ['stable', 'L'], ['tower', 'T']],
+  mil: [['barracks', 'B'], ['archery_range', 'A'], ['stable', 'L'], ['siege_workshop', 'K'], ['monastery', 'Y']],
+  more: [['dock', 'D'], ['tower', 'T']],
 };
 // Train hotkeys: C for a building's first unit, S for its second (shift = 5 at once).
 export const TRAIN_KEYS = ['C', 'S', 'V', 'X'];
@@ -142,20 +191,21 @@ export const RESOURCES = {
   gold: { name: 'Gold Mine', icon: '🪙', res: 'gold', amount: 800 },
   stone: { name: 'Stone Mine', icon: '🪨', res: 'stone', amount: 350 },
   carcass: { name: 'Carcass', icon: '🍖', res: 'food', amount: 100 },
+  fish: { name: 'Fish', icon: '🐟', res: 'food', amount: 225, water: true },
 };
 
-export const GATHER_RATE = { wood: 0.65, food: 0.7, farm: 0.6, hunt: 0.9, gold: 0.55, stone: 0.55 };
+export const GATHER_RATE = { wood: 0.65, food: 0.7, farm: 0.6, hunt: 0.9, fish: 0.45, gold: 0.55, stone: 0.55 };
 export const BUILD_RATE = 1; // seconds of build time contributed per second per villager
 
 export const TECHS = {
   // Ages: each advance sets the player's age to `advance`; only the next one is offered.
   feudal_age: {
     name: 'Advance to Feudal Age', icon: '🏯', cost: { food: 500, gold: 200 }, time: 40, advance: 1,
-    desc: 'Unlocks the Archery Range, Stable (Scout), Watch Tower, Forging and Fletching.',
+    desc: 'Unlocks Men-at-Arms, Spearmen, the Archery Range (Archers, Skirmishers), the Stable (Scout Cavalry), the Watch Tower, Forging and Fletching.',
   },
   castle_age: {
     name: 'Advance to Castle Age', icon: '🏰', cost: { food: 800, gold: 200 }, time: 60, age: 1, advance: 2,
-    desc: 'Unlocks the Knight, Chain Mail, Bodkin Arrow and Barding.',
+    desc: 'Unlocks the Knight, the Monastery (Monks), the Siege Workshop (Mangonel, Battering Ram), Chain Mail, Bodkin Arrow and Barding.',
   },
   imperial_age: {
     name: 'Advance to Imperial Age', icon: '👑', cost: { food: 1500, gold: 800 }, time: 80, age: 2, advance: 3,
