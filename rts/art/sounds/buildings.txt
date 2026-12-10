@@ -1,4 +1,4 @@
-bld_town_center|2.2|medieval village square ambience, chatter of townsfolk, a cart rolling past, one distant church bell toll, no music
+bld_town_center|1.8|a heavy wooden hall door creaks open, crackling hearth fire, low indistinct voices inside a great hall, no bells, no music
 bld_house|1.4|strong hand knocks a wooden post deep into the earth, solid wood and soil thud, warm and grounded, no music
 bld_mill|2.0|old wooden windmill sails creaking as they turn, heavy millstone grinding grain, no music
 bld_lumber_camp|1.6|axe thunks into a log then a heavy timber log is dropped onto a pile, no music
