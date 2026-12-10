@@ -82,9 +82,10 @@ def cmd_status(args):
 
 def cmd_web(args):
     api_base = args.api or space_url(hf_user(hf()))
-    html = (ROOT / "app" / "index.html").read_text()
     files = [
-        {"file": "index.html", "data": html},
+        {"file": name, "data": (ROOT / "app" / name).read_text()}
+        for name in ("index.html", "technology.html")
+    ] + [
         {"file": "config.js", "data": f"window.STYLE_MATCH_API = {json.dumps(api_base)};"},
         {"file": "vercel.json", "data": json.dumps({"cleanUrls": True})},
     ]

@@ -23,7 +23,13 @@
   nav { display:flex; align-items:center; justify-content:space-between; padding:22px 0; border-bottom:1px solid var(--line); }
   .logo { font-family:var(--serif); font-size:26px; font-style:italic; letter-spacing:-.01em; }
   .logo b { font-style:normal; font-weight:600; color:var(--accent); }
+  .logo { text-decoration:none; }
   .stat { font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--muted); }
+  .links { display:flex; align-items:center; gap:26px; }
+  .links a { font-size:13px; text-decoration:none; color:var(--muted); padding:4px 0; border-bottom:1px solid transparent; transition:color .15s, border-color .15s; }
+  .links a:hover, .links a.on { color:var(--ink); border-color:var(--ink); }
+  .links .stat { padding-left:26px; border-left:1px solid var(--line); }
+  @media (max-width:760px){ .links .stat { display:none; } .links { gap:18px; } }
 
   /* hero */
   .hero { padding:56px 0 28px; display:grid; grid-template-columns:1.25fr 1fr; gap:48px; align-items:end; }
@@ -139,8 +145,12 @@
 <body>
 <div class="wrap">
   <nav>
-    <div class="logo">style<b>·</b>match</div>
-    <div class="stat" id="stat">Indian labels, one search</div>
+    <a class="logo" href="./">style<b>·</b>match</a>
+    <div class="links">
+      <a class="on" href="./">Search</a>
+      <a href="technology">Our technology</a>
+      <span class="stat" id="stat">Indian labels, one search</span>
+    </div>
   </nav>
 
   <section class="hero">

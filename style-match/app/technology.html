@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Our technology · style·match</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ivory:#f6f1ea; --paper:#fffdf9; --ink:#171411; --muted:#7b7168; --line:#e6ddd1;
+    --accent:#a8492b; --accent-soft:#f1e2d8; --serif:"Fraunces", "Cormorant Garamond", Georgia, "Times New Roman", serif;
+    --sans:"Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:var(--sans); color:var(--ink); background:var(--ivory); }
+  a { color:inherit; }
+  .wrap { max-width:1240px; margin:0 auto; padding:0 28px; }
+  @media (max-width:640px){ .wrap { padding:0 18px; } }
+
+  nav { display:flex; align-items:center; justify-content:space-between; padding:22px 0; border-bottom:1px solid var(--line); }
+  .logo { font-family:var(--serif); font-size:26px; font-style:italic; letter-spacing:-.01em; text-decoration:none; }
+  .logo b { font-style:normal; font-weight:600; color:var(--accent); }
+  .links { display:flex; align-items:center; gap:26px; }
+  .links a { font-size:13px; text-decoration:none; color:var(--muted); padding:4px 0; border-bottom:1px solid transparent; transition:color .15s, border-color .15s; }
+  .links a:hover, .links a.on { color:var(--ink); border-color:var(--ink); }
+  .stat { font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--muted); padding-left:26px; border-left:1px solid var(--line); }
+  @media (max-width:760px){ .stat { display:none; } .links { gap:18px; } }
+
+  .eyebrow { font-size:11px; letter-spacing:.22em; text-transform:uppercase; color:var(--accent); margin-bottom:18px; }
+  h1 { font-family:var(--serif); font-weight:400; font-size:clamp(40px, 6.2vw, 82px); line-height:.98; letter-spacing:-.025em; margin:0; }
+  h1 em, h2 em { font-style:italic; color:var(--accent); }
+  .hero { padding:56px 0 40px; display:grid; grid-template-columns:1.25fr 1fr; gap:48px; align-items:end; }
+  .lede { font-size:16px; line-height:1.6; color:var(--muted); margin:0; max-width:440px; }
+  @media (max-width:860px){ .hero { grid-template-columns:1fr; gap:20px; padding-top:36px; } }
+
+  /* numbers */
+  .numbers { display:grid; grid-template-columns:repeat(4,1fr); border-block:1px solid var(--line); }
+  .numbers div { padding:26px 20px 24px 0; }
+  .numbers div + div { padding-left:24px; border-left:1px solid var(--line); }
+  .numbers b { display:block; font-family:var(--serif); font-weight:400; font-size:44px; letter-spacing:-.02em; line-height:1; }
+  .numbers span { display:block; margin-top:10px; font-size:13px; color:var(--muted); }
+  @media (max-width:760px){ .numbers { grid-template-columns:1fr 1fr; } .numbers div:nth-child(3) { padding-left:0; border-left:0; } .numbers div:nth-child(n+3) { border-top:1px solid var(--line); } }
+
+  /* pipeline */
+  .pipeline { display:grid; grid-template-columns:repeat(4,1fr); gap:0; margin:64px 0 24px; }
+  .step { position:relative; padding:28px 26px 30px; background:var(--paper); border:1px solid var(--line); }
+  .step + .step { border-left:0; }
+  .step:first-child { border-radius:18px 0 0 18px; }
+  .step:last-child { border-radius:0 18px 18px 0; }
+  .step .n { font-family:var(--serif); font-style:italic; color:var(--accent); font-size:15px; }
+  .step h3 { font-family:var(--serif); font-weight:400; font-size:26px; margin:8px 0 10px; letter-spacing:-.01em; }
+  .step p { margin:0; font-size:14px; line-height:1.55; color:var(--muted); }
+  .step + .step::before { content:"→"; position:absolute; left:-15px; top:30px; width:28px; height:28px; border-radius:50%; background:var(--ink); color:var(--ivory); display:grid; place-items:center; font-size:14px; z-index:1; }
+  @media (max-width:860px){
+    .pipeline { grid-template-columns:1fr; }
+    .step + .step { border-left:1px solid var(--line); border-top:0; }
+    .step:first-child { border-radius:18px 18px 0 0; } .step:last-child { border-radius:0 0 18px 18px; }
+    .step + .step::before { content:"↓"; left:26px; top:-15px; }
+  }
+
+  /* chapters */
+  .chapter { display:grid; grid-template-columns:300px 1fr; gap:56px; padding:64px 0; border-bottom:1px solid var(--line); }
+  @media (max-width:860px){ .chapter { grid-template-columns:1fr; gap:18px; padding:44px 0; } }
+  .chapter .k { font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--muted); }
+  h2 { font-family:var(--serif); font-weight:400; font-size:clamp(30px,3.6vw,44px); letter-spacing:-.02em; line-height:1.05; margin:12px 0 0; }
+  .body p { font-size:16px; line-height:1.7; margin:0 0 16px; max-width:680px; }
+  .body p.muted { color:var(--muted); font-size:14px; }
+  .note { display:inline-block; font-size:12px; padding:5px 12px; border-radius:99px; background:var(--accent-soft); color:var(--accent); margin:4px 6px 4px 0; }
+
+  /* fingerprint visual */
+  .fp { display:grid; grid-template-columns:150px 1fr; gap:22px; align-items:center; background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:16px; margin:26px 0 8px; max-width:720px; }
+  .fp img { width:150px; aspect-ratio:3/4; object-fit:cover; border-radius:12px; background:var(--accent-soft); display:block; }
+  .bars { display:flex; align-items:center; gap:3px; height:120px; }
+  .bars i { flex:1; border-radius:2px; background:var(--accent); }
+  .fp small { display:block; margin-top:12px; font-size:12px; color:var(--muted); }
+  .fp code { font-size:12px; color:var(--ink); background:var(--ivory); padding:2px 6px; border-radius:6px; }
+  @media (max-width:560px){ .fp { grid-template-columns:90px 1fr; } .fp img { width:90px; } .bars { height:90px; } }
+
+  /* attribute strength */
+  .attrs { margin:26px 0 6px; max-width:620px; }
+  .attr { display:grid; grid-template-columns:170px 1fr 90px; gap:14px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .attr .track { height:6px; background:var(--line); border-radius:99px; overflow:hidden; }
+  .attr .track i { display:block; height:100%; background:var(--ink); border-radius:99px; }
+  .attr em { font-style:normal; color:var(--muted); font-size:12px; text-align:right; }
+  @media (max-width:560px){ .attr { grid-template-columns:110px 1fr 70px; } }
+
+  /* filter list */
+  .filters { list-style:none; padding:0; margin:22px 0; display:grid; grid-template-columns:1fr 1fr; gap:10px; max-width:680px; }
+  .filters li { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:14px 16px; font-size:14px; line-height:1.45; }
+  .filters li b { display:block; font-family:var(--serif); font-weight:400; font-size:18px; margin-bottom:2px; }
+  @media (max-width:560px){ .filters { grid-template-columns:1fr; } }
+
+  /* score scale */
+  .scale { max-width:680px; margin:24px 0 8px; }
+  .scale .gradient { height:12px; border-radius:99px; background:linear-gradient(90deg,#e6ddd1 0%,#d9b9a7 45%,#a8492b 100%); }
+  .scale .ticks { display:grid; grid-template-columns:repeat(4,1fr); margin-top:12px; font-size:13px; color:var(--muted); }
+  .scale .ticks b { display:block; font-family:var(--serif); font-weight:400; font-size:22px; color:var(--ink); }
+
+  /* roadmap */
+  .next { display:grid; grid-template-columns:repeat(3,1fr); gap:28px; margin-top:8px; }
+  .next div { border-top:1px solid var(--ink); padding-top:16px; }
+  .next b { font-family:var(--serif); font-weight:400; font-size:21px; display:block; margin-bottom:6px; }
+  .next p { margin:0; color:var(--muted); font-size:14px; line-height:1.55; }
+  @media (max-width:760px){ .next { grid-template-columns:1fr; gap:18px; } }
+
+  .cta { text-align:center; padding:80px 0 70px; }
+  .cta h2 { margin:0 0 26px; }
+  .btn { display:inline-flex; align-items:center; gap:10px; height:50px; padding:0 28px; border-radius:99px; background:var(--ink); color:var(--ivory); text-decoration:none; font-size:15px; font-weight:500; transition:background .15s, transform .15s; }
+  .btn:hover { background:var(--accent); transform:translateY(-1px); }
+  footer { border-top:1px solid var(--line); padding:22px 0 40px; font-size:12px; color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="logo" href="./">style<b>·</b>match</a>
+    <div class="links">
+      <a href="./">Search</a>
+      <a class="on" href="technology">Our technology</a>
+      <span class="stat" id="stat">Indian labels, one search</span>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <div>
+      <div class="eyebrow">Our technology</div>
+      <h1>How a photo<br>becomes a <em>match.</em></h1>
+    </div>
+    <p class="lede">style·match reads clothes the way a stylist does — by their cut, colour and print, not by keywords — then finds the closest pieces across India's homegrown labels in under a second.</p>
+  </section>
+
+  <div class="numbers">
+    <div><b id="n-brands">33</b><span>homegrown labels</span></div>
+    <div><b id="n-products">128k</b><span>searchable pieces</span></div>
+    <div><b>768</b><span>numbers in every style fingerprint</span></div>
+    <div><b>&lt;1s</b><span>to compare against the whole catalogue</span></div>
+  </div>
+
+  <div class="pipeline">
+    <div class="step"><div class="n">01</div><h3>Collect</h3><p>We gather every product, price and photo from each brand's own online store.</p></div>
+    <div class="step"><div class="n">02</div><h3>Fingerprint</h3><p>A fashion-trained AI model turns every photo into a compact "style fingerprint".</p></div>
+    <div class="step"><div class="n">03</div><h3>Compare</h3><p>Your piece's fingerprint is measured against every other piece in the catalogue.</p></div>
+    <div class="step"><div class="n">04</div><h3>Curate</h3><p>We filter by category, fit and budget, mix up the labels and show you the best.</p></div>
+  </div>
+
+  <section class="chapter">
+    <div><div class="k">Chapter one</div><h2>A catalogue built <em>from the brands</em> themselves</h2></div>
+    <div class="body">
+      <p>Most homegrown Indian fashion labels run their online store on Shopify, which publishes a public product feed: every item's title, price, sizes, stock and photos. We read those feeds directly from each brand's own website, so prices and availability match what you'll see when you click through.</p>
+      <p>The catalogue refreshes incrementally. Each sync notes what is new, what changed (price, stock or photo) and what has been taken down, and only new or changed photos need re-processing.</p>
+      <p class="muted">We only use brands' own stores and their public feeds. We don't scrape marketplaces or get around sites that block automated visits.</p>
+      <span class="note">Brand websites only</span><span class="note">Live prices &amp; stock</span><span class="note">Incremental refresh</span>
+    </div>
+  </section>
+
+  <section class="chapter">
+    <div><div class="k">Chapter two</div><h2>Teaching a computer <em>to see style</em></h2></div>
+    <div class="body">
+      <p>Every photo goes through <b>Marqo-FashionSigLIP</b>, an open-source vision model trained on millions of fashion product photos paired with their descriptions. It turns each image into a list of 768 numbers — a style fingerprint. Two pieces that look alike end up with similar fingerprints, even if their names, brands and prices are completely different.</p>
+      <div class="fp">
+        <img src="https://cdn.shopify.com/s/files/1/0341/4805/7228/files/libas-art-pink-embroidered-silk-blend-a-line-kurta-with-trousers-and-dupatta-libas-1.jpg?v=1760897647&amp;width=300" alt="" onerror="this.style.visibility='hidden'">
+        <div><div class="bars" id="bars"></div><small>A style fingerprint, drawn as bars: <code>[0.031, −0.118, 0.064, … 768 numbers]</code></small></div>
+      </div>
+      <p>Because the model learned from fashion text, it pays most attention to what product descriptions talk about:</p>
+      <div class="attrs">
+        <div class="attr"><span>Garment type</span><span class="track"><i style="width:95%"></i></span><em>very strong</em></div>
+        <div class="attr"><span>Colour</span><span class="track"><i style="width:85%"></i></span><em>strong</em></div>
+        <div class="attr"><span>Print &amp; pattern</span><span class="track"><i style="width:78%"></i></span><em>strong</em></div>
+        <div class="attr"><span>Shape &amp; silhouette</span><span class="track"><i style="width:60%"></i></span><em>moderate</em></div>
+        <div class="attr"><span>Fabric &amp; texture</span><span class="track"><i style="width:42%"></i></span><em>partial</em></div>
+        <div class="attr"><span>Fine details</span><span class="track"><i style="width:28%"></i></span><em>weaker</em></div>
+      </div>
+      <p class="muted">Fine details such as necklines and embroidery are hard to see because the model looks at a small version of each photo. Cropping to the garment, which we're working on, will help.</p>
+    </div>
+  </section>
+
+  <section class="chapter">
+    <div><div class="k">Chapter three</div><h2>Knowing <em>what it is</em> and who it's for</h2></div>
+    <div class="body">
+      <p>Every product is sorted into one of 32 categories — from sarees, lehengas and kurta sets to shirts, jeans and co-ords — using its title and product type. That keeps a saree from being matched with a dress that happens to share its colour.</p>
+      <p>For gender, we trust the product's own text when it says so. When it doesn't, the model reads the photo. Checked against thousands of products that do state their gender, the photo reading agrees <b>98.7%</b> of the time, and <b>99.8%</b> when it's confident.</p>
+      <p>When you upload a screenshot there's no product text at all, so the same model guesses the category by comparing your photo with written descriptions like "a photo of a saree". You can always override it.</p>
+    </div>
+  </section>
+
+  <section class="chapter">
+    <div><div class="k">Chapter four</div><h2>Searching the whole catalogue <em>in a blink</em></h2></div>
+    <div class="body">
+      <p>All the fingerprints sit in memory as one large table. When you search, your piece's fingerprint is compared with every one of them in a single calculation — well under a second for over a hundred thousand pieces. Then we narrow it down:</p>
+      <ul class="filters">
+        <li><b>Same category</b>Kurta sets with kurta sets, jeans with jeans.</li>
+        <li><b>Right fit</b>Menswear or womenswear, with unisex pieces in both.</li>
+        <li><b>In stock &amp; on budget</b>Sold-out pieces are hidden; your price limit applies.</li>
+        <li><b>Other labels</b>Your piece's own brand is left out, and no label takes more than three spots, so you see real variety.</li>
+      </ul>
+      <p>Near-identical photos — the same product listed twice — are dropped too, so every result is a genuinely different piece.</p>
+    </div>
+  </section>
+
+  <section class="chapter">
+    <div><div class="k">Chapter five</div><h2>What the <em>match score</em> means</h2></div>
+    <div class="body">
+      <p>The number on each result is how close its fingerprint is to yours, where 1.00 would be the identical photo.</p>
+      <div class="scale"><div class="gradient"></div>
+        <div class="ticks"><span><b>0.60</b>loosely related</span><span><b>0.70</b>same idea</span><span><b>0.80</b>strong match</span><span><b>0.90+</b>near twin</span></div>
+      </div>
+      <p class="muted">Scores are relative — a plain black tee and an embroidered lehenga produce different ranges — so pieces that score clearly below your best match are shown faded.</p>
+    </div>
+  </section>
+
+  <section class="chapter">
+    <div><div class="k">What's next</div><h2>Where we're <em>taking it</em></h2></div>
+    <div class="body">
+      <div class="next">
+        <div><b>Garment cropping</b><p>Find the jacket in a photo and match only that — ignoring the model, the background and the rest of the outfit.</p></div>
+        <div><b>Edit in words</b><p>"Like this, but in blue" or "sleeveless" — combine a photo with a few words to steer the results.</p></div>
+        <div><b>More labels, daily</b><p>Hundreds more homegrown brands, with prices and stock refreshed every day.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta">
+    <h2>See it <em>for yourself.</em></h2>
+    <a class="btn" href="./">Try a search
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  </section>
+
+  <footer><span>style·match — a prototype</span><span>Prices and stock are refreshed from each brand's own store.</span></footer>
+</div>
+
+<script src="config.js"></script>
+<script>
+// Draw a decorative fingerprint (deterministic, so it looks the same on every visit).
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+document.getElementById("bars").innerHTML = Array.from({ length: 64 }, () => {
+  const v = (rnd() + rnd() + rnd()) / 3 - 0.5;
+  return `<i style="height:${Math.max(6, Math.abs(v) * 190)}%;opacity:${v < 0 ? .35 : .9}"></i>`;
+}).join("");
+
+// Live counts from the search API, if it's awake; otherwise keep the defaults above.
+const API = (window.STYLE_MATCH_API || "").replace(/\/$/, "");
+fetch(API + "/api/info").then(r => r.ok ? r.json() : null).then(d => {
+  if (!d) return;
+  document.getElementById("n-brands").textContent = d.brands.length;
+  document.getElementById("n-products").textContent = Math.round(d.products / 1000) + "k";
+  document.getElementById("stat").textContent = `${d.brands.length} labels · ${Math.round(d.products / 1000)}k pieces`;
+}).catch(() => {});
+</script>
+</body>
+</html>
