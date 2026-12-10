@@ -17,10 +17,10 @@ while IFS='|' read -r name secs text; do
   done
   echo "$name $code"
   if [ "$name" = ambient ]; then
-    ffmpeg -loglevel error -y -i "$tmp/$name.mp3" -ac 1 -ar 44100 \
+    ffmpeg -nostdin -loglevel error -y -i "$tmp/$name.mp3" -ac 1 -ar 44100 \
       -af "loudnorm=I=-24,afade=t=in:d=1,areverse,afade=t=in:d=1,areverse" -b:a 56k "$out/$name.mp3"
   else
-    ffmpeg -loglevel error -y -i "$tmp/$name.mp3" -ac 1 -ar 44100 \
+    ffmpeg -nostdin -loglevel error -y -i "$tmp/$name.mp3" -ac 1 -ar 44100 \
       -af "silenceremove=start_periods=1:start_threshold=-45dB,loudnorm=I=-16:TP=-1.5,areverse,silenceremove=start_periods=1:start_threshold=-55dB,afade=t=in:d=0.05,areverse" \
       -b:a 64k "$out/$name.mp3"
   fi
