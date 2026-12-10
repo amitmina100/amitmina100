@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Realms of Ember</title>
+  <title>The Long Reign</title>
   <meta name="claude:search" content="A real-time strategy game in the browser with 3D low-poly graphics. Players gather food, wood, gold and stone with villagers, build a medieval town, advance through the Feudal, Castle and Imperial ages and train militia, spearmen, archers, knights, monks, siege and fishing ships to defeat a computer opponent. A classic base-building RTS with fog of war, a minimap and hotkeys." />
   <link rel="stylesheet" href="./client/style.css" />
 </head>
@@ -63,33 +63,36 @@
 
   <div id="screens" class="screen">
     <div class="embers"></div>
-    <div id="menu" class="panel">
-      <div class="crest">⚜</div>
-      <h1>Realms of Ember</h1>
-      <p class="sub">Gather. Build. Conquer.</p>
-      <label class="field">Your name<input id="name" maxlength="16" placeholder="Player" /></label>
-      <button id="play-ai" class="primary big">⚔ Play vs Computer</button>
-      <button id="play-solo" class="big" title="Just you on the map: no computer opponent, no attacks. Build, explore and try things out.">🛠 Test Single Game</button>
+    <div id="menu" class="panel leaf">
+      <div class="leaf-border" aria-hidden="true"></div>
+      <h1 class="title" aria-label="The Long Reign"><span class="initial" aria-hidden="true"><svg viewBox="0 0 100 100"><rect x="3" y="3" width="94" height="94" rx="3" class="gl"/><rect x="9" y="9" width="82" height="82" rx="2" class="az"/><path class="vine" d="M14 86c10-6 8-20 18-24s14 8 22 2 4-20 14-24 14 6 18 2M20 22c6 4 4 12 10 12M72 80c-6-2-6-10-12-10"/><circle class="gl" cx="20" cy="22" r="3"/><circle class="gl" cx="86" cy="42" r="3"/><circle class="gl" cx="72" cy="80" r="3"/><text x="50" y="76" text-anchor="middle">T</text></svg></span><span class="rest" aria-hidden="true">he Long Reign</span></h1>
+      <p class="sub">From a camp of tents to a crown of stone.</p>
+      <svg class="fleuron" viewBox="0 0 300 18" aria-hidden="true"><path d="M0 9h118M182 9h118"/><path class="fl" d="M150 1c4 4 4 6 0 8-4-2-4-4 0-8zM150 17c4-4 4-6 0-8-4 2-4 4 0 8zM132 9c4-4 8-4 12 0-4 4-8 4-12 0zM168 9c-4-4-8-4-12 0 4 4 8 4 12 0z"/><circle class="fl" cx="122" cy="9" r="2"/><circle class="fl" cx="178" cy="9" r="2"/></svg>
+      <label class="field" for="name">Thy name<input id="name" maxlength="16" placeholder="Player" autocomplete="off" /></label>
+      <button id="play-ai" class="primary big">Play against the Computer</button>
+      <button id="play-solo" class="big" title="Just you on the map: no computer opponent, no attacks. Build, explore and try things out.">Test Single Game</button>
       <div class="online">
-        <button id="host">🌐 Host online game</button>
-        <div class="join"><input id="code" maxlength="4" placeholder="CODE" /><button id="join">Join</button></div>
+        <button id="host">Host an online game</button>
+        <div class="join"><input id="code" maxlength="4" placeholder="CODE" aria-label="Game code" /><button id="join">Join</button></div>
         <p id="online-note" class="dim note"></p>
       </div>
       <p id="menu-msg" class="msg"></p>
-      <button id="menu-hotkeys">⌨ Hotkeys</button>
-      <details class="help">
-        <summary>How to play</summary>
-        <ul>
-          <li><b>Left-click</b> or <b>drag</b> to select. <b>Double-click</b> selects all of a type on screen.</li>
-          <li><b>Right-click</b> to move, gather, build, or attack.</li>
-          <li>Select villagers to construct buildings with the buttons (or hotkeys) at the bottom right.</li>
-          <li>Build <b>houses</b> for population, <b>camps</b> near resources, then a <b>barracks</b>.</li>
-          <li>Advance through the <b>Feudal</b>, <b>Castle</b> and <b>Imperial</b> ages at the Town Center to unlock new units and buildings.</li>
-          <li>Destroy every enemy building and unit to win.</li>
-          <li><b>Arrows / screen edges / middle-drag</b> move the camera, <b>wheel</b> zooms.</li>
-          <li><b>F1</b> or <b>Menu → Hotkeys</b> lists every hotkey.</li>
-        </ul>
-      </details>
+      <div class="leaf-foot">
+        <button id="menu-hotkeys" class="link">Hotkeys</button>
+        <details class="help">
+          <summary>How to play</summary>
+          <ul>
+            <li><b>Left-click</b> or <b>drag</b> to select. <b>Double-click</b> selects all of a type on screen.</li>
+            <li><b>Right-click</b> to move, gather, build, or attack.</li>
+            <li>Select villagers and press <b>B</b> to build: houses for population, camps near resources, then a barracks.</li>
+            <li>Advance through the <b>Feudal</b>, <b>Castle</b> and <b>Imperial</b> ages at the Town Center to unlock new units and buildings.</li>
+            <li>Destroy every enemy building and unit to win.</li>
+            <li><b>Arrows / screen edges / middle-drag</b> move the camera, <b>wheel</b> zooms.</li>
+            <li><b>F1</b> or <b>Menu → Hotkeys</b> lists every hotkey.</li>
+          </ul>
+        </details>
+      </div>
+      <svg class="seal" viewBox="0 0 120 120" aria-hidden="true"><path class="wax" d="M60 4c9 0 12 7 20 9s15-2 20 5 0 13 4 20 11 10 9 19-9 10-10 18 4 15-3 21-13 1-20 6-8 13-17 14-11-6-19-8-15 4-20-3 1-13-4-20-12-10-12-19 8-10 8-18-5-14 1-20 14-1 20-6 6-12 13-12z"/><circle class="rim" cx="60" cy="61" r="34"/><path class="crown" d="M38 72l-4-24 13 11 13-19 13 19 13-11-4 24zM38 77h44v6H38z"/><circle class="crown" cx="34" cy="46" r="3"/><circle class="crown" cx="60" cy="38" r="3.4"/><circle class="crown" cx="86" cy="46" r="3"/></svg>
     </div>
     <div id="lobby" class="panel hidden">
       <h2>Online lobby</h2>

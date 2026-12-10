@@ -1,4 +1,4 @@
-# Realms of Ember
+# The Long Reign
 
 A real-time strategy game for the browser: gather resources, build a town, advance through the ages and defeat your opponent. 3D low-poly graphics (Three.js), an AI opponent, and online 1v1 multiplayer over WebSockets.
 
@@ -117,6 +117,7 @@ python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a
 .venv/bin/python art/blender/cavalry.py      # scout and knight: horse + rider rig, gallop/attack/idle
 .venv/bin/python art/blender/siege.py        # mangonel, battering ram, fishing ship
 .venv/bin/python art/blender/icons.py        # build-menu icons rendered from the building models -> public/icons/*.png (run after buildings.py)
+.venv/bin/python art/blender/titlescene.py   # title-screen backdrop: castle, village and forest at dusk from the game's models -> client/title.jpg
 .venv/bin/python art/blender/preview.py public/models/house.json preview.png   # Cycles render
 ```
 

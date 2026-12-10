@@ -1,3 +1,8 @@
+import '@fontsource/unifrakturmaguntia/400.css';
+import '@fontsource/cinzel/400.css';
+import '@fontsource/cinzel/600.css';
+import '@fontsource/im-fell-english/400.css';
+import '@fontsource/im-fell-english/400-italic.css';
 import { World } from './world.js';
 import { Scene3D } from './render/scene.js';
 import { FX } from './render/fx.js';

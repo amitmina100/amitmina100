@@ -141,5 +141,5 @@ setInterval(() => {
 }, 15000);
 
 server.listen(PORT, () => {
-  console.log(`Realms of Ember server running at http://localhost:${PORT}`);
+  console.log(`The Long Reign server running at http://localhost:${PORT}`);
 });
