@@ -529,6 +529,10 @@ export function createBuilding(type, teamHex, variant) {
   }
   group.add(main);
   const parts = { main };
+  // yard props from the Blender library appear once the building is finished
+  const dressing = [];
+  main.traverse((o) => { if (o.userData.dressing) dressing.push(o); });
+  if (dressing.length) parts.dressing = dressing;
   if (type === 'mill' && hasModel('mill')) {
     parts.blades = main.getObjectByName('blades');
   } else if (type === 'mill') {

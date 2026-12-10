@@ -59,12 +59,8 @@ for (x, y, ax) in ((-0.45, D / 2 + 0.02, 'y'), (0.45, D / 2 + 0.02, 'y'), (-W / 
         P.append(box('glass', (0.03, 0.2, 0.18), (x, y, Z0 + 0.42), dark, bevel=0))
         for s in (-1, 1):
             P.append(box('shutter', (0.03, 0.1, 0.2), (x - 0.01, y + s * 0.16, Z0 + 0.42), wood))
-# yard props: barrel and woodpile
-P.append(cyl('barrel', 0.13, 0.13, 0.32, (-0.72, 0.72, 0.34), wood, seg=12))
-for z in (0.25, 0.42):
-    P.append(cyl('hoop', 0.135, 0.135, 0.03, (-0.72, 0.72, z), iron, seg=12))
-for i in range(5):
-    P.append(cyl('log', 0.06, 0.06, 0.55, (0.55 + (i % 3) * 0.12 - (i // 3) * 0.06 + 0.06 * (i // 3), 0.78, 0.25 + (i // 3) * 0.1), wood, seg=7, rot=(0, math.pi / 2, 0)))
-
 house = join('house', P)
-export(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'public', 'models', 'house.glb'))
+# yard props from the library: a water barrel and a woodpile
+dress([('barrel', -0.74, 0.72, 0.18, 0, 0.9), ('firewood', 0.6, 0.78, 0.18, 0.0, 0.8)])
+export(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'public', 'models', 'house.glb'),
+       export_vertex_color='ACTIVE')

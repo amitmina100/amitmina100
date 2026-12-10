@@ -76,6 +76,7 @@ export function loadAssets() {
         o.castShadow = true;
         o.receiveShadow = true;
         o.frustumCulled = !o.isSkinnedMesh;
+        if (o.material.name === 'prop') { o.material.roughness = 0.9; o.material.metalness = 0; o.userData.dressing = true; }
         applyFog(o.material);
       });
       gltfs[name] = g;

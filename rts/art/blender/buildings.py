@@ -195,9 +195,10 @@ def haybale(P, m, x, y, z=0.16, rot=0.0):
     P.append(box('hay', (0.34, 0.22, 0.2), (x, y, z + 0.1), m['hay'], bevel=0.03, rot=(0, 0, rot)))
 
 
-def finish_export(name, P, extra=()):
+def finish_export(name, P, extra=(), props=()):
     obj = join(name, P)
-    export(os.path.join(OUT, name + '.glb'))
+    dress(props)
+    export(os.path.join(OUT, name + '.glb'), export_vertex_color='ACTIVE')
 
 
 # ---------------------------------------------------------------- buildings
@@ -232,18 +233,15 @@ def town_center(m):
     # corner towers
     for x, y in ((-1.55, -1.55), (1.55, -1.55), (-1.55, 1.55), (1.55, 1.55)):
         round_tower(P, m, x, y, 0.36, 1.75, roof_h=0.75, base=0.2)
-    # yard props
-    barrel(P, m, 1.1, 1.3, 0.22)
-    barrel(P, m, 1.3, 1.15, 0.22, r=0.1, h=0.26)
-    crate(P, m, -1.15, 1.25, 0.22, rot=0.3)
-    crate(P, m, -1.1, 1.0, 0.22, s=0.18, rot=0.1)
     # well
     P.append(cyl('well', 0.2, 0.2, 0.28, (1.0, -0.1, 0.36), m['stone'], seg=12))
     P.append(cyl('water', 0.15, 0.15, 0.02, (1.0, -0.1, 0.49), m['dark'], seg=12))
     for s in (-1, 1):
         P.append(box('wpost', (0.04, 0.04, 0.45), (1.0 + s * 0.18, -0.1, 0.62), m['wood']))
     P.append(cyl('wroof', 0.28, 0.0, 0.2, (1.0, -0.1, 0.92), m['roof'], seg=4, rot=(0, 0, PI / 4)))
-    finish_export('town_center', P)
+    finish_export('town_center', P, props=[
+        ('barrels', 1.0, 1.3, 0.22, 0.3, 0.9), ('crates', -1.0, 1.28, 0.22, -0.2, 0.85),
+        ('sacks', 0.62, 1.42, 0.22, 0.5, 0.8), ('tools', -0.75, -0.95, 0.22, 0.0, 0.9)])
 
 
 def town_center_dawn(m):
@@ -309,18 +307,6 @@ def town_center_dawn(m):
     pavilion(P, m, -1.35, 0.75, 0.95, 1.05, 0.7)
     pavilion(P, m, 1.35, 0.75, 0.95, 1.05, 0.7)
     pavilion(P, m, 1.3, -1.35, 1.0, 0.85, 0.66, roof_h=0.4)
-    logs(P, m, -1.35, 0.75, 0.025, n=6, L=0.8, r=0.07)
-    for i, (x, y) in enumerate(((1.15, 0.55), (1.45, 0.6), (1.3, 0.9), (1.55, 0.95), (1.1, 0.95))):
-        sack(P, m, x, y, s=0.95 + (i % 2) * 0.15)
-    haybale(P, m, 1.15, -1.3, 0.02, rot=0.2)
-    haybale(P, m, 1.5, -1.45, 0.02, rot=-0.1)
-    haybale(P, m, 1.32, -1.35, 0.22, rot=0.05)
-    # odds and ends in the yard
-    barrel(P, m, -0.95, -1.35, 0.025)
-    barrel(P, m, -1.2, -1.5, 0.025, r=0.1, h=0.26)
-    crate(P, m, -1.5, -1.25, 0.025, rot=0.4)
-    crate(P, m, -1.55, -1.55, 0.025, s=0.2, rot=0.1)
-    crate(P, m, -1.5, -1.25, 0.265, s=0.18, rot=0.7)
     # cooking fire ringed with stones
     fx, fy = -0.55, 1.45
     for i in range(8):
@@ -332,7 +318,10 @@ def town_center_dawn(m):
     # a corner fence and a front banner pole
     fence(P, m, [(-1.9, -0.3), (-1.9, -1.9), (-0.3, -1.9)], z=0.02, h=0.3)
     banner(P, m, 0.65, 1.6, 0.02, h=1.0)
-    finish_export('town_center_dawn', P)
+    finish_export('town_center_dawn', P, props=[
+        ('logs', -1.35, 0.75, 0.025, PI / 2, 1.0), ('sacks', 1.2, 0.6, 0.02, 0.3, 1.0), ('sacks', 1.45, 0.98, 0.02, 2.0, 0.9),
+        ('hay', 1.3, -1.38, 0.02, 0.15, 1.0), ('barrels', -1.0, -1.42, 0.025, 0.4, 0.95), ('crates', -1.5, -1.4, 0.025, -0.3, 0.95),
+        ('firewood', -0.9, 1.55, 0.0, 0.2, 0.9)])
 
 
 def mill(m):
@@ -351,13 +340,6 @@ def mill(m):
     window(P, m, 0.25, 0.55, 1.35, w=0.1, h=0.14)
     # axle housing on the front
     P.append(box('axle_box', (0.16, 0.3, 0.16), (0, 0.6, 1.72), m['wood']))
-    # sacks of grain and a hand cart
-    for i, (x, y) in enumerate(((-0.62, 0.66), (-0.45, 0.72), (-0.55, 0.52))):
-        P.append(sphere('sack', 0.11, (x, y, 0.27), m['linen'], seg=8, rings=6, scale=(1, 1, 1.15)))
-    P.append(box('cart', (0.4, 0.24, 0.12), (0.6, 0.55, 0.36), m['wood'], bevel=0.01))
-    for s in (-1, 1):
-        P.append(cyl('wheel', 0.13, 0.13, 0.03, (0.6 + s * 0.0, 0.55 + s * 0.14, 0.3), m['wood'], seg=10, rot=(PI / 2, 0, 0)))
-    P.append(box('handle', (0.5, 0.02, 0.02), (0.75, 0.55, 0.42), m['wood'], rot=(0, -0.3, 0)))
     banner(P, m, -0.75, -0.6, 0.16, h=1.2)
     obj = join('mill', P)
     # sails: separate object spinning about the Y axis
@@ -375,7 +357,9 @@ def mill(m):
                          m['wood'], bevel=0, rot=(0, -(a - PI / 2), 0)))
     blades = join('blades', S)
     blades.location = (0, 0.78, 1.72)
-    export(os.path.join(OUT, 'mill.glb'))
+    bpy.context.view_layer.update()
+    dress([('sacks', -0.55, 0.6, 0.16, 0.4, 0.95), ('cart', 0.66, 0.36, 0.16, PI / 2, 0.6), ('barrel', -0.7, -0.62, 0.16, 0, 0.9)])
+    export(os.path.join(OUT, 'mill.glb'), export_vertex_color='ACTIVE')
 
 
 def tent_roof(P, m, cx, cy, half, h, z, trim=True):
@@ -463,13 +447,6 @@ def lumber_camp(m):
     plinth(P, m, 1.85, 1.85)
     P.append(box('yard', (1.8, 1.8, 0.03), (0, 0, 0.17), m['soil'], bevel=0))
     shed(P, m, 0, -0.35, 1.5, 0.9, 0.85)
-    logs(P, m, 0, -0.4, 0.17, n=6, L=1.25, r=0.085)
-    # chopping block, axe and split wood
-    P.append(cyl('block', 0.15, 0.17, 0.22, (0.45, 0.5, 0.28), m['wood'], seg=10))
-    P.append(cyl('haft', 0.015, 0.015, 0.4, (0.45, 0.42, 0.52), m['wood'], seg=6, rot=(0.5, 0, 0)))
-    P.append(box('axehead', (0.02, 0.1, 0.08), (0.45, 0.52, 0.38), m['iron'], bevel=0.005))
-    for i in range(5):
-        P.append(box('split', (0.06, 0.06, 0.24), (0.1 + i * 0.07, 0.62, 0.3), m['wood'], bevel=0.008, rot=(0, (i - 2) * 0.12, 0)))
     # saw horse
     for s in (-1, 1):
         P.append(box('leg', (0.03, 0.03, 0.34), (-0.55 + s * 0.2, 0.45, 0.32), m['wood'], rot=(0.35, 0, 0)))
@@ -477,7 +454,8 @@ def lumber_camp(m):
     P.append(cyl('sawlog', 0.07, 0.07, 0.7, (-0.55, 0.5, 0.5), m['wood'], seg=8, rot=(0, PI / 2, 0)))
     P.append(box('saw', (0.5, 0.01, 0.08), (-0.55, 0.5, 0.62), m['iron'], bevel=0))
     banner(P, m, 0.82, 0.8, 0.16, h=1.1)
-    finish_export('lumber_camp', P)
+    finish_export('lumber_camp', P, props=[
+        ('logs', 0, -0.4, 0.17, PI / 2, 1.5), ('firewood', 0.32, 0.5, 0.17, 0.0, 1.1)])
 
 
 def mining_camp(m):
@@ -490,21 +468,14 @@ def mining_camp(m):
         P.append(sphere('rock', r, (x, y, 0.17 + r * 0.5), m['rock'], seg=6, rings=4, scale=(1.2, 1, 0.7)))
     for x, y in ((-0.25, -0.3), (0.1, -0.25), (-0.05, -0.55)):
         P.append(sphere('nugget', 0.06, (x, y, 0.36), m['ore'], seg=5, rings=3))
-    # mine cart full of ore
-    P.append(box('cart', (0.5, 0.32, 0.22), (0.35, 0.45, 0.4), m['wood'], bevel=0.015))
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            P.append(cyl('wheel', 0.08, 0.08, 0.04, (0.35 + sx * 0.17, 0.45 + sy * 0.18, 0.26), m['iron'], seg=10, rot=(PI / 2, 0, 0)))
-    for i in range(5):
-        P.append(sphere('cartore', 0.07, (0.2 + (i % 3) * 0.13, 0.4 + (i // 3) * 0.1, 0.53), m['ore'] if i % 2 else m['rock'], seg=5, rings=3))
-    # tools: pick and shovel against a barrel, lantern post
-    barrel(P, m, -0.6, 0.55, 0.17)
+    # tools: pick and shovel, lantern post
     P.append(cyl('pickhaft', 0.014, 0.014, 0.5, (-0.4, 0.6, 0.4), m['wood'], seg=6, rot=(0, 0.3, 0)))
     P.append(box('pick', (0.26, 0.03, 0.03), (-0.33, 0.6, 0.64), m['iron'], bevel=0.005, rot=(0, 0.3, 0)))
     P.append(cyl('lpost', 0.025, 0.025, 0.9, (0.8, 0.8, 0.61), m['wood'], seg=6))
     P.append(box('lantern', (0.08, 0.08, 0.1), (0.8, 0.72, 0.98), m['ore'], bevel=0.01))
     banner(P, m, -0.82, 0.82, 0.16, h=1.1)
-    finish_export('mining_camp', P)
+    finish_export('mining_camp', P, props=[
+        ('cart_stone', 0.45, 0.3, 0.17, PI / 2, 0.65), ('barrels', -0.62, 0.5, 0.17, 0.2, 0.75), ('blocks', -0.05, 0.6, 0.17, 0.1, 0.8)])
 
 
 def farm(m):
@@ -555,7 +526,8 @@ def barracks(m):
     P.append(sphere('boss', 0.03, (0.4, 1.17, 0.31), m['iron'], seg=6, rings=4))
     banner(P, m, 1.25, -1.25, 0.16, h=1.6, w=0.32)
     banner(P, m, -1.25, -1.25, 0.16, h=1.6, w=0.32)
-    finish_export('barracks', P)
+    finish_export('barracks', P, props=[
+        ('barrels', 1.15, 0.4, 0.17, 0.6, 0.85), ('crates', -1.1, 0.4, 0.17, 0.2, 0.85)])
 
 
 def archery_range(m):
@@ -568,7 +540,6 @@ def archery_range(m):
     # bow rack and quivers under the shed
     for i in range(4):
         P.append(box('bowstave', (0.02, 0.03, 0.75), (-0.9 + i * 0.16, -1.15, 0.58), m['wood'], bevel=0.004, rot=(0.15, 0, 0)))
-    barrel(P, m, 0.7, -0.9, 0.17, r=0.1, h=0.28)
     for i in range(6):
         P.append(cyl('arrow', 0.006, 0.006, 0.4, (0.66 + (i % 3) * 0.04, -0.9 + (i // 3) * 0.05, 0.55), m['wood'], seg=4))
     # three straw butts with painted targets, facing the shed
@@ -581,7 +552,8 @@ def archery_range(m):
         P.append(cyl('stuck', 0.006, 0.006, 0.3, (x + 0.06, 1.18, 0.55), m['wood'], seg=4, rot=(PI / 2 + 0.1, 0, 0)))
     fence(P, m, [(-1.35, 1.35), (1.35, 1.35)], z=0.17, h=0.3)
     banner(P, m, 1.3, 0.2, 0.16, h=1.3)
-    finish_export('archery_range', P)
+    finish_export('archery_range', P, props=[
+        ('barrel', 0.7, -0.9, 0.17, 0, 0.8), ('crates', -1.05, 0.25, 0.17, 0.3, 0.8), ('hay', 1.05, 0.3, 0.17, 1.2, 0.8)])
 
 
 def stable(m):
@@ -612,11 +584,9 @@ def stable(m):
     fence(P, m, [(-1.35, 0.3), (-1.35, 1.35), (1.35, 1.35), (1.35, 0.3)], z=0.17, h=0.34)
     P.append(box('trough', (0.6, 0.22, 0.16), (-0.6, 0.75, 0.25), m['wood'], bevel=0.015))
     P.append(box('trough_water', (0.52, 0.15, 0.02), (-0.6, 0.75, 0.33), m['dark'], bevel=0))
-    haybale(P, m, 0.7, 0.7)
-    haybale(P, m, 0.95, 0.65, rot=0.4)
-    haybale(P, m, 0.8, 0.68, z=0.36, rot=0.2)
     banner(P, m, 1.25, -1.3, 0.16, h=1.5)
-    finish_export('stable', P)
+    finish_export('stable', P, props=[
+        ('hay', 0.8, 0.72, 0.17, 0.3, 1.0), ('cart_hay', 0.75, 1.05, 0.17, 0.0, 0.55), ('barrel', -1.1, 0.42, 0.17, 0, 0.85)])
 
 
 def tower(m):

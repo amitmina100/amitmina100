@@ -258,6 +258,7 @@ export class Views {
           v.parts.main.scale.y = Math.max(0.06, b);
           v.parts.main.visible = b > 0;
           v.parts.scaffold.visible = b < 1;
+          if (v.parts.dressing) for (const o of v.parts.dressing) o.visible = b >= 1;
         }
         if (v.parts.blades) v.parts.blades.rotation.z = t * 0.8;
         if (v.parts.crops) {

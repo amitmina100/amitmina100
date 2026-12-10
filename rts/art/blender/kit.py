@@ -219,3 +219,27 @@ def export(path, selection=None, **extra):
         json.dump(gl, f, separators=(',', ':'))
     os.remove(path)
     print('exported', out, os.path.getsize(out) // 1024, 'KB')
+
+
+def dress(specs):
+    """Place props from the library (art/blender/props.py) round a building.
+
+    specs: (prop, x, y, z, yaw, scale) tuples. Each prop is built at the origin with every other
+    object hidden, so its baked ambient occlusion is its own, then moved into place. Returns the
+    placed objects; export with export_vertex_color='ACTIVE' to keep their colours.
+    """
+    import props
+    lib = dict(props.LIBRARY)
+    placed = []
+    for i, (name, x, y, z, yaw, s) in enumerate(specs):
+        others = [o for o in bpy.context.scene.objects if not o.hide_render]
+        for o in others:
+            o.hide_render = True
+        obj = props.build(f'dress_{name}_{i}', lib[name](f'd{i}_{name}'))
+        for o in others:
+            o.hide_render = False
+        obj.matrix_world = Matrix.Translation(Vector((x, y, z))) @ Matrix.Rotation(yaw, 4, 'Z') @ Matrix.Scale(s, 4)
+        bpy.context.view_layer.update()
+        apply_transform(obj)
+        placed.append(obj)
+    return placed
