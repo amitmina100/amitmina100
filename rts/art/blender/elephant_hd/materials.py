@@ -153,3 +153,158 @@ def assign(parts):
             o.data.materials.append(mat)
             for p in o.data.polygons:
                 p.use_smooth = True
+
+
+# --------------------------------------------------------------------------- equipment
+TEAM_PREVIEW = (0.42, 0.045, 0.035)      # stands in for the player colour in renders (tinted in game)
+GOLD = (0.83, 0.6, 0.22)
+
+
+def _uv(g):
+    tc = g.n('ShaderNodeTexCoord')
+    return tc.outputs['UV']
+
+
+def team_cloth(name='team_cloth', color=TEAM_PREVIEW):
+    """Heavy woven saddle cloth in the faction colour: gold embroidered border on every edge with an
+    inner line, a medallion panel on each side, fine weave and dust toward the hem."""
+    g = E(name)
+    uv = _uv(g)
+    u, v = g.comp(uv, 'X'), g.comp(uv, 'Y')
+    hem = g.math('MINIMUM', v, g.math('SUBTRACT', 1.0, v))            # 0 at the hems
+    end = g.math('MINIMUM', u, g.math('SUBTRACT', 1.0, u))
+    edge = g.math('MINIMUM', g.math('MULTIPLY', hem, 1.25), end)
+    border = g.maprange(edge, 0.042, 0.036, 0.0, 1.0)
+    line = g.math('MULTIPLY', g.maprange(edge, 0.058, 0.055, 0.0, 1.0), g.maprange(edge, 0.049, 0.052, 0.0, 1.0))
+    # embroidery inside the border: a running diamond pattern
+    wav = g.n('ShaderNodeTexWave')
+    wav.bands_direction = 'DIAGONAL'
+    g.link(g.vec(uv, (40, 40, 1)), wav.inputs['Vector'])
+    wav.inputs['Scale'].default_value = 1.0
+    diamond = g.maprange(wav.outputs['Fac'], 0.4, 0.8, 0.55, 1.0)
+    # medallions: one on each side, centred on the hanging panel
+    dx = g.math('SUBTRACT', u, 0.5)
+    rad = []
+    for vc in (0.2, 0.8):
+        dy = g.math('MULTIPLY', g.math('SUBTRACT', v, vc), 0.75)
+        rad.append(g.math('SQRT', g.math('ADD', g.math('POWER', dx, 2.0), g.math('POWER', dy, 2.0))))
+    r = g.math('MINIMUM', rad[0], rad[1])
+    ring = g.math('MULTIPLY', g.maprange(r, 0.15, 0.14, 0.0, 1.0), g.maprange(r, 0.115, 0.125, 0.0, 1.0))
+    disc = g.maprange(r, 0.115, 0.11, 0.0, 1.0)
+    star = g.math('MULTIPLY', g.maprange(r, 0.08, 0.075, 0.0, 1.0), 1.0)
+    base = g.mix(color, (color[0] * 0.55, color[1] * 0.55, color[2] * 0.55), g.maprange(g.noise(g.vec(g.obj, (1, 1, 1)), 6.0, 3.0, 0.5), 0.3, 0.7, 0.0, 0.6))
+    base = g.mix(base, (0.12, 0.07, 0.05), disc)                                  # dark field inside the medallion
+    gold = g.mix(GOLD, (0.5, 0.33, 0.1), g.maprange(diamond, 0.55, 1.0, 1.0, 0.0))
+    deco = g.math('MAXIMUM', g.math('MAXIMUM', border, line), g.math('MAXIMUM', ring, star))
+    base = g.mix(base, gold, deco)
+    # weave and wear: a fine cross weave, dust and fading toward the hem
+    weave = g.n('ShaderNodeTexWave')
+    weave.bands_direction = 'X'
+    g.link(g.vec(g.obj, (1, 1, 1)), weave.inputs['Vector'])
+    weave.inputs['Scale'].default_value = 420.0
+    weave2 = g.n('ShaderNodeTexWave')
+    weave2.bands_direction = 'Z'
+    g.link(g.vec(g.obj, (1, 1, 1)), weave2.inputs['Vector'])
+    weave2.inputs['Scale'].default_value = 420.0
+    w = g.math('MULTIPLY', weave.outputs['Fac'], weave2.outputs['Fac'])
+    dustm = g.math('MULTIPLY', g.maprange(hem, 0.2, 0.0, 0.0, 0.45), g.maprange(g.noise(g.vec(g.obj, (1, 1, 1)), 14.0, 3.0, 0.6), 0.35, 0.7, 0.2, 1.0))
+    base = g.mix(base, DUST, dustm)
+    rough = g.mix(0.88, 0.45, deco)
+    metal = g.math('MULTIPLY', deco, 0.6)
+    height = g.math('ADD', g.math('MULTIPLY', w, 0.3), g.math('MULTIPLY', deco, 0.8))
+    return g.finish(base, rough, height, bump=0.25, bump_dist=0.002, metal=metal, bevel=0, ao=0.05, ao_strength=0.5)
+
+
+def leather(name='leather', color=(0.19, 0.1, 0.05)):
+    g = E(name)
+    o = g.obj
+    n = g.noise(g.vec(o, (1, 1, 1)), 90.0, 4.0, 0.6)
+    scuff = g.noise(g.vec(o, (1, 1, 1), (2, 2, 2)), 25.0, 3.0, 0.6)
+    base = g.mix(color, (0.32, 0.2, 0.11), g.maprange(scuff, 0.55, 0.75, 0.0, 0.7))
+    base = g.mix(base, (0.08, 0.045, 0.025), g.maprange(n, 0.4, 0.6, 0.0, 0.3))
+    return g.finish(base, g.maprange(scuff, 0.4, 0.8, 0.55, 0.8), n, bump=0.2, bump_dist=0.002, bevel=0.002, ao=0.04)
+
+
+def metal(name, color, rough=0.32, tarnish=(0.2, 0.16, 0.08)):
+    g = E(name)
+    o = g.obj
+    n = g.noise(g.vec(o, (1, 1, 1)), 30.0, 4.0, 0.6)
+    base = g.mix(color, tarnish, g.maprange(n, 0.45, 0.7, 0.0, 0.6))
+    r = g.maprange(n, 0.3, 0.7, rough * 0.7, rough * 1.6)
+    return g.finish(base, r, g.noise(g.vec(o, (1, 1, 1)), 300.0, 2.0, 0.5), bump=0.05, bump_dist=0.001, metal=1.0, bevel=0.0015, ao=0.04, ao_strength=0.4)
+
+
+def plain(name, color, rough=0.85, bump_scale=200.0, bump=0.15):
+    g = E(name)
+    o = g.obj
+    n = g.noise(g.vec(o, (1, 1, 1)), 12.0, 3.0, 0.5)
+    base = g.mix(color, tuple(c * 0.7 for c in color), g.maprange(n, 0.35, 0.7, 0.0, 0.7))
+    return g.finish(base, rough, g.noise(g.vec(o, (1, 1, 1)), bump_scale, 3.0, 0.6), bump=bump, bump_dist=0.002, bevel=0, ao=0.04)
+
+
+def hwood(name, color, dark):
+    """Howdah timber: grain stretched along the longest axis of each board (boards run along X or Y)."""
+    g = E(name)
+    o = g.obj
+    gx = g.noise(g.vec(o, (4, 60, 60)), 3.0, 6.0, 0.6, dist=0.6)
+    gy = g.noise(g.vec(o, (60, 4, 60)), 3.0, 6.0, 0.6, dist=0.6)
+    grain = g.math('MAXIMUM', gx, gy)
+    base = g.ramp(grain, [(0.3, dark), (0.7, color)])
+    wear = g.noise(g.vec(o, (1, 1, 1)), 18.0, 3.0, 0.6)
+    base = g.mix(base, (0.42, 0.38, 0.33), g.maprange(wear, 0.6, 0.8, 0.0, 0.45))
+    return g.finish(base, 0.78, grain, bump=0.3, bump_dist=0.003, bevel=0.003, ao=0.05)
+
+
+def gear_mats():
+    return dict(
+        team_cloth=team_cloth(),
+        gold_thread=metal('gold_thread', GOLD, rough=0.45),
+        quilt=plain('quilt', (0.62, 0.55, 0.42), 0.9),
+        leather=leather(),
+        brass=metal('brass', (0.78, 0.6, 0.3), rough=0.3),
+        bronze=metal('bronze', (0.55, 0.36, 0.18), rough=0.35, tarnish=(0.18, 0.26, 0.2)),
+        rope=plain('rope', (0.55, 0.46, 0.31), 0.9, bump_scale=600, bump=0.4),
+        wood=hwood('howdah_wood', (0.45, 0.29, 0.15), (0.24, 0.14, 0.07)),
+        dwood=hwood('howdah_dwood', (0.3, 0.18, 0.09), (0.14, 0.08, 0.04)),
+        steel=metal('steel', (0.62, 0.63, 0.66), rough=0.28, tarnish=(0.3, 0.27, 0.24)),
+        steel_plate=metal('steel_plate', (0.46, 0.47, 0.5), rough=0.42, tarnish=(0.24, 0.22, 0.2)),
+        gold=metal('gold', GOLD, rough=0.25),
+        team_banner=plain('team_banner', TEAM_PREVIEW, 0.8, 300, 0.2),
+        team_plume=plain('team_plume', (TEAM_PREVIEW[0] * 1.3, TEAM_PREVIEW[1] * 1.3, TEAM_PREVIEW[2] * 1.3), 0.7, 500, 0.3),
+        team_lace=plain('team_lace', TEAM_PREVIEW, 0.75, 600, 0.4),
+        steel_engraved=engraved(),
+        mail=mail(),
+    )
+
+
+def engraved(name='steel_engraved'):
+    """Forged steel with gold-inlaid engraving: flowing scrolls from warped cell edges, hammer marks."""
+    g = E(name)
+    o = g.obj
+    w = g.warp(o, 9.0, 0.06)
+    scroll = g.voronoi(g.vec(w, (1, 1, 1)), 22.0, 'DISTANCE_TO_EDGE', 'Distance', 1.0)
+    line = g.maprange(scroll, 0.0, 0.012, 1.0, 0.0)
+    wav = g.n('ShaderNodeTexWave')
+    wav.wave_profile = 'SIN'
+    g.link(g.warp(o, 20.0, 0.03, (2, 2, 2)), wav.inputs['Vector'])
+    wav.inputs['Scale'].default_value = 60.0
+    wav.inputs['Distortion'].default_value = 6.0
+    fine = g.math('MULTIPLY', g.maprange(wav.outputs['Fac'], 0.92, 1.0, 0.0, 1.0), 0.6)
+    inlay = g.math('MAXIMUM', line, fine)
+    hammer = g.voronoi(g.vec(o, (1, 1, 1)), 90.0, 'F1', 'Distance', 1.0)
+    n = g.noise(g.vec(o, (1, 1, 1)), 25.0, 4.0, 0.6)
+    steel = g.mix((0.4, 0.405, 0.42), (0.2, 0.19, 0.18), g.maprange(n, 0.45, 0.75, 0.0, 0.7))
+    base = g.mix(steel, GOLD, inlay)
+    rough = g.mix(g.maprange(n, 0.3, 0.8, 0.32, 0.55), 0.3, inlay)
+    height = g.math('ADD', g.math('MULTIPLY', inlay, -0.4), g.math('MULTIPLY', hammer, 0.25))
+    return g.finish(base, rough, height, bump=0.25, bump_dist=0.0015, metal=1.0, bevel=0.002, ao=0.04, ao_strength=0.4)
+
+
+def mail(name='mail'):
+    """Riveted mail: small rings from Voronoi cells, dark between them."""
+    g = E(name)
+    o = g.obj
+    c = g.voronoi(g.vec(o, (1, 1, 1.4)), 520.0, 'F1', 'Distance', 0.15)
+    ring = g.math('MULTIPLY', g.maprange(c, 0.18, 0.3, 0.0, 1.0), g.maprange(c, 0.5, 0.38, 0.0, 1.0))
+    base = g.mix((0.08, 0.075, 0.07), (0.5, 0.5, 0.52), ring)
+    return g.finish(base, 0.4, ring, bump=0.6, bump_dist=0.0015, metal=1.0, bevel=0, ao=0.03)
