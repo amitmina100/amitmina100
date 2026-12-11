@@ -24,7 +24,7 @@ from icons import ROOT, MODELS, SIZE, TEAM  # noqa: E402
 
 OUT_U = os.path.join(ROOT, 'public', 'icons', 'units')
 OUT_UP = os.path.join(ROOT, 'public', 'icons', 'up')
-WHOLE = {'scout', 'knight', 'mangonel', 'ram', 'scorpion', 'fishing_ship', 'sheep', 'boar', 'deer'}
+WHOLE = {'scout', 'knight', 'mangonel', 'ram', 'scorpion', 'war_elephant', 'elite_war_elephant', 'fishing_ship', 'sheep', 'boar', 'deer'}
 
 
 def defs():
