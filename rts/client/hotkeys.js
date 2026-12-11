@@ -46,6 +46,7 @@ function sections() {
     ] },
     { title: 'Selection', rows: [
       [k('H'), 'Town center (again to cycle)'],
+      [k('Ctrl') + ' + building key', 'Select that building, again for the next one (' + k('Ctrl', 'B') + ' barracks, ' + k('Ctrl', 'A') + ' archery range, ' + k('Ctrl', 'M') + ' mill, …)'],
       [k('.'), 'Next idle villager'],
       [k(','), 'Next idle military unit'],
       [k('Ctrl', '1–9'), 'Set a control group'],

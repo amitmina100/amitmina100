@@ -416,6 +416,8 @@ class Game {
       const p = req.call(el, { navigationUI: 'hide' });
       if (this.mouselock.want && !this.mouselock.locked) this.mouselock.lock(this.input.mouse.x, this.input.mouse.y);
       if (p && p.catch) p.catch(refused);
+      // in full screen, keep Ctrl+T / Ctrl+W / Ctrl+N for the game (tower, wall, town center)
+      if (p && p.then) p.then(() => navigator.keyboard?.lock?.().catch(() => {}), () => {});
     } catch { refused(); }
   }
 

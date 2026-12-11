@@ -1,7 +1,7 @@
 // Mouse and keyboard: selection, orders, building placement, camera.
 
 import { lacking } from './hud.js';
-import { UNITS, BUILDINGS, canAfford } from '../shared/defs.js';
+import { UNITS, BUILDINGS, BUILD_LIST, canAfford } from '../shared/defs.js';
 import { createGhost } from './render/models.js';
 import { showHotkeys, hideHotkeys, hotkeysOpen } from './main.js';
 
@@ -410,6 +410,14 @@ export class Input {
     }
     if (k === 'Delete' || k === 'Backspace') { if (this.g.hud.hotkey('Delete', e)) e.preventDefault(); return; }
     if (k === ' ') { e.preventDefault(); this.g.centerOnSelection(); return; }
+    // Ctrl + a building's letter (the one used to build it): select that building, again for the next one
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^Key[A-Z]$/.test(e.code)) {
+      const letter = e.code.slice(3);
+      const types = BUILD_LIST.filter(([, key]) => key === letter).map(([t]) => t);
+      if (letter === 'H') types.push('town_center');
+      if (types.length) { e.preventDefault(); this.cycleBuildings(types); }
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (this.g.hud.hotkey(k, e)) return;
     if (k === 'h' || k === 'H') {
@@ -430,6 +438,18 @@ export class Input {
       this.g.select([v.id]);
       this.g.s3d.focus(v.rx, v.rz);
     }
+  }
+
+  // Select the next of my buildings of these types (finished ones first, oldest first) and look at it.
+  cycleBuildings(types) {
+    const w = this.g.world;
+    const list = [...w.ents.values()].filter((x) => x.kind === 'building' && x.o === w.you && types.includes(x.t))
+      .sort((a, b) => (b.b >= 100) - (a.b >= 100) || a.id - b.id);
+    if (!list.length) { this.g.hud.notify(`You have no ${BUILDINGS[types[0]].name}`); this.g.sound?.('error'); return; }
+    const cur = list.findIndex((x) => x.id === this.g.selection[0]);
+    const b = list[(cur + 1) % list.length];
+    this.g.select([b.id]);
+    this.g.s3d.focus(b.x, b.z);
   }
 
   // ---------- per-frame ----------
