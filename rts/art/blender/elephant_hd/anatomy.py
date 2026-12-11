@@ -424,6 +424,7 @@ def nails():
                 bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=16, ring_count=10, location=(px, py, 0.03))
                 o = bpy.context.object
                 o.scale = (0.028 if i not in (0, n - 1) else 0.022, 0.011, 0.022)   # flat shields, outer ones smaller
+                o.name = f'nail_{"F" if front else "H"}{"L" if s > 0 else "R"}{i}'
                 o.rotation_euler = (0.15, 0, -a)
                 bpy.ops.object.shade_smooth()
                 objs.append(o)

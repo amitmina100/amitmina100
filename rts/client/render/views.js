@@ -4,6 +4,7 @@ import { audio } from '../audio.js';
 import * as THREE from 'three';
 import { createUnit, createBuilding, createResource, createCarcass, createWallLink } from './models.js';
 import { hasSprite, createSprite } from './sprites.js';
+import { ELEPHANT } from './assets.js';
 import { UNITS, BUILDINGS, RESOURCES, HUNT } from '../../shared/defs.js';
 import { WATER_LEVEL } from '../../shared/map.js';
 
@@ -230,6 +231,7 @@ export class Views {
     }
     if (e.kind === 'unit' && (UNITS[e.t].animal || e.inside)) { this.s3d.scene.remove(v.group); return; } // a carcass replaces an animal; a sheltering unit just vanishes
     if (e.kind === 'unit' && v.group.visible) {
+      if (v.parts && v.parts.elephant && v.parts.actions.Death) this.play(v.parts, 'Death', { fade: 0.15, once: true });
       this.dying.push({ v, t: 0, kind: 'unit' });
       return;
     }
@@ -280,6 +282,8 @@ export class Views {
       this.fx.arrow({ x: ax, y: ay, z: az }, { x: bx, y: by, z: bz });
     } else if (ev.e === 'hit') {
       const b = w.ents.get(ev.b);
+      const av = this.views.get(ev.a);
+      if (av && av.parts && av.parts.elephant) this.elephantImpact(av, b);
       if (!b || !w.isVisible(b)) return;
       const bx = b.kind === 'unit' ? b.rx : b.x, bz = b.kind === 'unit' ? b.rz : b.z;
       if (b.kind === 'building') this.fx.burst(bx + (Math.random() - 0.5) * b.size * 0.6, this.s3d.heightAt(bx, bz) + 0.5, bz + (Math.random() - 0.5) * b.size * 0.6, { count: 3, color: 0x9a8f80, size: 0.25, life: 0.6 });
@@ -397,7 +401,11 @@ export class Views {
       const d = this.dying[i];
       d.t += dt;
       const g = d.v.group;
-      if (d.kind === 'unit') {
+      if (d.kind === 'unit' && d.v.parts.elephant) {
+        d.v.parts.mixer.update(dt);
+        if (d.t > ELEPHANT.deathTime - 1) d.v.parts.root.position.y = -(d.t - ELEPHANT.deathTime + 1) * 0.5;
+        if (d.t > ELEPHANT.deathTime) { this.s3d.scene.remove(g); this.dying.splice(i, 1); }
+      } else if (d.kind === 'unit') {
         const root = d.v.parts.root;
         root.rotation.x = Math.min(1, d.t / 0.35) * -Math.PI / 2 * 0.95;
         root.position.y = Math.min(1, d.t / 0.35) * 0.08 - Math.max(0, d.t - 2.5) * 0.3;
@@ -470,7 +478,74 @@ export class Views {
   }
 
   // Units made in Blender: pick the animation clip for the unit's state.
+  // HD war elephant: idle variety, stride-matched walk, attacks chosen by target and synced to the
+  // blow (the clip jumps to its impact frame on each hit), hit reactions, a trumpet when it arrives,
+  // three LODs by camera distance.
+  play(p, name, { fade = 0.2, at = 0, scale = 1, once = false } = {}) {
+    const next = p.actions[name];
+    if (!next) return null;
+    next.reset();
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    next.clampWhenFinished = once;
+    next.timeScale = scale;
+    next.time = at;
+    next.play();
+    if (p.current && p.current !== name && p.actions[p.current]) p.actions[p.current].crossFadeTo(next, fade, false);
+    p.current = name;
+    return next;
+  }
+
+  animateElephant(v, e, p, s, t, dt) {
+    const E = p.elephant, def = UNITS[e.t];
+    const d = this.s3d.camera.position.distanceTo(v.group.position);
+    const lod = d < ELEPHANT.lodDist[0] ? 0 : d < ELEPHANT.lodDist[1] ? 1 : 2;
+    if (lod !== E.lod) {
+      p.lods.forEach((ms, i) => ms.forEach((m) => { m.visible = i === lod; }));
+      E.lod = lod;
+    }
+    const busy = s === 'w' || s === 'a';
+    if (E.hp !== null && e.h < E.hp && !busy && t > E.react) {
+      E.once = this.play(p, Math.random() < 0.5 ? 'Hit_Reaction_01' : 'Hit_Reaction_02', { fade: 0.08, once: true });
+      E.react = t + 2.5;
+    }
+    E.hp = e.h;
+    if (!E.spawned) {
+      E.spawned = true;
+      if (!busy) E.once = this.play(p, 'Trumpet', { once: true });
+    }
+    if (E.once && (busy || E.once.time >= E.once.getClip().duration - 0.15)) E.once = null;
+    if (!E.once) {
+      if (s === 'w') {
+        if (p.current !== 'Walk') this.play(p, 'Walk', { scale: def.speed / (ELEPHANT.walkSpeed * ELEPHANT.scale) });
+      } else if (s === 'a') {
+        if (!p.current || !p.current.startsWith('Attack') && p.current !== 'Trample') {
+          const a = p.actions.Attack_Thrust;
+          this.play(p, 'Attack_Thrust', { scale: a.getClip().duration / def.cd });
+        }
+      } else if (!p.current || !p.current.startsWith('Idle') || t > E.idleNext) {
+        const r = Math.random();
+        const name = !p.current || !p.current.startsWith('Idle') || r < 0.6 ? 'Idle_01' : r < 0.8 ? 'Idle_02' : 'Idle_03';
+        if (name !== p.current) this.play(p, name, { fade: 0.4 });
+        E.idleNext = t + p.actions[name].getClip().duration;
+      }
+    }
+    p.mixer.update(dt);
+  }
+
+  // A blow landed: show the clip that fits the target, from its impact frame.
+  elephantImpact(v, target) {
+    const p = v.parts, E = p.elephant, def = UNITS[v.e.t];
+    let name;
+    if (target && target.kind === 'building') name = 'Attack_Structural';
+    else name = ['Attack_Thrust', 'Attack_Sweep', 'Attack_Thrust', 'Trample'][E.attack++ % 4];
+    const clip = p.actions[name] && p.actions[name].getClip();
+    if (!clip) return;
+    E.once = null;
+    this.play(p, name, { fade: 0.12, at: ELEPHANT.impact[name] || 0, scale: clip.duration / def.cd });
+  }
+
   animateModel(v, e, p, x, z, s, t, dt) {
+    if (p.elephant) { this.animateElephant(v, e, p, s, t, dt); return; }
     let want = s === 'w' ? 'walk' : s === 'g' || s === 'b' ? 'work' : s === 'a' ? 'attack' : s === 'h' ? 'shoot' : 'idle';
     if (p.tools) {
       if (p.tools.bow) p.tools.bow.visible = s === 'h';

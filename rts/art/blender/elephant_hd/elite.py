@@ -176,6 +176,7 @@ def lamellar(body, cloth, M, seed=2):
     bm = bmesh.new()
     bm_lace = bmesh.new()
     bm_riv = bmesh.new()
+    bm_lo = bmesh.new()                                      # runtime stand-in: one quad per plate
     du = np.gradient(Vs, axis=1)
     dv = np.gradient(Vs, axis=0)
     # smooth normals of the drape grid itself (the skin's own normals carry wrinkle noise)
@@ -226,6 +227,9 @@ def lamellar(body, cloth, M, seed=2):
                 frame = np.stack([tu, -tvv, nn], axis=1)
                 cen = P + tv * ph * 0.45 + nrm * (0.004 + 0.002 * r % 3 * 0) + rng.normal(0, 0.0008, 3)
                 box_at(bm, cen, (pw * 0.47, ph * 0.55, 0.0016), frame)
+                q = [bm_lo.verts.new(tuple(cen + tu * pw * 0.47 * a - tvv * ph * 0.55 * b + nn * 0.0016))
+                     for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                bm_lo.faces.new(q)
                 for sx in (-1, 1):
                     rp = cen + tu * pw * 0.28 * sx - tvv * ph * 0.32 + nn * 0.0018
                     m = bmesh.ops.create_uvsphere(bm_riv, u_segments=5, v_segments=3, radius=0.0026)
@@ -246,7 +250,10 @@ def lamellar(body, cloth, M, seed=2):
     plates = bm_object('lamellar', bm, M['steel_plate'])
     lace = bm_object('lamellar_lacing', bm_lace, M['team_lace'])
     riv = bm_object('lamellar_rivets', bm_riv, M['brass'], smooth=True)
-    return [plates, lace, riv]
+    lo = bm_object('lamellar_lo', bm_lo, M['steel_plate'])
+    lo['lo_only'] = True
+    lo.hide_render = True
+    return [plates, lace, riv, lo]
 
 
 def tusk_fittings(parts, M):
@@ -365,7 +372,7 @@ def canopy(gear_out, M):
     return objs
 
 
-def build_elite(parts, M):
+def build_elite(parts, M, gilt=True):
     from . import gear
     out = gear.build_standard(parts, M)
     body = parts['body']
@@ -375,6 +382,6 @@ def build_elite(parts, M):
     out['canopy'] = canopy(out, M)
     # gilt finials on the elite howdah
     for o in out['howdah']:
-        if o.name.startswith('howdah_finials'):
+        if gilt and o.name.startswith('howdah_finials'):
             o.data.materials[0] = M['gold']
     return out

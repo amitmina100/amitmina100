@@ -168,6 +168,7 @@ export class AI {
       tryTech('barracks', 'halberdier_up', 200);
       tryTech('barracks', 'two_handed_up', 200);
       tryTech('barracks', 'champion_up', 300);
+      tryTech('castle', 'elite_war_elephant_up', 300);
       tryTech('archery_range', 'crossbowman_up', 150);
       tryTech('archery_range', 'elite_skirmisher_up', 200);
       tryTech('archery_range', 'thumb_ring', 250);
@@ -226,6 +227,10 @@ export class AI {
       if (spare(unitCost(currentType(pick, (t) => p.techs.has(t)), (t) => p.techs.has(t)))) this.cmd({ c: 'train', id: b.id, type: pick });
     }
     for (const b of done('stable')) if (p.age >= 2 && b.queue.length < 2 && spare(UNITS.knight.cost)) this.cmd({ c: 'train', id: b.id, type: 'knight' });
+    for (const b of done('castle')) {
+      const el = currentType('war_elephant', (t) => p.techs.has(t));
+      if (b.queue.length < 1 && have('war_elephant') + have('elite_war_elephant') < 6 && spare(UNITS[el].cost)) this.cmd({ c: 'train', id: b.id, type: 'war_elephant' });
+    }
     for (const b of done('monastery')) if (b.queue.length < 1 && have('monk') < 3 && spare(UNITS.monk.cost)) this.cmd({ c: 'train', id: b.id, type: 'monk' });
     for (const b of done('siege_workshop')) {
       if (b.queue.length >= 1) continue;

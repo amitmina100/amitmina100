@@ -1072,6 +1072,15 @@ export class Sim {
     } else {
       this.damage(src.owner, src.id, t, atk, false, bonus);
       this.events.push({ e: 'hit', a: src.id, b: t.id });
+      if (sd && sd.trample && t.kind === 'unit') {
+        // trample: the enemy soldiers crowding the target take a share of the blow
+        const { r, frac } = sd.trample;
+        this.unitsNear(t.x, t.z, r + 1, (u) => {
+          if (u === t || u.hp <= 0 || u.owner === src.owner || u.owner < 0) return;
+          if (Math.hypot(u.x - t.x, u.z - t.z) - UNITS[u.type].radius > r) return;
+          this.damage(src.owner, src.id, u, atk * frac, false, null);
+        });
+      }
     }
   }
 

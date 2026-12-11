@@ -101,6 +101,18 @@ export const UNITS = {
     armor: [2, 2], los: 7, radius: 0.48, cost: { food: 60, gold: 75 }, time: 30, age: 2,
     cls: ['cavalry'], bonus: { archer: 4 }, desc: 'Fast, heavy cavalry. Hunts archers.',
   },
+  war_elephant: {
+    name: 'War Elephant', icon: '🐘', hp: 450, speed: 1.87, atk: 15, range: 0.7, cd: 2,
+    armor: [1, 2], los: 7, radius: 0.7, cost: { food: 170, gold: 85 }, time: 25, age: 2, line: 'war_elephant',
+    cls: ['cavalry', 'elephant'], bonus: { building: 30 }, trample: { r: 1.1, frac: 0.25 }, castle: true,
+    desc: 'Castle unit. A slow, armoured war elephant with a howdah crew. Batters buildings and tramples the soldiers around its target.',
+  },
+  elite_war_elephant: {
+    name: 'Elite War Elephant', icon: '🐘', hp: 600, speed: 1.87, atk: 20, range: 0.7, cd: 2,
+    armor: [1, 3], los: 7, radius: 0.7, cost: { food: 170, gold: 85 }, time: 25, age: 3, line: 'war_elephant',
+    cls: ['cavalry', 'elephant'], bonus: { building: 30 }, trample: { r: 1.1, frac: 0.25 }, castle: true,
+    desc: 'Castle unit. Steel-plated war elephant: more hit points, attack and arrow armour.',
+  },
   monk: {
     name: 'Monk', icon: '📿', hp: 30, speed: 1.9, atk: 0, range: 7, cd: 2,
     armor: [0, 0], los: 9, radius: 0.3, cost: { gold: 100 }, time: 51, age: 2,
@@ -230,6 +242,7 @@ export const BUILDINGS = {
   castle: {
     name: 'Castle', icon: '🏯', size: 4, hp: 4800, armor: [8, 11], los: 11, age: 2,
     cost: { stone: 650 }, time: 200, attack: { atk: 11, range: 8, cd: 2, arrows: 5 }, garrison: 20,
+    trains: ['war_elephant'], research: ['elite_war_elephant_up'],
     desc: 'A stone fortress. Looses a volley of arrows, more with units garrisoned inside.',
   },
   outpost: {
@@ -274,6 +287,7 @@ export const TECH_KEYS = {
   men_at_arms_up: 'E', long_swordsman_up: 'E', two_handed_up: 'E', champion_up: 'E', pikeman_up: 'P', halberdier_up: 'P',
   supplies: 'U', squires: 'Q', arson: 'R', gambesons: 'G',
   crossbowman_up: 'E', arbalester_up: 'E', elite_skirmisher_up: 'P', thumb_ring: 'T',
+  elite_war_elephant_up: 'E',
 };
 
 export const RESOURCES = {
@@ -413,6 +427,10 @@ export const TECHS = {
   elite_skirmisher_up: {
     name: 'Elite Skirmisher', icon: '🪃', cost: { wood: 230, gold: 130 }, time: 50, age: 2, upgrade: ['skirmisher', 'elite_skirmisher'],
     desc: 'Upgrades Skirmishers to Elite Skirmishers: +1 attack, +1 range, +5 hit points, +1 pierce armour.',
+  },
+  elite_war_elephant_up: {
+    name: 'Elite War Elephant', icon: '🐘', cost: { food: 1100, gold: 900 }, time: 60, age: 3, upgrade: ['war_elephant', 'elite_war_elephant'],
+    desc: 'Upgrades War Elephants to Elite War Elephants: 600 hit points, +5 attack, +1 pierce armour, steel armour.',
   },
   thumb_ring: {
     name: 'Thumb Ring', icon: '💍', cost: { food: 300, wood: 250 }, time: 45, age: 2,

@@ -5,8 +5,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyFog } from './scene.js';
-import { hasModel, instantiate, resourceModel } from './assets.js';
-import { BUILDINGS } from '../../shared/defs.js';
+import { ELEPHANT, hasModel, instantiate, resourceModel } from './assets.js';
+import { BUILDINGS, UNITS } from '../../shared/defs.js';
 
 const C = {
   skin: 0xe2b48c, pants: 0x5b4632, boot: 0x2e2620, leather: 0x7a5230, wood: 0x8a5d34, darkwood: 0x5a3b22,
@@ -356,6 +356,7 @@ export function lookOf(type, id = 0) {
   return looks ? looks[Math.abs(id * 2654435761 >>> 0) % looks.length] : type;
 }
 export function createUnit(type, teamHex, id = 0) {
+  if (UNITS[type] && UNITS[type].line === 'war_elephant' && hasModel(ELEPHANT.model)) return createModelUnit(ELEPHANT.model, teamHex, type);
   const looks = VARIANTS[type];
   if (looks) {
     const look = lookOf(type, id);
@@ -686,6 +687,20 @@ function createModelUnit(model_, teamHex, type = model_) {
   group.add(root);
   root.add(model);
   const parts = { root, mixer, actions, current: null };
+  if (model_ === ELEPHANT.model) {
+    // both variants share the body, skeleton and clips; the elite adds its armour meshes
+    root.scale.setScalar(ELEPHANT.scale);
+    const elite = type === 'elite_war_elephant';
+    parts.lods = [[], [], []];
+    model.traverse((o) => {
+      const m = /^(animal|std|elite)_lod(\d)/.exec(o.name);
+      if (!m || !o.isMesh) return;
+      if (m[1] === 'elite' && !elite) { o.visible = false; return; }
+      o.frustumCulled = false; // skinned bounds are the rest pose; the death roll leaves them
+      parts.lods[+m[2]].push(o);
+    });
+    parts.elephant = { lod: -1, attack: 0, idleNext: 0, hp: null, react: 0 };
+  }
   const axe = model.getObjectByName('tool_axe'), bow = model.getObjectByName('tool_bow');
   if (axe || bow) { parts.tools = { axe, bow }; if (bow) bow.visible = false; }
   if (type === 'villager') {

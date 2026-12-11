@@ -9,7 +9,7 @@ import { teamColors } from './models.js';
 
 export const MODEL_NAMES = [
   'villager', 'villager_b', 'villager_f', 'militia', 'men_at_arms', 'long_swordsman', 'two_handed_swordsman', 'champion', 'spearman', 'pikeman', 'halberdier', 'archer', 'crossbowman', 'arbalester', 'skirmisher', 'elite_skirmisher', 'scout', 'knight', 'monk',
-  'mangonel', 'ram', 'scorpion', 'fishing_ship', 'sheep', 'boar', 'deer',
+  'mangonel', 'ram', 'scorpion', 'war_elephant', 'fishing_ship', 'sheep', 'boar', 'deer',
   'trees', 'resources', 'props', 'town_center_dark', 'town_center_feudal', 'town_center_castle', 'town_center_imperial', 'house', 'mill', 'lumber_camp', 'mining_camp', 'farm', 'barracks', 'barracks_dark', 'archery_range', 'stable', 'tower',
   'dock', 'monastery', 'siege_workshop', 'outpost', 'palisade_wall', 'palisade_link', 'palisade_gate',
   'blacksmith', 'market', 'university', 'castle',
@@ -95,10 +95,45 @@ const teamMats = new Map();
 // Swap "team_*" materials for copies tinted in the owner's color. Villagers wear undyed homespun
 // with just a hint of it, so soldiers in full colours stand out from workers at a glance.
 const HOMESPUN = new THREE.Color(0x8c7458);
+// Baked atlases ('teamtex_*' materials, art/blender/elephant_hd/runtime.py) carry a team mask in the
+// colour map's alpha: masked texels were baked with neutral grey team cloth and take the player colour,
+// everything else (gold embroidery, wood, steel) keeps its baked colour.
+function teamTexMaterial(src, hex) {
+  const m = src.clone();
+  const team = { value: new THREE.Color(hex) };
+  applyFog(m);
+  const fog = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    fog(sh, r);
+    sh.uniforms.uTeam = team;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uTeam;')
+      .replace('#include <map_fragment>', `#ifdef USE_MAP
+        vec4 texel = texture2D(map, vMapUv);
+        diffuseColor.rgb *= mix(texel.rgb, texel.rgb * uTeam / 0.448, texel.a);
+      #endif`);
+  };
+  m.customProgramCacheKey = () => 'teamtex';
+  return m;
+}
+
+// Per-model settings for the HD war elephant (one file holds both variants, three LODs each).
+export const ELEPHANT = {
+  model: 'war_elephant', scale: 0.85, walkSpeed: 1.25, // model units per second at timeScale 1
+  impact: { Attack_Thrust: 0.95, Attack_Sweep: 1.0, Attack_Structural: 1.5, Trample: 1.32 },
+  lodDist: [34, 60], deathTime: 5.5,
+};
+
 function tint(root, teamHex, civilian = false) {
   const t = teamColors(teamHex);
   if (civilian) t.main = HOMESPUN.clone().lerp(new THREE.Color(teamHex), 0.3).getHex();
   root.traverse((o) => {
+    if (o.isMesh && o.material.name.startsWith('teamtex')) {
+      const key = o.material.uuid + teamHex;
+      if (!teamMats.has(key)) teamMats.set(key, teamTexMaterial(o.material, t.main));
+      o.material = teamMats.get(key);
+      return;
+    }
     if (!o.isMesh || !o.material.name.startsWith('team')) return;
     const key = o.material.uuid + teamHex;
     let m = teamMats.get(key);
