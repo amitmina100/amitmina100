@@ -356,12 +356,12 @@ def build_riders(body_tree_obj, gear_out, M, soldiers=True):
         hy = 0.02
         regions_s = dict(head='skin_h', torso='vest', pelvis='vest', upperarm='mail', forearm='skin_h', hand='skin_h',
                          thigh='vest', shin='boots', foot='boots')
-        Ja, fw, sd = standing((0.06, hy - 0.1, floor), facing=(-0.35, -1, 0), arms='bow')
+        Ja, fw, sd = standing((0.11, hy - 0.14, floor), facing=(-0.35, -1, 0), arms='bow')
         a, ae = figure('archer', Ja, M, regions_s, seed=2)
         objs['archer'] = [a, ae] + helmet(M, Ja['head'] + [0, 0, 0.005], 'helmet_a')
         objs['archer'] += bow(M, Ja['hand.L'], fw, draw=Ja['hand.R'])
         objs['archer'] += quiver(M, Ja['chest'] - fw * 0.07 + sd * -0.05 + [0, 0, 0.08])
-        Js, fw2, sd2 = standing((-0.07, hy + 0.11, floor), facing=(0.4, -1, 0), arms='spear')
+        Js, fw2, sd2 = standing((-0.11, hy + 0.15, floor), facing=(0.4, -1, 0), arms='spear')
         sp, se = figure('spearman', Js, M, regions_s, seed=3)
         objs['spearman'] = [sp, se] + helmet(M, Js['head'] + [0, 0, 0.005], 'helmet_s')
         objs['spearman'] += spear(M, Js['hand.R'], fw2 * 1.0 + np.array([0, 0, -0.55]))

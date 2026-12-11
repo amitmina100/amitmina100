@@ -34,8 +34,8 @@ EXPORT_TEX = int(os.environ.get('EXPORT_TEX', 1024))
 ELITE_PREFIX = ('chamfron', 'plume', 'cheek_', 'mail_', 'lamellar', 'canopy_', 'banner_')
 BAKE_ONLY = ('studs', 'rivets', 'lamellar_lacing', 'chamfron_ridge', 'bell_cord', 'xlash', 'lash_', 'bowstring',
              'fletch_q', 'arrow_q', 'lamellar')          # 'lamellar' itself is replaced by lamellar_lo
-BUDGET = {'elephant_body': 14000, 'mahout': 1300, 'archer': 1300, 'spearman': 1300, 'ear_L': 700, 'ear_R': 700,
-          'saddle_cloth': 1800, 'pad': 500, 'tassels': 700, 'plume': 400, 'chamfron': 700, 'canopy_roof': 500,
+BUDGET = {'elephant_body': 11000, 'mahout': 1000, 'archer': 1000, 'spearman': 1000, 'ear_L': 700, 'ear_R': 700,
+          'saddle_cloth': 1300, 'pad': 500, 'tassels': 700, 'plume': 400, 'chamfron': 700, 'canopy_roof': 500,
           'tail_tuft': 300, 'turban': 160, 'tusk_L': 220, 'tusk_R': 220, 'chamfron_rim': 260}
 
 
@@ -94,7 +94,7 @@ def lowpoly(ob):
     sel([lo])
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     t = tris(lo)
-    target = BUDGET.get(ob.name, max(24, int(t * 0.3)))
+    target = BUDGET.get(ob.name, max(24, int(t * 0.24)))
     if t > target * 1.05:
         m = lo.modifiers.new('dec', 'DECIMATE')
         m.ratio = max(0.004, target / t)
@@ -110,7 +110,7 @@ def recolor_team(old, new):
     """Swap the team colour in every team material (sockets equal to old * k become new * k)."""
     old, new = np.array(old), np.array(new)
     for m in bpy.data.materials:
-        if not m.name.startswith('team') or not m.use_nodes:
+        if not m.name.startswith('team') or m.name.startswith('teamtex') or not m.use_nodes:
             continue
         for n in m.node_tree.nodes:
             for s in n.inputs:
@@ -146,6 +146,24 @@ def _set(img, arr):
     img.update()
 
 
+def _fill(arr, cov):
+    """Every texel outside the baked islands takes its nearest baked neighbour, so mipmaps and
+    filtering never pull the black background across a UV seam."""
+    from scipy import ndimage
+    if cov.all() or not cov.any():
+        return arr
+    idx = ndimage.distance_transform_edt(~cov, return_distances=False, return_indices=True)
+    return arr[idx[0], idx[1]]
+
+
+def fill_group(imgs, cov=None):
+    C = _px(imgs['color'])
+    if cov is None:
+        cov = C[..., :3].sum(-1) > 1e-4
+    for k in ('color', 'normal', 'orm'):
+        _set(imgs[k], _fill(_px(imgs[k]), cov))
+
+
 def bake_group(lo, his, name, size, team):
     """Bake his -> lo into images; returns dict of images (colour with team alpha, normal, orm)."""
     sc = bpy.context.scene
@@ -178,6 +196,7 @@ def bake_group(lo, his, name, size, team):
     col = _image(f'{name}_color', size, alpha=True)
     bake('DIFFUSE', col, pass_filter={'COLOR'})
     C = _px(col)
+    cov = C[..., :3].sum(-1) > 1e-4                         # texels a ray actually hit
     mask = np.zeros(C.shape[:2], np.float32)
     if team:
         recolor_team(grey, red)
@@ -213,7 +232,9 @@ def bake_group(lo, his, name, size, team):
             s.material = m
     A = _px(ao)[..., 0]
     C[..., :3] *= (0.5 + 0.5 * A)[..., None]
-    C[..., 3] = mask
+    # alpha = 1 - mask/2: lossy WEBP throws away the colour of fully transparent texels, so
+    # the mask never reaches alpha 0 (the shader reads team = (1 - a) * 2)
+    C[..., 3] = 1 - 0.5 * mask
     _set(col, C)
     O = np.ones_like(C)
     O[..., 1] = _px(rough)[..., 0]
@@ -223,7 +244,9 @@ def bake_group(lo, his, name, size, team):
     for im in (rough, met, ao):
         bpy.data.images.remove(im)
     bpy.data.materials.remove(mat)
-    return dict(color=col, normal=nrm, orm=orm)
+    out = dict(color=col, normal=nrm, orm=orm)
+    fill_group(out, cov)
+    return out
 
 
 def runtime_material(name, imgs):
@@ -369,7 +392,7 @@ def build():
     # LODs
     lods = {}
     for g, ob in meshes.items():
-        lods[g] = [ob, lod(ob, 0.42, 'lod1'), lod(ob, 0.13, 'lod2')]
+        lods[g] = [ob, lod(ob, 0.38, 'lod1'), lod(ob, 0.12, 'lod2')]
         print(g, [tris(o) for o in lods[g]], flush=True)
     return dict(arm=arm, meshes=meshes, lods=lods, imgs=imgs, his=his, kit=kit, parts=parts)
 
@@ -404,7 +427,23 @@ def export(res):
     bpy.ops.export_scene.gltf(filepath=os.path.join(SRC, 'war_elephant.glb'), **glb)
 
 
-if __name__ == '__main__':
+def reexport():
+    """Re-export from the saved runtime file (texture fixes without a full rebuild)."""
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(SRC, 'war_elephant_runtime.blend'))
+    arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+    groups = ('animal', 'std', 'elite')
+    lods = {g: [bpy.data.objects[f'{g}_lod{i}'] for i in range(3)] for g in groups}
+    imgs = {g: {k: bpy.data.images[f'{g}_{k}'] for k in ('color', 'normal', 'orm')} for g in groups}
+    for d in imgs.values():
+        fill_group(d)
+    export(dict(arm=arm, his=[], lods=lods, imgs=imgs))
+
+
+if __name__ == '__main__' and 'reexport' in sys.argv:
+    reexport()
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(SRC, 'war_elephant_runtime.blend'), compress=True)
+    print('runtime done', flush=True)
+elif __name__ == '__main__':
     res = build()
     export(res)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(SRC, 'war_elephant_runtime.blend'), compress=True)

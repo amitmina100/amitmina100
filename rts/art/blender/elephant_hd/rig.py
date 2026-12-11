@@ -104,9 +104,9 @@ def build_armature(floor=1.58, mahout_base=(0, -0.52, 1.47)):
         bone(f'pole.{key}', np.array(pts[2]) + [0, pole_y, 0], np.array(pts[2]) + [0, pole_y, 0.1], 'root', deform=False)
     hy = HOWDAH['y']
     bone('howdah', (0, hy, floor), (0, hy, floor + 0.3), 'spine')
-    bone('archer', (0.06, hy - 0.1, floor + 0.45), (0.06, hy - 0.1, floor + 0.75), 'howdah')
-    bone('spearman', (-0.07, hy + 0.11, floor + 0.45), (-0.07, hy + 0.11, floor + 0.75), 'howdah')
-    bone('spear_arm', (-0.17, hy + 0.11, floor + 0.69), (-0.13, hy, floor + 0.94), 'spearman')
+    bone('archer', (0.11, hy - 0.14, floor + 0.45), (0.11, hy - 0.14, floor + 0.75), 'howdah')
+    bone('spearman', (-0.11, hy + 0.15, floor + 0.45), (-0.11, hy + 0.15, floor + 0.75), 'howdah')
+    bone('spear_arm', (-0.21, hy + 0.15, floor + 0.69), (-0.17, hy + 0.04, floor + 0.94), 'spearman')
     for s, side in ((1, 'L'), (-1, 'R')):
         x = s * (HOWDAH['half_x'] + 0.03)
         bone(f'banner.{side}', (x, hy + HOWDAH['half_y'] + 0.02, floor + 0.05), (x + s * 0.04, hy + HOWDAH['half_y'] + 0.05, floor + 1.2), 'howdah')

@@ -110,7 +110,7 @@ function teamTexMaterial(src, hex) {
       .replace('#include <common>', '#include <common>\nuniform vec3 uTeam;')
       .replace('#include <map_fragment>', `#ifdef USE_MAP
         vec4 texel = texture2D(map, vMapUv);
-        diffuseColor.rgb *= mix(texel.rgb, texel.rgb * uTeam / 0.448, texel.a);
+        diffuseColor.rgb *= mix(texel.rgb, texel.rgb * uTeam / 0.448, clamp((1.0 - texel.a) * 2.0, 0.0, 1.0));
       #endif`);
   };
   m.customProgramCacheKey = () => 'teamtex';
@@ -121,13 +121,18 @@ function teamTexMaterial(src, hex) {
 export const ELEPHANT = {
   model: 'war_elephant', scale: 0.85, walkSpeed: 1.25, // model units per second at timeScale 1
   impact: { Attack_Thrust: 0.95, Attack_Sweep: 1.0, Attack_Structural: 1.5, Trample: 1.32 },
-  lodDist: [34, 60], deathTime: 5.5,
+  lodDist: [20, 45], deathTime: 5.5,
+  skinTone: 0.72, // the baked skin reads near-white under the game's sun: darken it to a dusty grey
 };
 
 function tint(root, teamHex, civilian = false) {
   const t = teamColors(teamHex);
   if (civilian) t.main = HOMESPUN.clone().lerp(new THREE.Color(teamHex), 0.3).getHex();
   root.traverse((o) => {
+    if (o.isMesh && o.material.name === 'elephant_skin_rt' && !o.material.userData.toned) {
+      o.material.color.multiplyScalar(ELEPHANT.skinTone);
+      o.material.userData.toned = true;
+    }
     if (o.isMesh && o.material.name.startsWith('teamtex')) {
       const key = o.material.uuid + teamHex;
       if (!teamMats.has(key)) teamMats.set(key, teamTexMaterial(o.material, t.main));

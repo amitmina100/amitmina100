@@ -213,12 +213,12 @@ def lamellar(body, cloth, M, seed=2):
                 fr = uu * (nu - 1) - ii
                 P = Vs[jj, ii] * (1 - fr) + Vs[jj, ii + 1] * fr
                 nrm = GN[jj, ii]
-                tu = du[jj, ii] - nrm * (du[jj, ii] @ nrm)
-                tu = tu / max(np.linalg.norm(tu), 1e-9)
-                tv = np.cross(nrm, tu)
-                if tv[2] > 0:                                        # down the flank
-                    tv = -tv
-                    tu = -tu
+                # 'down' is away from the spine along the drape rows; on the flat of the back a
+                # z test is ambiguous and flipped neighbouring plates at random
+                down = dv[jj, ii] * side
+                tv = down - nrm * (down @ nrm)
+                tv = tv / max(np.linalg.norm(tv), 1e-9)
+                tu = np.cross(tv, nrm)
                 # the plate's lower edge kicks out so it overlaps the row below
                 tilt = 0.18
                 tvv = tv * math.cos(tilt) + nrm * math.sin(tilt)

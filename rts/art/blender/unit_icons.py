@@ -53,10 +53,42 @@ def tint(m):
     nt.links.new(mix.outputs[2], sock)
 
 
+# units that share another unit's model file (the HD elephant holds both variants)
+FILE = {'elite_war_elephant': 'war_elephant'}
+
+
+def tint_mask(m):
+    """Runtime 'teamtex' materials: team = (1 - colour alpha) * 2, as in client/render/assets.js."""
+    nt = m.node_tree
+    bsdf = nt.nodes.get('Principled BSDF')
+    sock = bsdf.inputs['Base Color'] if bsdf else None
+    if not sock or not sock.links:
+        return
+    tex = sock.links[0].from_node
+    if tex.type != 'TEX_IMAGE':
+        return
+    tex.image.alpha_mode = 'CHANNEL_PACKED'          # keep colour under low alpha
+    for l in list(bsdf.inputs['Alpha'].links):
+        nt.links.remove(l)
+    bsdf.inputs['Alpha'].default_value = 1.0
+    f = nt.nodes.new('ShaderNodeMath'); f.operation = 'MULTIPLY_ADD'
+    nt.links.new(tex.outputs['Alpha'], f.inputs[0]); f.inputs[1].default_value = -2.0; f.inputs[2].default_value = 2.0
+    f.use_clamp = True
+    mul = nt.nodes.new('ShaderNodeMix'); mul.data_type = 'RGBA'; mul.blend_type = 'MULTIPLY'
+    mul.inputs['Factor'].default_value = 1
+    nt.links.new(tex.outputs['Color'], mul.inputs[6])
+    mul.inputs[7].default_value = (*[(c ** 2.2) / 0.448 for c in TEAM], 1)
+    mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'
+    nt.links.new(f.outputs[0], mix.inputs['Factor'])
+    nt.links.new(tex.outputs['Color'], mix.inputs[6])
+    nt.links.new(mul.outputs[2], mix.inputs[7])
+    nt.links.new(mix.outputs[2], sock)
+
+
 def render(name, tmp, path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     src = os.path.join(tmp, name + '.gltf')
-    shutil.copy(os.path.join(MODELS, name + '.json'), src)
+    shutil.copy(os.path.join(MODELS, FILE.get(name, name) + '.json'), src)
     bpy.ops.import_scene.gltf(filepath=src)
     sc = bpy.context.scene
     # hold the first frame of the idle pose if there is one
@@ -68,8 +100,15 @@ def render(name, tmp, path):
             break
     sc.frame_set(1)
     for m in bpy.data.materials:
-        if m.name.startswith('team') and m.use_nodes:
+        if m.name.startswith('teamtex') and m.use_nodes:
+            tint_mask(m)
+        elif m.name.startswith('team') and m.use_nodes:
             tint(m)
+    # LOD sets: show LOD0 only, and the elite armour only on the elite unit
+    for o in sc.objects:
+        mm = re.match(r'(animal|std|elite)_lod(\d)', o.name)
+        if mm and (mm.group(2) != '0' or (mm.group(1) == 'elite' and not name.startswith('elite'))):
+            o.hide_render = True
     # only the unit itself: glTF bone display shapes come in as loose meshes
     for o in sc.objects:
         if o.type == 'MESH' and not o.material_slots:
@@ -190,7 +229,7 @@ if __name__ == '__main__':
     names = names or d['units']
     tmp = tempfile.mkdtemp()
     for n in names:
-        if not os.path.exists(os.path.join(MODELS, n + '.json')):
+        if not os.path.exists(os.path.join(MODELS, FILE.get(n, n) + '.json')):
             print('no model for', n)
             continue
         raw = os.path.join(tmp, n + '_raw.png')
