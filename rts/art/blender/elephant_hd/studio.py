@@ -89,8 +89,8 @@ def render_view(view, path, res=1024, samples=None, target=None):
         cam.data.angle_y = 2 * math.atan(1.35 / 26.0)
     elif view.startswith('dir'):
         yaw = 225 + 45 * int(view[3:])
-        R.setup_gameplay_camera(target=(0, -0.15, 0.7), dist=26.0, yaw_deg=yaw)
-        sc.camera.data.angle_y = 2 * math.atan(1.35 / 26.0)
+        R.setup_gameplay_camera(target=(0, -0.15, 0.95), dist=26.0, yaw_deg=yaw)
+        sc.camera.data.angle_y = 2 * math.atan(1.7 / 26.0)       # tall enough for the elite canopy
     else:
         d, scale = VIEWS[view]
         camera('cam_' + view, d, ortho=scale, target=target or Vector(TARGETS.get(view, CENTER)))
