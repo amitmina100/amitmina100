@@ -226,6 +226,9 @@ export class AI {
       tryTech('mill', 'heavy_plow', 150);
       tryTech('mill', 'crop_rotation', 200);
       tryTech('blacksmith', 'forging', 100);
+      tryTech('blacksmith', 'scale_mail', 150);
+      tryTech('blacksmith', 'padded_archer_armor', 150);
+      tryTech('blacksmith', 'scale_barding', 200);
       // barracks lines: keep the swordsmen and spearmen up to date with the age
       tryTech('barracks', 'men_at_arms_up', 100);
       tryTech('barracks', 'pikeman_up', 150);
@@ -245,13 +248,18 @@ export class AI {
       tryTech('mining_camp', 'stone_mining', 250);
       tryTech('mining_camp', 'gold_shaft_mining', 200);
       tryTech('mining_camp', 'stone_shaft_mining', 300);
+      tryTech('blacksmith', 'iron_casting', 150);
       tryTech('blacksmith', 'chain_mail', 150);
+      tryTech('blacksmith', 'leather_archer_armor', 200);
       tryTech('blacksmith', 'bodkin_arrow', 150);
       tryTech('blacksmith', 'barding', 150);
       tryTech('university', 'treadmill_crane', 200);
       tryTech('university', 'masonry', 150);
       tryTech('blacksmith', 'blast_furnace', 200);
       tryTech('blacksmith', 'bracer', 200);
+      tryTech('blacksmith', 'plate_mail', 250);
+      tryTech('blacksmith', 'plate_barding', 250);
+      tryTech('blacksmith', 'ring_archer_armor', 300);
       tryTech('university', 'chemistry', 250);
     }
 

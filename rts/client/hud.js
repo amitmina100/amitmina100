@@ -1,6 +1,6 @@
 // HTML interface: resources, selection details, command buttons, minimap.
 
-import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_KEY, BUILD_LIST, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf, currentType, unitCost, ageRequirement, marketCommission } from '../shared/defs.js';
+import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_KEY, BUILD_LIST, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf, smithBonus, currentType, unitCost, ageRequirement, marketCommission } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 const RES_KEYS = ['food', 'wood', 'gold', 'stone'];
@@ -137,12 +137,12 @@ export class HUD {
       if (e.kind === 'unit') {
         // the same upgrade rules as the simulation (Sim.attackOf, rangeOf, armorBonus)
         const has = (t) => this.hasTech(e.o, t), cls = def.cls;
-        const melee = cls.includes('infantry') || cls.includes('cavalry');
         const arch = cls.includes('archer') ? ['fletching', 'bodkin_arrow', 'bracer'].filter(has).length : 0;
-        const atk = def.atk + (melee && has('forging') ? 1 : 0) + (melee && has('blast_furnace') ? 2 : 0) + arch +
+        const sb = smithBonus(cls, has);
+        const atk = def.atk + sb.atk + arch +
           ((def.splash || def.pierce) && has('chemistry') ? 1 : 0) + 8 * (e.g || 0);
-        const arm = (cls.includes('infantry') && has('chain_mail') ? 1 : 0) + (cls.includes('cavalry') && has('barding') ? 1 : 0);
-        stats = `${def.atk ? `<span title="Attack">⚔ ${atk}</span>` : ''}<span title="Melee / pierce armor">🛡 ${def.armor[0] + arm}/${def.armor[1] + arm}</span>${def.ranged || def.monk ? `<span title="Range">🎯 ${def.range + arch}</span>` : ''}<span title="Speed">👣 ${+(def.speed * (1 + 0.08 * (e.g || 0))).toFixed(2)}</span>`;
+
+        stats = `${def.atk ? `<span title="Attack">⚔ ${atk}</span>` : ''}<span title="Melee / pierce armor">🛡 ${def.armor[0] + sb.melee}/${def.armor[1] + sb.pierce + (def.line === 'militia' && has('gambesons') ? 1 : 0)}</span>${def.ranged || def.monk ? `<span title="Range">🎯 ${def.range + arch}</span>` : ''}<span title="Speed">👣 ${+(def.speed * (1 + 0.08 * (e.g || 0))).toFixed(2)}</span>`;
         if ((e.t === 'villager' || def.naval) && e.n > 0) extra = `<div class="carry">Carrying ${e.n} ${e.c}</div>`;
         if (def.monk) extra = e.fa ? `<div class="carry" title="A monk must rest after converting">🙏 Resting: ${e.fa}%</div>` : `<div class="carry">🙏 Ready to convert</div>`;
         if (def.holds) extra += `<div class="carry" title="Infantry riding inside: each adds speed and attack. Alt or right-click the ram with infantry to load them.">🛖 Inside: ${e.g || 0} / ${def.holds}</div>`;

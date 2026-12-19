@@ -226,7 +226,7 @@ export const BUILDINGS = {
   },
   blacksmith: {
     name: 'Blacksmith', icon: '⚒️', size: 3, hp: 1800, armor: [1, 7], los: 6, age: 1,
-    cost: { wood: 150 }, time: 40, research: ['forging', 'fletching', 'chain_mail', 'bodkin_arrow', 'barding', 'blast_furnace', 'bracer'],
+    cost: { wood: 150 }, time: 40, research: ['forging', 'iron_casting', 'blast_furnace', 'fletching', 'bodkin_arrow', 'bracer', 'scale_mail', 'chain_mail', 'plate_mail', 'scale_barding', 'barding', 'plate_barding', 'padded_archer_armor', 'leather_archer_armor', 'ring_archer_armor'],
     desc: 'Researches attack and armour upgrades for infantry, archers and cavalry.',
   },
   market: {
@@ -282,13 +282,28 @@ export const BUILD_LIST = [...BUILD_MENU.eco, ...BUILD_MENU.mil];
 export const TRAIN_KEYS = ['C', 'S', 'V', 'X'];
 export const TECH_KEYS = {
   feudal_age: 'A', castle_age: 'A', imperial_age: 'A', loom: 'L', wheelbarrow: 'W', hand_cart: 'R', gillnets: 'G', town_watch: 'T', town_patrol: 'T', guilds: 'U', double_axe: 'D', bow_saw: 'B', two_man_saw: 'T', horse_collar: 'C', heavy_plow: 'P', crop_rotation: 'R', gold_mining: 'G', gold_shaft_mining: 'G', stone_mining: 'S', stone_shaft_mining: 'S',
-  forging: 'F', fletching: 'T', chain_mail: 'C', bodkin_arrow: 'B', barding: 'R', blast_furnace: 'U', bracer: 'E',
+  // Blacksmith: one key per line (only the next step of each line is on offer)
+  forging: 'F', iron_casting: 'F', blast_furnace: 'F', fletching: 'T', bodkin_arrow: 'T', bracer: 'T',
+  scale_mail: 'C', chain_mail: 'C', plate_mail: 'C', scale_barding: 'R', barding: 'R', plate_barding: 'R',
+  padded_archer_armor: 'P', leather_archer_armor: 'P', ring_archer_armor: 'P',
   masonry: 'M', treadmill_crane: 'T', chemistry: 'C',
   men_at_arms_up: 'E', long_swordsman_up: 'E', two_handed_up: 'E', champion_up: 'E', pikeman_up: 'P', halberdier_up: 'P',
   supplies: 'U', squires: 'Q', arson: 'R', gambesons: 'G',
   crossbowman_up: 'E', arbalester_up: 'E', elite_skirmisher_up: 'P', thumb_ring: 'T',
   elite_war_elephant_up: 'E',
 };
+
+// What the Blacksmith adds to a unit of classes cls, for an owner with techs has(t): attack for
+// infantry and cavalry, and melee / pierce armour for infantry, cavalry and foot archers.
+export function smithBonus(cls, has) {
+  let atk = 0, melee = 0, pierce = 0;
+  const line = (techs, p3) => { for (const [i, t] of techs.entries()) if (has(t)) { melee += 1; pierce += i === 2 ? p3 : 1; } };
+  if (cls.includes('infantry') || cls.includes('cavalry')) atk += (has('forging') ? 1 : 0) + (has('iron_casting') ? 1 : 0) + (has('blast_furnace') ? 2 : 0);
+  if (cls.includes('infantry')) line(['scale_mail', 'chain_mail', 'plate_mail'], 2);
+  if (cls.includes('cavalry')) line(['scale_barding', 'barding', 'plate_barding'], 2);
+  if (cls.includes('archer')) line(['padded_archer_armor', 'leather_archer_armor', 'ring_archer_armor'], 2);
+  return { atk, melee, pierce };
+}
 
 // Line of sight of a unit or building type for an owner in a given age, with the owner's
 // technologies (has(tech)). Scout Cavalry, as in the original, sees 2 tiles farther in the Feudal
@@ -420,29 +435,62 @@ export const TECHS = {
     name: 'Stone Shaft Mining', icon: '🏔️', cost: { food: 200, wood: 100 }, time: 75, age: 2, req: 'stone_mining', rate: { stone: 0.15 },
     desc: 'Advanced quarrying techniques: villagers mine stone a further 15% faster.',
   },
+  // Blacksmith, as in the original: five lines of three, one step per age (Feudal, Castle, Imperial)
   forging: {
-    name: 'Forging', icon: '🔨', cost: { food: 150, gold: 50 }, time: 50, age: 1,
+    name: 'Forging', icon: '🔨', cost: { food: 150 }, time: 50, age: 1,
     desc: 'Infantry and cavalry get +1 attack.',
+  },
+  iron_casting: {
+    name: 'Iron Casting', icon: '🔨', cost: { food: 220, gold: 120 }, time: 75, age: 2, req: 'forging',
+    desc: 'Infantry and cavalry get a further +1 attack.',
+  },
+  blast_furnace: {
+    name: 'Blast Furnace', icon: '🔥', cost: { food: 275, gold: 225 }, time: 100, age: 3, req: 'iron_casting',
+    desc: 'Infantry and cavalry get a further +2 attack.',
   },
   fletching: {
     name: 'Fletching', icon: '🪶', cost: { food: 100, gold: 50 }, time: 30, age: 1,
     desc: 'Archers and towers get +1 attack and +1 range.',
   },
-  chain_mail: {
-    name: 'Chain Mail', icon: '⛓️', cost: { food: 200, gold: 100 }, time: 55, age: 2,
+  bodkin_arrow: {
+    name: 'Bodkin Arrow', icon: '🎯', cost: { food: 200, gold: 100 }, time: 35, age: 2, req: 'fletching',
+    desc: 'Archers and towers get a further +1 attack and +1 range.',
+  },
+  scale_mail: {
+    name: 'Scale Mail Armor', icon: '🛡️', cost: { food: 100 }, time: 40, age: 1,
     desc: 'Infantry get +1 armour against melee and +1 against arrows.',
   },
-  bodkin_arrow: {
-    name: 'Bodkin Arrow', icon: '🎯', cost: { food: 200, gold: 100 }, time: 35, age: 2,
-    desc: 'Archers and towers get +1 attack and +1 range.',
+  chain_mail: {
+    name: 'Chain Mail Armor', icon: '⛓️', cost: { food: 200, gold: 100 }, time: 55, age: 2, req: 'scale_mail',
+    desc: 'Infantry get a further +1 armour against melee and +1 against arrows.',
   },
-  barding: {
-    name: 'Barding', icon: '🛡️', cost: { food: 250, gold: 150 }, time: 60, age: 2,
+  plate_mail: {
+    name: 'Plate Mail Armor', icon: '🛡️', cost: { food: 300, gold: 150 }, time: 70, age: 3, req: 'chain_mail',
+    desc: 'Infantry get a further +1 armour against melee and +2 against arrows.',
+  },
+  scale_barding: {
+    name: 'Scale Barding Armor', icon: '🐴', cost: { food: 150 }, time: 45, age: 1,
     desc: 'Cavalry get +1 armour against melee and +1 against arrows.',
   },
-  blast_furnace: {
-    name: 'Blast Furnace', icon: '🔥', cost: { food: 275, gold: 225 }, time: 50, age: 3,
-    desc: 'Infantry and cavalry get +2 attack.',
+  barding: {
+    name: 'Chain Barding Armor', icon: '🛡️', cost: { food: 250, gold: 150 }, time: 60, age: 2, req: 'scale_barding',
+    desc: 'Cavalry get a further +1 armour against melee and +1 against arrows.',
+  },
+  plate_barding: {
+    name: 'Plate Barding Armor', icon: '🐴', cost: { food: 350, gold: 200 }, time: 75, age: 3, req: 'barding',
+    desc: 'Cavalry get a further +1 armour against melee and +2 against arrows.',
+  },
+  padded_archer_armor: {
+    name: 'Padded Archer Armor', icon: '🧥', cost: { food: 100 }, time: 40, age: 1,
+    desc: 'Archers and skirmishers get +1 armour against melee and +1 against arrows.',
+  },
+  leather_archer_armor: {
+    name: 'Leather Archer Armor', icon: '🧥', cost: { food: 150, gold: 150 }, time: 55, age: 2, req: 'padded_archer_armor',
+    desc: 'Archers and skirmishers get a further +1 armour against melee and +1 against arrows.',
+  },
+  ring_archer_armor: {
+    name: 'Ring Archer Armor', icon: '🧥', cost: { food: 250, gold: 250 }, time: 70, age: 3, req: 'leather_archer_armor',
+    desc: 'Archers and skirmishers get a further +1 armour against melee and +2 against arrows.',
   },
   // Barracks unit upgrades: each turns every unit of the line, in the field too, into the next one
   men_at_arms_up: {
@@ -519,8 +567,8 @@ export const TECHS = {
     desc: 'Archers, towers, castles, town centers and mangonels get +1 attack.',
   },
   bracer: {
-    name: 'Bracer', icon: '🏹', cost: { food: 300, gold: 200 }, time: 40, age: 3,
-    desc: 'Archers and towers get +1 attack and +1 range.',
+    name: 'Bracer', icon: '🏹', cost: { food: 300, gold: 200 }, time: 40, age: 3, req: 'bodkin_arrow',
+    desc: 'Archers and towers get a further +1 attack and +1 range.',
   },
 };
 

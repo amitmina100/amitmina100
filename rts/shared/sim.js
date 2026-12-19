@@ -4,7 +4,7 @@
 
 import {
   UNITS, BUILDINGS, RESOURCES, TECHS, DT, START_RES, PLAYER_COLORS, MAX_POP, MAX_QUEUE,
-  GATHER_RATE, WORK_SPEED, BUILD_RATE, HUNT, losOf, ageRequirement, marketCommission, canAfford, defOf, currentType, baseType, unitCost,
+  smithBonus, GATHER_RATE, WORK_SPEED, BUILD_RATE, HUNT, losOf, ageRequirement, marketCommission, canAfford, defOf, currentType, baseType, unitCost,
 } from './defs.js';
 import { generateMap, playerStarts } from './map.js';
 import { PathFinder } from './path.js';
@@ -321,10 +321,7 @@ export class Sim {
   attackOf(u) {
     const def = UNITS[u.type];
     let a = def.atk;
-    if (def.cls.includes('infantry') || def.cls.includes('cavalry')) {
-      if (this.hasTech(u.owner, 'forging')) a += 1;
-      if (this.hasTech(u.owner, 'blast_furnace')) a += 2;
-    }
+    if (u.owner >= 0) a += smithBonus(def.cls, (t) => this.hasTech(u.owner, t)).atk;
     if (def.cls.includes('archer')) a += this.archery(u.owner);
     if ((def.ranged && def.cls.includes('archer')) || def.splash || def.pierce) a += this.hasTech(u.owner, 'chemistry') ? 1 : 0;
     if (u.garrison?.length) a += 8 * u.garrison.length; // and swing it harder
@@ -344,9 +341,8 @@ export class Sim {
     if (t.kind === 'unit' && t.type === 'villager' && t.owner >= 0 && this.hasTech(t.owner, 'loom')) return ranged ? 2 : 1;
     if (t.kind === 'building') return this.hasTech(t.owner, 'masonry') ? 1 : 0;
     if (t.kind !== 'unit' || t.owner < 0) return 0;
-    const cls = UNITS[t.type].cls;
-    return (cls.includes('infantry') && this.hasTech(t.owner, 'chain_mail') ? 1 : 0) +
-      (cls.includes('cavalry') && this.hasTech(t.owner, 'barding') ? 1 : 0);
+    const sb = smithBonus(UNITS[t.type].cls, (x) => this.hasTech(t.owner, x));
+    return ranged ? sb.pierce : sb.melee;
   }
   // hunt: false, or 'sheep' (shepherding) or 'hunt' (deer and boar)
   gatherRate(u, res, farm, hunt) {
