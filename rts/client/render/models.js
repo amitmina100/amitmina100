@@ -702,6 +702,8 @@ function createModelUnit(model_, teamHex, type = model_) {
     });
     parts.elephant = { lod: -1, attack: 0, idleNext: 0, hp: null, react: 0 };
   }
+  // villagers are the smallest figures on the map: drawn a little larger so they read at a glance
+  if (type === 'villager') root.scale.setScalar(1.15);
   const axe = model.getObjectByName('tool_axe'), bow = model.getObjectByName('tool_bow');
   if (axe || bow) { parts.tools = { axe, bow }; if (bow) bow.visible = false; }
   if (type === 'villager') {

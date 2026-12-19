@@ -81,6 +81,7 @@ export function loadAssets() {
         o.frustumCulled = !o.isSkinnedMesh;
         if (o.material.name === 'prop') { o.material.roughness = 0.9; o.material.metalness = 0; o.userData.dressing = true; }
         applyFog(o.material);
+        if (UNIT_MODELS.has(name)) rimLight(o.material);
       });
       gltfs[name] = g;
       resolve();
@@ -95,6 +96,28 @@ const teamMats = new Map();
 // Swap "team_*" materials for copies tinted in the owner's color. Villagers wear undyed homespun
 // with just a hint of it, so soldiers in full colours stand out from workers at a glance.
 const HOMESPUN = new THREE.Color(0x8c7458);
+
+// Units (not buildings or scenery): a soft warm light on their outline, so small figures stand
+// out from the grass and earth around them at the game's camera distance.
+const UNIT_MODELS = new Set(['villager', 'villager_b', 'villager_f', 'militia', 'men_at_arms', 'long_swordsman', 'two_handed_swordsman', 'champion',
+  'spearman', 'pikeman', 'halberdier', 'archer', 'crossbowman', 'arbalester', 'skirmisher', 'elite_skirmisher', 'scout', 'knight', 'monk', 'war_elephant']);
+const rimmed = new WeakSet(); // (a cloned material copies userData but not onBeforeCompile)
+function rimLight(mat) {
+  if (rimmed.has(mat)) return;
+  rimmed.add(mat);
+  mat.userData.rim = true;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
+        float rim = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
+        outgoingLight += vec3(1.0, 0.93, 0.8) * pow(rim, 3.0) * 0.38;
+      }
+      #include <opaque_fragment>`);
+  };
+  const key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.customProgramCacheKey = () => key + '-rim';
+}
 // Baked atlases ('teamtex_*' materials, art/blender/elephant_hd/runtime.py) carry a team mask in the
 // colour map's alpha: masked texels were baked with neutral grey team cloth and take the player colour,
 // everything else (gold embroidery, wood, steel) keeps its baked colour.
@@ -127,7 +150,8 @@ export const ELEPHANT = {
 
 function tint(root, teamHex, civilian = false) {
   const t = teamColors(teamHex);
-  if (civilian) t.main = HOMESPUN.clone().lerp(new THREE.Color(teamHex), 0.3).getHex();
+  // workers wear homespun dyed well towards their colour: plainer than soldiers, but their side is clear
+  if (civilian) t.main = HOMESPUN.clone().lerp(new THREE.Color(teamHex), 0.62).getHex();
   root.traverse((o) => {
     if (o.isMesh && o.material.name === 'elephant_skin_rt' && !o.material.userData.toned) {
       o.material.color.multiplyScalar(ELEPHANT.skinTone);
@@ -135,7 +159,7 @@ function tint(root, teamHex, civilian = false) {
     }
     if (o.isMesh && o.material.name.startsWith('teamtex')) {
       const key = o.material.uuid + teamHex;
-      if (!teamMats.has(key)) teamMats.set(key, teamTexMaterial(o.material, t.main));
+      if (!teamMats.has(key)) { const m = teamTexMaterial(o.material, t.main); if (o.material.userData.rim) rimLight(m); teamMats.set(key, m); }
       o.material = teamMats.get(key);
       return;
     }
@@ -146,6 +170,7 @@ function tint(root, teamHex, civilian = false) {
       m = o.material.clone();
       m.color.set(o.material.name === 'team_roof' ? t.roof : t.main);
       applyFog(m);
+      if (o.material.userData.rim) rimLight(m);
       teamMats.set(key, m);
     }
     o.material = m;
