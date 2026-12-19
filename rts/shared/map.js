@@ -275,12 +275,17 @@ function tryGenerate(seed, size, n) {
       if (cluster(type, x, z, count, minStart, spread) >= count * 0.7) return;
     }
   };
-  tryCluster('berry', 0, 7.5, 6, 5, 0.2);
-  tryCluster('gold', 1.9, 9, 6, 6, 0.2);
-  tryCluster('stone', 3.2, 10, 5, 6, 0.2);
-  tryCluster('tree', 4.4, 11, 45, 7, 0.6);
-  tryCluster('tree', 1.0, 13, 25, 8, 0.6);
-  tryCluster('gold', 5.4, 19, 5, 10, 0.2);
+  // Where things lie changes from game to game (every start still gets the same layout, turned to
+  // face it), so the first minutes are spent finding them: each group's direction and distance is
+  // drawn here, within the ranges a fair start needs.
+  const jit = (a) => (rnd() - 0.5) * 2 * a;
+  const anyway = () => rnd() * Math.PI * 2;
+  tryCluster('berry', jit(0.6), 6.5 + rnd() * 2.5, 6, 5, 0.2);
+  tryCluster('gold', 1.9 + jit(0.6), 8 + rnd() * 3, 6, 6, 0.2);
+  tryCluster('stone', 3.2 + jit(0.6), 9 + rnd() * 3, 5, 6, 0.2);
+  tryCluster('tree', 4.4 + jit(0.5), 10 + rnd() * 3, 45, 7, 0.6);
+  tryCluster('tree', 1.0 + jit(0.6), 12 + rnd() * 3, 25, 8, 0.6);
+  tryCluster('gold', anyway(), 17 + rnd() * 5, 5, 10, 0.2);
 
   // Animals, copied to every start like everything else. AoE2-style: 4 sheep at home, more sheep
   // further out for the scout to find, two boars and a small deer herd.
@@ -302,13 +307,11 @@ function tryGenerate(seed, size, n) {
       return;
     }
   };
-  group('sheep', 0.95, 6, 4);
-  group('sheep', 2.6, 15, 2);
-  group('sheep', 5.0, 17, 2);
-  group('sheep', 3.6, 24, 2);
-  group('boar', 3.9, 13, 1);
-  group('boar', 0.45, 15, 1);
-  group('deer', 5.9, 19, 4);
+  group('sheep', anyway(), 5.5 + rnd() * 1.5, 4);               // the home flock, on a random side
+  for (let k = 0; k < 3; k++) group('sheep', anyway(), 13 + rnd() * 13, 2); // pairs for the scout to find
+  group('boar', anyway(), 11 + rnd() * 7, 1);
+  group('boar', anyway(), 11 + rnd() * 7, 1);
+  group('deer', anyway(), 17 + rnd() * 6, 3 + Math.floor(rnd() * 3));
 
   // Fish: a few shoals in each home lake and some in any other big water, never touching
   // the shore or each other, so a fishing ship can always pull up beside one.

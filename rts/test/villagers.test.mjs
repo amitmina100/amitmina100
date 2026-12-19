@@ -40,9 +40,12 @@ test('no slot is ever held twice and no two held spots overlap (50 villagers, 90
 
 test('a group sent to one tree spreads over several trees, at most a few to a tree', () => {
   const { s, vils } = sandbox(20);
-  const tree = nearestRes(s, 'tree', vils[0].x, vils[0].z);
+  // a tree inside a real forest (lone trees and thin edges have nowhere to spread to)
+  const trees = [...s.resources.values()].filter((r) => r.type === 'tree');
+  const inForest = (t) => trees.filter((o) => Math.hypot(o.x - t.x, o.z - t.z) < 4).length >= 10;
+  const tree = trees.filter(inForest).sort((a, b) => Math.hypot(a.x - vils[0].x, a.z - vils[0].z) - Math.hypot(b.x - vils[0].x, b.z - vils[0].z))[0];
   send(s, vils, tree);
-  run(s, 25);
+  run(s, 25 * 2.4 / UNITS.villager.speed);
   const per = new Map();
   for (const u of vils) if (u.order.type === 'gather') per.set(u.order.target, (per.get(u.order.target) || 0) + 1);
   assert(per.size >= 7, `only ${per.size} trees in use`);
@@ -163,7 +166,7 @@ test('after a deposit the villager goes back to its own resource', () => {
   const bush = nearestRes(s, 'berry', u.x, u.z);
   send(s, [u], bush);
   let back = 0, trips = 0, before = 0;
-  run(s, 90, () => {
+  run(s, 180, () => { // long enough for several round trips at the original's walking speed
     if (u.order.phase === 'return') before = u.order.target;
     else if (before) { trips++; if (u.order.target === before) back++; before = 0; }
   });
