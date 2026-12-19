@@ -5,6 +5,8 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Sim } from '../shared/sim.js';
@@ -15,7 +17,30 @@ const DIST = path.resolve(__dirname, '../dist');
 const PORT = Number(process.env.PORT || 8080);
 const MAX_PLAYERS = 2;
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+  '.mp3': 'audio/mpeg', '.woff': 'font/woff', '.woff2': 'font/woff2',
+};
+const COMPRESS = new Set(['.html', '.js', '.css', '.json', '.svg']);
+
+// Files are read once and kept in memory with a gzip copy: the models are large JSON that shrinks
+// several-fold, and every player of every match asks for the same files.
+const files = new Map();
+function load(file) {
+  const st = fs.statSync(file);
+  const hit = files.get(file);
+  if (hit && hit.mtime === st.mtimeMs) return hit;
+  const data = fs.readFileSync(file);
+  const ext = path.extname(file);
+  const f = {
+    mtime: st.mtimeMs, data, ext,
+    gz: COMPRESS.has(ext) ? zlib.gzipSync(data, { level: 9 }) : null,
+    etag: `"${crypto.createHash('sha1').update(data).digest('base64url').slice(0, 16)}"`,
+  };
+  files.set(file, f);
+  return f;
+}
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -24,14 +49,29 @@ const server = http.createServer((req, res) => {
   if (!p) p = 'index.html';
   const file = path.join(DIST, p);
   if (!file.startsWith(DIST)) { res.writeHead(403); res.end(); return; }
-  fs.readFile(file, (err, data) => {
-    if (err) {
-      if (!fs.existsSync(DIST)) { res.writeHead(500); res.end('Run "npm run build" first.'); return; }
-      res.writeHead(404); res.end('Not found'); return;
-    }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
-    res.end(data);
-  });
+  let f;
+  try {
+    if (!fs.statSync(file).isFile()) throw new Error('not a file');
+    f = load(file);
+  } catch {
+    if (!fs.existsSync(DIST)) { res.writeHead(500); res.end('Run "npm run build" first.'); return; }
+    res.writeHead(404); res.end('Not found'); return;
+  }
+  const headers = {
+    'Content-Type': MIME[f.ext] || 'application/octet-stream',
+    ETag: f.etag,
+    Vary: 'Accept-Encoding',
+    // Vite gives built assets content-hashed names, so they never change; everything else
+    // (index.html, models, icons keep their names between releases) is revalidated by ETag.
+    'Cache-Control': p.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+  };
+  if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, headers); res.end(); return; }
+  const gzip = f.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  if (gzip) headers['Content-Encoding'] = 'gzip';
+  const body = gzip ? f.gz : f.data;
+  headers['Content-Length'] = body.length;
+  res.writeHead(200, headers);
+  res.end(req.method === 'HEAD' ? undefined : body);
 });
 
 const wss = new WebSocketServer({ server, path: '/ws' });

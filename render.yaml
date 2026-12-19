@@ -1,0 +1,16 @@
+# Render Blueprint for The Long Reign (rts/): one Node web service that serves the built game
+# and runs the multiplayer matches over WebSockets at /ws.
+# Matches live in this one process's memory, so keep it to a single instance.
+services:
+  - type: web
+    name: the-long-reign
+    runtime: node
+    plan: free            # sleeps after 15 min idle; "starter" stays awake
+    rootDir: rts
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

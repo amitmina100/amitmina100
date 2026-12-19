@@ -101,6 +101,13 @@ npm install && npm run build && PORT=8080 npm start
 ```
 
 The server serves the built client from `dist/` and the WebSocket endpoint at `/ws`, so one process is all you need.
+It gzips text files (models included) once in memory, gives Vite's hashed `assets/` a year-long
+cache and revalidates everything else by ETag. Matches live in the process's memory: run one instance.
+
+**Render:** the repository root has a `render.yaml` Blueprint. In the Render dashboard choose
+New > Blueprint, pick this repository and branch, and apply. It builds `rts/` with
+`npm ci --include=dev && npm run build`, starts `npm start` and checks `/health`. The free plan
+sleeps after 15 idle minutes (the first visit then takes about half a minute); `starter` stays awake.
 
 ## Art pipeline (Blender)
 
