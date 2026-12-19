@@ -1004,6 +1004,15 @@ export class Sim {
       }
   }
 
+  // How many melee fighters are on each target this tick (to spread an army over the enemy).
+  countEngaged() {
+    const m = (this.engaged = new Map());
+    for (const u of this.units) {
+      if (u.hp <= 0 || u.order.type !== 'attack' || UNITS[u.type].ranged) continue;
+      m.set(u.order.target, (m.get(u.order.target) || 0) + 1);
+    }
+  }
+
   findEnemy(src, radius, includeBuildings) {
     let best = null, bd = Infinity;
     const owner = src.owner;
@@ -1018,6 +1027,12 @@ export class Sim {
       if (src.kind === 'building') d = this.distToEnt(u.x, u.z, src);
       if (d > radius) return;
       if (UNITS[u.type].cls.includes('villager')) d += 2; // prefer soldiers
+      if (sd && !sd.ranged && this.engaged) {
+        // melee: a target already ringed by our fighters is worth less than a free one nearby
+        const n = (this.engaged.get(u.id) || 0) - (src.order.target === u.id ? 1 : 0);
+        const over = n - this.meleeSlots(u) + 1;
+        if (over > 0) d += over * 1.2;
+      }
       if (d < bd) { bd = d; best = u; }
     });
     if (best || !includeBuildings) return best;
@@ -1166,11 +1181,85 @@ export class Sim {
       }
       return;
     }
-    // retaliate
-    if (t.kind === 'unit' && t.hp > 0 && t.order.type === 'idle' && t.type !== 'villager' && !UNITS[t.type].passive) {
+    // retaliate: turn on whoever is hitting us, and call nearby idle soldiers to help
+    if (t.kind === 'unit' && t.hp > 0 && t.type !== 'villager' && !UNITS[t.type].passive) {
       const src = this.ents.get(srcId);
-      if (src && src.owner !== t.owner && src.kind === 'unit' && this.canHit(t, src)) t.order = { type: 'attack', target: src.id, auto: true, ox: t.x, oz: t.z };
+      if (src && src.kind === 'unit' && src.hp > 0 && src.owner >= 0 && src.owner !== t.owner && !isAnimal(src)) {
+        t.hitAt = this.tickN;
+        if (this.canHit(t, src) && this.shouldTurn(t, src)) this.turnOn(t, src);
+        if (this.tickN - (t.helpAt ?? -99) > 10) { t.helpAt = this.tickN; this.callForHelp(t, src); }
+      }
     }
+  }
+
+  // Is e a fighting unit that can hurt us (a soldier, or a villager or animal actually attacking)?
+  isThreat(e) {
+    if (!e || e.kind !== 'unit' || e.hp <= 0) return false;
+    const d = UNITS[e.type];
+    if (!d.atk || isNaval(e)) return false;
+    if (e.type === 'villager' || isAnimal(e)) return e.order.type === 'attack';
+    return true;
+  }
+
+  // Melee fighters that fit round a unit at once; more than this just queue behind.
+  meleeSlots(t) {
+    if (t.kind !== 'unit') return 99;
+    return Math.max(3, Math.floor((2 * Math.PI * (UNITS[t.type].radius + 0.32)) / 0.8) - 1);
+  }
+
+  // Should unit t, just hit by src, drop what it is doing to fight back?
+  shouldTurn(t, src) {
+    const o = t.order;
+    if (o.type === 'idle') return true;
+    if (o.type === 'move') return !!o.amove;
+    if (o.type !== 'attack' || o.target === src.id) return false;
+    if (UNITS[t.type].cls.includes('siege')) return false; // rams and mangonels keep to their work
+    const cur = this.ents.get(o.target);
+    if (!cur || cur.hp <= 0 || cur.kind === 'building') return true; // stop knocking down houses
+    if (!this.isThreat(cur)) return this.isThreat(src); // a soldier beats a villager or a sheep
+    // already fighting soldiers: switch only if the current one is out of reach and src is not
+    const reach = this.rangeOf(t) + UNITS[t.type].radius;
+    return this.distToEnt(t.x, t.z, cur) > reach + 0.3 && this.distToEnt(t.x, t.z, src) <= reach + 0.3;
+  }
+
+  // Attack en now, coming back to a building target (or the attack-move) afterwards.
+  turnOn(u, en) {
+    const o = u.order;
+    if (o.type === 'attack') {
+      const cur = this.ents.get(o.target);
+      if (cur && cur.hp > 0 && cur.kind === 'building' && !o.after) o.after = cur.id;
+      o.target = en.id; o.chaseX = u.x; o.chaseZ = u.z;
+    } else if (o.type === 'move' && o.amove) {
+      u.order = { type: 'attack', target: en.id, amove: true, mx: o.x, mz: o.z };
+    } else {
+      u.order = { type: 'attack', target: en.id, auto: true, ox: u.x, oz: u.z };
+    }
+    u.path = null; u.stuck = 0;
+  }
+
+  // Idle soldiers of the same side near a unit under attack join in.
+  callForHelp(t, src) {
+    this.unitsNear(t.x, t.z, 6, (a) => {
+      if (a === t || a.owner !== t.owner || a.hp <= 0 || a.type === 'villager' || isNaval(a)) return;
+      const d = UNITS[a.type];
+      if (d.passive || d.monk || !d.atk || !this.canHit(a, src)) return;
+      if (a.order.type !== 'idle' && !(a.order.type === 'move' && a.order.amove)) return;
+      if (Math.hypot(a.x - t.x, a.z - t.z) > 6) return;
+      this.turnOn(a, src);
+    });
+  }
+
+  // The nearest threat close enough to matter to a unit busy with a building or a villager.
+  nearbyThreat(u) {
+    const def = UNITS[u.type];
+    const r = def.ranged ? this.rangeOf(u) + 1 : 3;
+    let best = null, bd = Infinity;
+    this.unitsNear(u.x, u.z, r + 1, (e) => {
+      if (e.owner === u.owner || e.owner < 0 || !this.isThreat(e) || !this.canHit(u, e)) return;
+      const d = this.distToEnt(u.x, u.z, e);
+      if (d <= r && d < bd) { bd = d; best = e; }
+    });
+    return best;
   }
 
   // ---------- per-unit behaviour ----------
@@ -1283,11 +1372,20 @@ export class Sim {
     const o = u.order;
     const def = UNITS[u.type];
     let t = this.ents.get(o.target);
+    if (t && t.kind === 'unit' && o.chaseX !== undefined && Math.hypot(t.x - o.chaseX, t.z - o.chaseZ) > 8 &&
+        this.distToEnt(u.x, u.z, t) > this.rangeOf(u) + def.radius + 0.5) {
+      // don't get led away chasing a raider: give up and go back to the job
+      t = null; o.chaseX = undefined;
+    }
     if ((!t || t.hp <= 0) && o.after) {
-      // broke through: back to what we were after
-      const a = this.ents.get(o.after);
-      o.after = 0;
-      if (a && a.hp > 0 && a.owner !== u.owner) { o.target = a.id; t = a; u.path = null; }
+      // that fight is over (or broke through): anyone else on us first, then back to what we were after
+      const en = this.findEnemy(u, Math.min(this.losOfUnit(u), 6), false);
+      if (en && this.isThreat(en)) { o.target = en.id; t = en; u.path = null; o.chaseX = u.x; o.chaseZ = u.z; }
+      else {
+        const a = this.ents.get(o.after);
+        o.after = 0; o.chaseX = undefined;
+        if (a && a.hp > 0 && a.owner !== u.owner) { o.target = a.id; t = a; u.path = null; }
+      }
     }
     if (!t || t.hp <= 0 || t.owner === u.owner || !this.canHit(u, t)) {
       if (o.amove || o.auto) {
@@ -1303,6 +1401,19 @@ export class Sim {
       u.order = { type: 'move', x: o.ox, z: o.oz }; u.path = null; return;
     }
     const reach = this.rangeOf(u) + def.radius;
+    if ((this.tickN + u.id) % 6 === 0 && !def.cls.includes('siege') && (t.kind === 'building' || !this.isThreat(t))) {
+      // busy with a building or a villager while soldiers close in: deal with them first
+      const en = this.nearbyThreat(u);
+      if (en) { this.turnOn(u, en); return; }
+    }
+    if (!def.ranged && t.kind === 'unit' && (this.tickN + u.id) % 4 === 0) {
+      // the target is ringed by our fighters and we can't get in: take on another one close by
+      const d = this.distToEnt(u.x, u.z, t);
+      if (d > reach && d < 2.5 && (this.engaged.get(t.id) || 0) > this.meleeSlots(t)) {
+        const en = this.findEnemy(u, 3.5, false);
+        if (en && en !== t) { o.target = en.id; t = en; u.path = null; u.stuck = 0; }
+      }
+    }
     if (def.minRange && this.distToEnt(u.x, u.z, t) < def.minRange) {
       // too close for the mangonel: roll back out
       const dx = u.x - t.x, dz = u.z - t.z, d = Math.hypot(dx, dz) || 1;
@@ -1323,6 +1434,8 @@ export class Sim {
         this.strike(u, t, this.attackOf(u) + arson, !!def.ranged, def.bonus);
       }
     } else if (u.stuck >= 4) {
+      // jammed in the press right next to the fight: keep at it rather than wander off idle
+      if (this.distToEnt(u.x, u.z, t) < 3 && (o.jams = (o.jams || 0) + 1) < 8) { u.stuck = 0; u.path = null; return; }
       u.order = { type: 'idle' }; u.path = null;
     }
   }
@@ -1690,6 +1803,7 @@ export class Sim {
     this.tickN++;
     this.recount();
     this.buildHash();
+    this.countEngaged();
     if (!this.legacyVillagers) this.vil.beginTick();
     // farmers whose farm was just reseeded go and build it
     for (const [fid, uid] of this.pendingReseed.splice(0)) {
