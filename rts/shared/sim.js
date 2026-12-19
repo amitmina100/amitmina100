@@ -4,7 +4,7 @@
 
 import {
   UNITS, BUILDINGS, RESOURCES, TECHS, DT, START_RES, PLAYER_COLORS, MAX_POP, MAX_QUEUE,
-  GATHER_RATE, WORK_SPEED, BUILD_RATE, HUNT, canAfford, defOf, currentType, baseType, unitCost,
+  GATHER_RATE, WORK_SPEED, BUILD_RATE, HUNT, losOf, canAfford, defOf, currentType, baseType, unitCost,
 } from './defs.js';
 import { generateMap, playerStarts } from './map.js';
 import { PathFinder } from './path.js';
@@ -329,6 +329,7 @@ export class Sim {
     const def = UNITS[u.type];
     return def.range + (def.ranged && def.cls.includes('archer') ? this.archery(u.owner) : 0);
   }
+  losOfUnit(u) { return losOf(u.type, u.owner >= 0 ? this.players[u.owner].age : 0); }
   buildingHp(owner, type) { return Math.round(BUILDINGS[type].hp * (this.hasTech(owner, 'masonry') ? 1.1 : 1)); }
   // armour from Chain Mail (infantry), Barding (cavalry) and Masonry (buildings), against melee and arrows alike
   armorBonus(t) {
@@ -731,7 +732,7 @@ export class Sim {
     for (const e of [...this.units, ...this.buildings]) {
       if (e.owner < 0) continue;
       const seen = this.players[e.owner].seen;
-      const r = ((e.kind === 'unit' ? UNITS[e.type].los : BUILDINGS[e.type].los) || 6) + EX * 0.5;
+      const r = losOf(e.type, this.players[e.owner].age) + EX * 0.5;
       const x0 = Math.max(0, Math.floor((e.x - r) / EX)), x1 = Math.min(C - 1, Math.floor((e.x + r) / EX));
       const z0 = Math.max(0, Math.floor((e.z - r) / EX)), z1 = Math.min(C - 1, Math.floor((e.z + r) / EX));
       for (let cz = z0; cz <= z1; cz++)
@@ -1178,13 +1179,13 @@ export class Sim {
         if (def.monk) { if ((this.tickN + u.id) % 10 === 0) this.monkLook(u); break; }
         if (!this.fights(u)) break;
         if (u.type !== 'villager' && !def.passive && (this.tickN + u.id) % 6 === 0) {
-          const en = this.findEnemy(u, UNITS[u.type].los, false);
+          const en = this.findEnemy(u, this.losOfUnit(u), false);
           if (en) u.order = { type: 'attack', target: en.id, auto: true, ox: u.x, oz: u.z };
         }
         break;
       case 'move': {
         if (o.amove && (this.tickN + u.id) % 5 === 0) {
-          const en = this.findEnemy(u, UNITS[u.type].los, true);
+          const en = this.findEnemy(u, this.losOfUnit(u), true);
           if (en) { u.order = { type: 'attack', target: en.id, amove: true, mx: o.x, mz: o.z }; u.path = null; break; }
         }
         if (!u.path) this.pathToPoint(u, o.x, o.z);
@@ -1220,10 +1221,11 @@ export class Sim {
       if (en && !isNaval(en)) { u.order = { type: 'convert', target: en.id, auto: true }; u.path = null; u.stuck = 0; return; }
     }
     let best = null, bd = Infinity;
-    this.unitsNear(u.x, u.z, UNITS[u.type].los, (t) => {
+    const los = this.losOfUnit(u);
+    this.unitsNear(u.x, u.z, los, (t) => {
       if (t === u || t.owner !== u.owner || t.hp <= 0 || t.hp >= t.maxHp || !this.canHeal(t)) return;
       const d = Math.hypot(t.x - u.x, t.z - u.z);
-      if (d <= UNITS[u.type].los && d < bd) { bd = d; best = t; }
+      if (d <= los && d < bd) { bd = d; best = t; }
     });
     if (best) { u.order = { type: 'heal', target: best.id, auto: true }; u.path = null; u.stuck = 0; }
   }
@@ -1281,7 +1283,7 @@ export class Sim {
     }
     if (!t || t.hp <= 0 || t.owner === u.owner || !this.canHit(u, t)) {
       if (o.amove || o.auto) {
-        const en = this.findEnemy(u, def.los, !!o.amove);
+        const en = this.findEnemy(u, this.losOfUnit(u), !!o.amove);
         if (en) { o.target = en.id; u.path = null; return; }
       }
       if (o.amove) { u.order = { type: 'move', x: o.mx, z: o.mz, amove: true }; u.path = null; }

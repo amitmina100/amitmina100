@@ -20,102 +20,102 @@ export const PLAYER_COLORS = ['#2f6fe0', '#d23a32', '#e3b72a', '#3aa655', '#8e44
 export const UNITS = {
   villager: {
     name: 'Villager', icon: '🧑‍🌾', hp: 25, speed: 0.8, atk: 3, range: 0.4, cd: 2,
-    armor: [0, 0], los: 6, radius: 0.3, cost: { food: 50 }, time: 25, cls: ['villager'],
+    armor: [0, 0], los: 4, radius: 0.3, cost: { food: 50 }, time: 25, cls: ['villager'],
     carry: 10, desc: 'Gathers resources and constructs buildings.',
   },
   militia: {
     name: 'Militia', icon: '🗡️', hp: 40, speed: 0.9, atk: 4, range: 0.4, cd: 2,
-    armor: [0, 1], los: 6, radius: 0.3, cost: { food: 60, gold: 20 }, time: 21, line: 'militia',
+    armor: [0, 1], los: 4, radius: 0.3, cost: { food: 60, gold: 20 }, time: 21, line: 'militia',
     cls: ['infantry'], bonus: { building: 2 }, desc: 'Basic Dark Age swordsman. Upgrade the line at the Barracks.',
   },
   men_at_arms: {
     name: 'Men-at-Arms', icon: '⚔️', hp: 45, speed: 0.9, atk: 6, range: 0.4, cd: 2,
-    armor: [0, 1], los: 6, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 1, line: 'militia',
+    armor: [0, 1], los: 4, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 1, line: 'militia',
     cls: ['infantry'], bonus: { building: 4 }, desc: 'Armoured swordsman. Good against infantry and buildings.',
   },
   long_swordsman: {
     name: 'Long Swordsman', icon: '⚔️', hp: 60, speed: 0.9, atk: 9, range: 0.4, cd: 2,
-    armor: [0, 1], los: 6, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 2, line: 'militia',
+    armor: [0, 1], los: 4, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 2, line: 'militia',
     cls: ['infantry'], bonus: { building: 6 }, desc: 'Castle Age swordsman in mail with a kite shield.',
   },
   two_handed_swordsman: {
     name: 'Two-Handed Swordsman', icon: '🤺', hp: 60, speed: 0.9, atk: 11, range: 0.45, cd: 2,
-    armor: [0, 1], los: 6, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 3, line: 'militia',
+    armor: [0, 1], los: 5, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 3, line: 'militia',
     cls: ['infantry'], bonus: { building: 8 }, desc: 'Imperial swordsman with a great two-handed sword.',
   },
   champion: {
     name: 'Champion', icon: '🏆', hp: 70, speed: 0.9, atk: 13, range: 0.45, cd: 2,
-    armor: [1, 1], los: 6, radius: 0.33, cost: { food: 60, gold: 20 }, time: 21, age: 3, line: 'militia',
+    armor: [1, 1], los: 5, radius: 0.33, cost: { food: 60, gold: 20 }, time: 21, age: 3, line: 'militia',
     cls: ['infantry'], bonus: { building: 8 }, desc: 'The finest swordsman, in full plate.',
   },
   spearman: {
     name: 'Spearman', icon: '🔱', hp: 45, speed: 1, atk: 3, range: 0.6, cd: 3,
-    armor: [0, 0], los: 6, radius: 0.3, cost: { food: 35, wood: 25 }, time: 22, age: 1, line: 'spearman',
+    armor: [0, 0], los: 4, radius: 0.3, cost: { food: 35, wood: 25 }, time: 22, age: 1, line: 'spearman',
     cls: ['infantry', 'spear'], bonus: { cavalry: 15 }, desc: 'Cheap infantry that counters cavalry. Upgrade the line at the Barracks.',
   },
   pikeman: {
     name: 'Pikeman', icon: '🔱', hp: 55, speed: 1, atk: 4, range: 0.7, cd: 3,
-    armor: [0, 0], los: 6, radius: 0.3, cost: { food: 35, wood: 25 }, time: 22, age: 2, line: 'spearman',
+    armor: [0, 0], los: 4, radius: 0.3, cost: { food: 35, wood: 25 }, time: 22, age: 2, line: 'spearman',
     cls: ['infantry', 'spear'], bonus: { cavalry: 22 }, desc: 'A long pike: deadly against cavalry.',
   },
   halberdier: {
     name: 'Halberdier', icon: '🪓', hp: 60, speed: 1, atk: 6, range: 0.7, cd: 3,
-    armor: [0, 0], los: 6, radius: 0.31, cost: { food: 35, wood: 25 }, time: 22, age: 3, line: 'spearman',
+    armor: [0, 0], los: 4, radius: 0.31, cost: { food: 35, wood: 25 }, time: 22, age: 3, line: 'spearman',
     cls: ['infantry', 'spear'], bonus: { cavalry: 32 }, desc: 'The halberd: the best answer to knights.',
   },
   archer: {
     name: 'Archer', icon: '🏹', hp: 30, speed: 0.96, atk: 4, range: 4, cd: 2,
-    armor: [0, 0], los: 8, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 35, age: 1,
+    armor: [0, 0], los: 6, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 35, age: 1,
     cls: ['archer'], ranged: true, bonus: { infantry: 1 }, line: 'archer', desc: 'Ranged unit. Strong against infantry. Upgrade the line at the Archery Range.',
   },
   crossbowman: {
     name: 'Crossbowman', icon: '🎯', hp: 35, speed: 0.96, atk: 5, range: 5, cd: 2,
-    armor: [0, 0], los: 9, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 27, age: 2, line: 'archer',
+    armor: [0, 0], los: 7, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 27, age: 2, line: 'archer',
     cls: ['archer'], ranged: true, bonus: { infantry: 1, spear: 2 }, desc: 'Castle Age archer with a crossbow: longer range, harder hitting.',
   },
   arbalester: {
     name: 'Arbalester', icon: '🎯', hp: 40, speed: 0.96, atk: 6, range: 5, cd: 2,
-    armor: [0, 0], los: 9, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 27, age: 3, line: 'archer',
+    armor: [0, 0], los: 7, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 27, age: 3, line: 'archer',
     cls: ['archer'], ranged: true, bonus: { infantry: 1, spear: 3 }, desc: 'The best foot archer: a steel-bowed arbalest and a pavise.',
   },
   skirmisher: {
     name: 'Skirmisher', icon: '🪃', hp: 30, speed: 0.96, atk: 2, range: 4, cd: 3,
-    armor: [0, 3], los: 7, radius: 0.3, cost: { food: 25, wood: 35 }, time: 22, age: 1,
+    armor: [0, 3], los: 6, radius: 0.3, cost: { food: 25, wood: 35 }, time: 22, age: 1,
     cls: ['archer'], ranged: true, bonus: { archer: 3, spear: 3 }, line: 'skirmisher',
     desc: 'Cheap javelin thrower with thick padding against arrows. Counters archers.',
   },
   elite_skirmisher: {
     name: 'Elite Skirmisher', icon: '🪃', hp: 35, speed: 0.96, atk: 3, range: 5, cd: 3,
-    armor: [0, 4], los: 8, radius: 0.3, cost: { food: 25, wood: 35 }, time: 22, age: 2, line: 'skirmisher',
+    armor: [0, 4], los: 7, radius: 0.3, cost: { food: 25, wood: 35 }, time: 22, age: 2, line: 'skirmisher',
     cls: ['archer'], ranged: true, bonus: { archer: 4, spear: 3 },
     desc: 'Better armoured, longer-ranged skirmisher. Hard counter to archers.',
   },
   scout: {
     name: 'Scout Cavalry', icon: '🏇', hp: 45, speed: 1.2, atk: 3, range: 0.5, cd: 2,
-    armor: [0, 2], los: 10, radius: 0.45, cost: { food: 80 }, time: 30, age: 1,
+    armor: [0, 2], los: 4, losPerAge: 2, radius: 0.45, cost: { food: 80 }, time: 30, age: 1,
     cls: ['cavalry'], passive: true,
     desc: 'Very fast rider with a wide view. Explores the map and never starts a fight on its own: right-click an enemy to attack.',
   },
   knight: {
     name: 'Knight', icon: '🐎', hp: 100, speed: 1.35, atk: 10, range: 0.5, cd: 1.8,
-    armor: [2, 2], los: 7, radius: 0.48, cost: { food: 60, gold: 75 }, time: 30, age: 2,
+    armor: [2, 2], los: 4, radius: 0.48, cost: { food: 60, gold: 75 }, time: 30, age: 2,
     cls: ['cavalry'], bonus: { archer: 4 }, desc: 'Fast, heavy cavalry. Hunts archers.',
   },
   war_elephant: {
     name: 'War Elephant', icon: '🐘', hp: 450, speed: 0.8, atk: 15, range: 0.7, cd: 2,
-    armor: [1, 2], los: 7, radius: 0.7, cost: { food: 170, gold: 85 }, time: 25, age: 2, line: 'war_elephant',
+    armor: [1, 2], los: 4, radius: 0.7, cost: { food: 170, gold: 85 }, time: 25, age: 2, line: 'war_elephant',
     cls: ['cavalry', 'elephant'], bonus: { building: 30 }, trample: { r: 1.1, frac: 0.25 }, castle: true,
     desc: 'Castle unit. A slow, armoured war elephant with a howdah crew. Batters buildings and tramples the soldiers around its target.',
   },
   elite_war_elephant: {
     name: 'Elite War Elephant', icon: '🐘', hp: 600, speed: 0.8, atk: 20, range: 0.7, cd: 2,
-    armor: [1, 3], los: 7, radius: 0.7, cost: { food: 170, gold: 85 }, time: 25, age: 3, line: 'war_elephant',
+    armor: [1, 3], los: 4, radius: 0.7, cost: { food: 170, gold: 85 }, time: 25, age: 3, line: 'war_elephant',
     cls: ['cavalry', 'elephant'], bonus: { building: 30 }, trample: { r: 1.1, frac: 0.25 }, castle: true,
     desc: 'Castle unit. Steel-plated war elephant: more hit points, attack and arrow armour.',
   },
   monk: {
     name: 'Monk', icon: '📿', hp: 30, speed: 0.7, atk: 0, range: 9, cd: 2,
-    armor: [0, 0], los: 9, radius: 0.3, cost: { gold: 100 }, time: 51, age: 2,
+    armor: [0, 0], los: 11, radius: 0.3, cost: { gold: 100 }, time: 51, age: 2,
     cls: ['monk'], monk: true,
     desc: 'Heals your units and converts enemy units to your side. Needs to rest between conversions.',
   },
@@ -127,7 +127,7 @@ export const UNITS = {
   },
   ram: {
     name: 'Battering Ram', icon: '🐏', hp: 175, speed: 0.5, atk: 2, range: 0.5, cd: 5,
-    armor: [0, 180], los: 5, radius: 0.55, cost: { wood: 160, gold: 75 }, time: 36, age: 2,
+    armor: [0, 180], los: 3, radius: 0.55, cost: { wood: 160, gold: 75 }, time: 36, age: 2,
     cls: ['siege'], buildingsOnly: true, bonus: { building: 125 }, holds: 4,
     desc: 'Smashes buildings and shrugs off arrows, but melee units break it quickly. Cannot attack units. Up to 4 infantry can ride inside: each makes it faster and hit harder.',
   },
@@ -139,7 +139,7 @@ export const UNITS = {
   },
   fishing_ship: {
     name: 'Fishing Ship', icon: '⛵', hp: 60, speed: 1.26, atk: 0, range: 0, cd: 2,
-    armor: [0, 4], los: 6, radius: 0.5, cost: { wood: 75 }, time: 40,
+    armor: [0, 4], los: 5, radius: 0.5, cost: { wood: 75 }, time: 40,
     cls: ['ship'], naval: true, carry: 15, desc: 'Catches fish and brings it to a Dock.',
   },
 };
@@ -169,28 +169,28 @@ export const HUNT = { atk: 4, range: 3, cd: 1.5 };
 
 export const BUILDINGS = {
   town_center: {
-    name: 'Town Center', icon: '🏰', size: 4, hp: 2400, armor: [3, 8], los: 9, pop: 5,
+    name: 'Town Center', icon: '🏰', size: 4, hp: 2400, armor: [3, 8], los: 8, pop: 5,
     cost: { wood: 275, stone: 100 }, time: 150, drop: ['food', 'wood', 'gold', 'stone'],
     trains: ['villager'], research: ['feudal_age', 'castle_age', 'imperial_age', 'wheelbarrow'],
     attack: { atk: 5, range: 7, cd: 2 }, garrison: 15, age: 2,
     desc: 'Trains villagers, accepts all resources and advances your age. Ring the Town Bell (B) to shelter villagers inside: each one adds an arrow.',
   },
   house: {
-    name: 'House', icon: '🏠', size: 2, hp: 550, armor: [1, 7], los: 3, pop: 5,
+    name: 'House', icon: '🏠', size: 2, hp: 550, armor: [1, 7], los: 2, pop: 5,
     cost: { wood: 25 }, time: 25, desc: 'Supports 5 population.',
   },
   mill: {
-    name: 'Mill', icon: '🌾', size: 2, hp: 600, armor: [1, 7], los: 4,
+    name: 'Mill', icon: '🌾', size: 2, hp: 600, armor: [1, 7], los: 6,
     cost: { wood: 100 }, time: 35, drop: ['food'], research: ['horse_collar', 'heavy_plow', 'crop_rotation'], farmQueue: true,
     desc: 'Drop-off point for food. Queue farm reseeds here: each costs a farm\'s wood now, and an exhausted farm is replanted by its farmer automatically.',
   },
   lumber_camp: {
-    name: 'Lumber Camp', icon: '🪓', size: 2, hp: 600, armor: [1, 7], los: 4,
+    name: 'Lumber Camp', icon: '🪓', size: 2, hp: 600, armor: [1, 7], los: 6,
     cost: { wood: 100 }, time: 35, drop: ['wood'], research: ['double_axe', 'bow_saw', 'two_man_saw'],
     desc: 'Drop-off point for wood.',
   },
   mining_camp: {
-    name: 'Mining Camp', icon: '⛏️', size: 2, hp: 600, armor: [1, 7], los: 4,
+    name: 'Mining Camp', icon: '⛏️', size: 2, hp: 600, armor: [1, 7], los: 6,
     cost: { wood: 100 }, time: 35, drop: ['gold', 'stone'], research: ['gold_mining', 'stone_mining', 'gold_shaft_mining', 'stone_shaft_mining'],
     desc: 'Drop-off point for gold and stone.',
   },
@@ -289,6 +289,14 @@ export const TECH_KEYS = {
   crossbowman_up: 'E', arbalester_up: 'E', elite_skirmisher_up: 'P', thumb_ring: 'T',
   elite_war_elephant_up: 'E',
 };
+
+// Line of sight of a unit or building type for an owner in a given age. Scout Cavalry, as in the
+// original, sees 2 tiles farther in the Feudal Age and 2 more in the Castle Age.
+export function losOf(type, age = 0) {
+  const d = UNITS[type] || BUILDINGS[type];
+  if (!d) return 4;
+  return (d.los || 4) + (d.losPerAge ? d.losPerAge * Math.min(age, 2) : 0);
+}
 
 export const RESOURCES = {
   tree: { name: 'Tree', icon: '🌲', res: 'wood', amount: 100 },

@@ -3,7 +3,7 @@
 // they glide smoothly even when snapshots arrive unevenly (busy frames, network jitter, game speed).
 
 import { generateMap, playerStarts } from '../shared/map.js';
-import { typeKind, defOf, BUILDINGS, UNITS, TICK_RATE, SNAP_EVERY } from '../shared/defs.js';
+import { typeKind, defOf, losOf, BUILDINGS, UNITS, TICK_RATE, SNAP_EVERY } from '../shared/defs.js';
 import { T_FREE, T_WATER, T_RES, T_BUILD, T_FARM, placeable } from '../shared/sim.js';
 
 const DELAY = SNAP_EVERY + 0.6; // ticks behind the newest snapshot that we draw (plus jitter)
@@ -173,7 +173,7 @@ export class World {
     for (const e of this.ents.values()) {
       if (e.o !== this.you || e.kind === 'resource') continue;
       const def = defOf(e.t);
-      let r = def.los || 4;
+      let r = losOf(e.t, this.players[e.o]?.age || 0);
       if (e.kind === 'building' && e.b < 100) r = 2;
       const cx = e.kind === 'unit' ? e.rx : e.x, cz = e.kind === 'unit' ? e.rz : e.z;
       const rr = r + (e.size ? e.size / 2 : 0);
