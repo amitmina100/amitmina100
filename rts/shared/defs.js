@@ -26,27 +26,27 @@ export const UNITS = {
   militia: {
     name: 'Militia', icon: '🗡️', hp: 40, speed: 0.9, atk: 4, range: 0.4, cd: 2,
     armor: [0, 1], los: 4, radius: 0.3, cost: { food: 60, gold: 20 }, time: 21, line: 'militia',
-    cls: ['infantry'], bonus: { building: 2 }, desc: 'Basic Dark Age swordsman. Upgrade the line at the Barracks.',
+    cls: ['infantry'], desc: 'Basic Dark Age swordsman. Upgrade the line at the Barracks.',
   },
   men_at_arms: {
     name: 'Men-at-Arms', icon: '⚔️', hp: 45, speed: 0.9, atk: 6, range: 0.4, cd: 2,
     armor: [0, 1], los: 4, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 1, line: 'militia',
-    cls: ['infantry'], bonus: { building: 4 }, desc: 'Armoured swordsman. Good against infantry and buildings.',
+    cls: ['infantry'], bonus: { building: 2 }, desc: 'Armoured swordsman. Good against infantry and buildings.',
   },
   long_swordsman: {
     name: 'Long Swordsman', icon: '⚔️', hp: 60, speed: 0.9, atk: 9, range: 0.4, cd: 2,
-    armor: [0, 1], los: 4, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 2, line: 'militia',
-    cls: ['infantry'], bonus: { building: 6 }, desc: 'Castle Age swordsman in mail with a kite shield.',
+    armor: [1, 1], los: 4, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 2, line: 'militia',
+    cls: ['infantry'], bonus: { building: 3 }, desc: 'Castle Age swordsman in mail with a kite shield.',
   },
   two_handed_swordsman: {
     name: 'Two-Handed Swordsman', icon: '🤺', hp: 60, speed: 0.9, atk: 11, range: 0.45, cd: 2,
-    armor: [0, 1], los: 5, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 3, line: 'militia',
-    cls: ['infantry'], bonus: { building: 8 }, desc: 'Imperial swordsman with a great two-handed sword.',
+    armor: [1, 1], los: 5, radius: 0.32, cost: { food: 60, gold: 20 }, time: 21, age: 3, line: 'militia',
+    cls: ['infantry'], bonus: { building: 4 }, desc: 'Imperial swordsman with a great two-handed sword.',
   },
   champion: {
     name: 'Champion', icon: '🏆', hp: 70, speed: 0.9, atk: 13, range: 0.45, cd: 2,
     armor: [1, 1], los: 5, radius: 0.33, cost: { food: 60, gold: 20 }, time: 21, age: 3, line: 'militia',
-    cls: ['infantry'], bonus: { building: 8 }, desc: 'The finest swordsman, in full plate.',
+    cls: ['infantry'], bonus: { building: 4 }, desc: 'The finest swordsman, in full plate.',
   },
   spearman: {
     name: 'Spearman', icon: '🔱', hp: 45, speed: 1, atk: 3, range: 0.6, cd: 3,
@@ -122,19 +122,19 @@ export const UNITS = {
   mangonel: {
     name: 'Mangonel', icon: '☄️', hp: 50, speed: 0.6, atk: 40, range: 7, minRange: 3, cd: 6,
     armor: [0, 6], los: 9, radius: 0.55, cost: { wood: 160, gold: 135 }, time: 46, age: 2,
-    cls: ['siege'], ranged: true, splash: 1.1, bonus: { building: 20 },
+    cls: ['siege'], ranged: true, splash: 1.1, bonus: { building: 35 },
     desc: 'Hurls a stone that crushes everything where it lands, your own units included. Deadly against massed archers. Cannot shoot units that come too close.',
   },
   ram: {
     name: 'Battering Ram', icon: '🐏', hp: 175, speed: 0.5, atk: 2, range: 0.5, cd: 5,
     armor: [0, 180], los: 3, radius: 0.55, cost: { wood: 160, gold: 75 }, time: 36, age: 2,
-    cls: ['siege'], buildingsOnly: true, bonus: { building: 125 }, holds: 4,
+    cls: ['siege'], buildingsOnly: true, bonus: { building: 150 }, holds: 4,
     desc: 'Smashes buildings and shrugs off arrows, but melee units break it quickly. Cannot attack units. Up to 4 infantry can ride inside: each makes it faster and hit harder.',
   },
   scorpion: {
     name: 'Scorpion', icon: '🦂', hp: 40, speed: 0.65, atk: 12, range: 7, cd: 3.6,
     armor: [0, 7], los: 9, radius: 0.5, cost: { wood: 75, gold: 75 }, time: 30, age: 2,
-    cls: ['siege'], ranged: true, pierce: true, bonus: { building: 2 },
+    cls: ['siege'], ranged: true, pierce: true, bonus: { building: 3 },
     desc: 'Shoots heavy bolts that go through every enemy in their path. Strong against massed infantry; never hurts your own units.',
   },
   fishing_ship: {
