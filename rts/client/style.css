@@ -385,3 +385,14 @@ body.mlock, body.mlock * { cursor: none !important; }
 #screens .landing-right h3, #screens .landing-right h3:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
 #screens .panel button.invite { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0 0; padding: 9px; font-size: 14px; }
 #gameover .yielded { font-style: italic; opacity: .9; margin: -4px 0 12px; }
+#screens .levels { border: 0; padding: 0; margin: 0 0 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#screens .levels legend { font-family: 'Cinzel', Georgia, serif; font-size: 13px; font-weight: 600; letter-spacing: .04em; color: var(--ink-2); margin-bottom: 6px; padding: 0; }
+#screens .levels label { cursor: pointer; }
+#screens .levels input { position: absolute; opacity: 0; pointer-events: none; }
+#screens .levels span { display: block; text-align: center; padding: 8px 6px; border: 1.5px solid #8a6a3a; background: rgba(255,250,235,.45); border-radius: 2px; }
+#screens .levels b { display: block; font-family: 'Cinzel', Georgia, serif; font-size: 15px; color: var(--ink); }
+#screens .levels small { display: block; font-size: 13px; color: var(--ink-2); font-style: italic; }
+#screens .levels input:checked + span { border-color: var(--verm); background: rgba(163,39,26,.08); box-shadow: inset 0 0 0 2px var(--verm); }
+#screens .levels input:checked + span b { color: var(--verm); }
+#screens .levels input:focus-visible + span { outline: 2px solid var(--lapis); outline-offset: 2px; }
+@media (max-width: 480px) { #screens .levels small { display: none; } }

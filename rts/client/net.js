@@ -8,12 +8,12 @@ import { TICK_RATE, SNAP_EVERY, GAME_SPEED } from '../shared/defs.js';
 
 export class LocalConnection {
   // solo: a test game with no opponent at all (nothing to win or lose, just build and try things)
-  constructor(handlers, { name = 'You', seed, solo = false, mapPlayers = 2, computers = 1 } = {}) {
+  constructor(handlers, { name = 'You', seed, solo = false, mapPlayers = 2, computers = 1, level = 'medium' } = {}) {
     this.h = handlers;
     this.seed = seed ?? Math.floor(Math.random() * 1e9);
     this.mapPlayers = mapPlayers;
     this.players = [{ name }];
-    if (!solo) for (let i = 0; i < Math.max(1, Math.min(computers, mapPlayers - 1)); i++) this.players.push({ name: computers > 1 ? `Computer ${i + 1}` : 'Computer', ai: true });
+    if (!solo) for (let i = 0; i < Math.max(1, Math.min(computers, mapPlayers - 1)); i++) this.players.push({ name: `${computers > 1 ? `Computer ${i + 1}` : 'Computer'} (${level[0].toUpperCase() + level.slice(1)})`, ai: true, level });
     this.paused = false;
     this.speed = GAME_SPEED;
   }

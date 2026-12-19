@@ -78,6 +78,8 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 // are listed live to everyone on the multiplayer screen ("browsing"); private ones are joined by code.
 const rooms = new Map();
 const browsing = new Set();
+const LEVELS = ['easy', 'medium', 'hard'];
+const LEVEL_NAME = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const MAPS = MAP_PLAYERS;
 const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);
 
@@ -118,7 +120,7 @@ function lobbyUpdate(room) {
   const slots = room.slots.map((s) => {
     const inGame = s.k === 'human' || s.k === 'ai';
     return {
-      k: s.k, name: s.k === 'ai' ? 'Computer' : s.name || '', ready: s.k === 'ai' || !!s.ready || s.ws === room.host,
+      k: s.k, level: s.level, name: s.k === 'ai' ? `Computer (${LEVEL_NAME[s.level] || 'Medium'})` : s.name || '', ready: s.k === 'ai' || !!s.ready || s.ws === room.host,
       host: s.ws === room.host, color: inGame ? PLAYER_COLORS[order++] : null,
     };
   });
@@ -143,9 +145,9 @@ function seat(room, ws, name) {
 function startRoom(room) {
   room.started = true;
   const seats = filled(room);
-  const players = seats.map((s) => (s.k === 'ai' ? { name: 'Computer', ai: true } : { name: s.name }));
+  const players = seats.map((s) => (s.k === 'ai' ? { name: 'Computer', ai: true, level: s.level || 'medium' } : { name: s.name }));
   let n = 0;
-  for (const p of players) if (p.ai) p.name = players.filter((q) => q.ai).length > 1 ? `Computer ${++n}` : 'Computer';
+  for (const p of players) if (p.ai) p.name = `${players.filter((q) => q.ai).length > 1 ? `Computer ${++n}` : 'Computer'} (${LEVEL_NAME[p.level]})`;
   const seed = Math.floor(Math.random() * 1e9);
   room.sim = new Sim({ seed, players, mapPlayers: room.map });
   room.clients = [];
@@ -235,7 +237,7 @@ wss.on('connection', (ws) => {
         if (!isHost) return;
         const i = m.i | 0, s = room.slots[i];
         if (!s || s.k === 'human' || !['open', 'closed', 'ai'].includes(m.k)) return;
-        room.slots[i] = { k: m.k };
+        room.slots[i] = m.k === 'ai' ? { k: 'ai', level: LEVELS.includes(m.level) ? m.level : 'medium' } : { k: m.k };
         lobbyUpdate(room);
         break;
       }
@@ -269,7 +271,7 @@ wss.on('connection', (ws) => {
         if (!isHost) return;
         if (m.ai && filled(room).length < 2) { // "start against the computer"
           const i = room.slots.findIndex((s) => s.k === 'open');
-          if (i >= 0) room.slots[i] = { k: 'ai' };
+          if (i >= 0) room.slots[i] = { k: 'ai', level: LEVELS.includes(m.level) ? m.level : 'medium' };
         }
         if (!canStart(room)) return send(ws, { t: 'error', msg: 'Every player must be ready, and a game needs at least two players.' });
         startRoom(room);

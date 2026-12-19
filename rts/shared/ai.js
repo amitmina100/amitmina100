@@ -9,6 +9,8 @@ const RATIOS = [
   { food: 0.4, wood: 0.32, gold: 0.28, stone: 0 },      // Castle Age (siege and farms eat wood)
   { food: 0.38, wood: 0.32, gold: 0.3, stone: 0 },      // Imperial Age
 ];
+// Easy and Medium computers keep the old Dark Age split: some gold, more wood
+const DARK_RELAXED = { food: 0.5, wood: 0.4, gold: 0.1, stone: 0 };
 // next age: the tech and how many villagers first (the buildings it needs: ageRequirement)
 const NEXT_AGE = [['feudal_age', 18], ['castle_age', 26], ['imperial_age', 30]]; // tech, villagers first
 
@@ -58,6 +60,9 @@ export class AI {
   constructor(sim, pid) {
     this.sim = sim;
     this.pid = pid;
+    // difficulty: how well it plays, never extra resources or vision. 0 Easy, 1 Medium, 2 Hard
+    this.level = sim.players[pid].level || 'medium';
+    this.skill = { easy: 0, medium: 1, hard: 2 }[this.level] ?? 1;
     this.wave = 0;
     this.lastAttackTick = 0;
     this.defending = false;
@@ -69,6 +74,8 @@ export class AI {
     const s = this.sim;
     const p = s.players[this.pid];
     if (!p.alive) return;
+    // Easy thinks half as often: slower to react, slower to fill gaps
+    if (this.skill === 0 && (this.thinks = (this.thinks || 0) + 1) % 2) return;
     const mine = { units: [], vils: [], army: [], b: {} };
     for (const u of s.units) {
       if (u.owner !== this.pid) continue;
@@ -92,12 +99,12 @@ export class AI {
     const res = p.res;
 
     // --- opening, as top players play it ---
-    this.opening(p, mine);
+    if (this.skill > 0) this.opening(p, mine);
     // --- scout: in the Dark Age look for sheep (a sheep is ours once our unit reaches it), then
     // ride a loop around the home area and across the map ---
     for (const sc of mine.scouts || []) {
       if (sc.order.type !== 'idle') continue;
-      if (p.age === 0) {
+      if (p.age === 0 && this.skill > 0) {
         const wild = this.nearestOf(s.units.filter((a) => a.type === 'sheep' && a.owner < 0 && a.hp > 0), sc, 34);
         if (wild) { this.cmd({ c: 'move', ids: [sc.id], x: wild.x, z: wild.z }); continue; }
       }
@@ -110,7 +117,7 @@ export class AI {
     const queued = (t) => s.buildings.filter((b) => b.owner === this.pid).reduce((n, b) => n + b.queue.filter((q) => q.type === t).length, 0);
 
     // --- villagers ---
-    const vilTarget = p.age === 0 ? 22 : 32;
+    const vilTarget = [[18, 26], [20, 32], [22, 40]][this.skill][p.age === 0 ? 0 : 1];
     if (tc && tc.built >= 1 && tc.queue.length < 2 && mine.vils.length + queued('villager') < vilTarget && canAfford(res, UNITS.villager.cost)) {
       this.cmd({ c: 'train', id: tc.id, type: 'villager' });
     }
@@ -166,6 +173,8 @@ export class AI {
       if (!all('archery_range').length && res.wood >= 175) this.build('archery_range', this.home.x, this.home.z, 8, mine.vils);
       else if (!all('stable').length && res.wood >= 175 && all('archery_range').length && p.age >= 2) this.build('stable', this.home.x, this.home.z, 8, mine.vils);
       else if (all('barracks').length < 2 && vilN >= 26 && res.wood >= 250) this.build('barracks', this.home.x, this.home.z, 9, mine.vils);
+      // Hard: more production once it floats resources
+      else if (this.skill === 2 && all('archery_range').length < 2 && vilN >= 30 && res.wood >= 300 && res.gold >= 200) this.build('archery_range', this.home.x, this.home.z, 9, mine.vils);
     }
 
     // --- farms when berries run low ---
@@ -190,7 +199,9 @@ export class AI {
     // --- research ---
     const next = NEXT_AGE[p.age];
     const agingUp = next && p.researching.has(next[0]);
-    if (tc && tc.built >= 1 && next && !agingUp && vilN >= next[1] && canAfford(res, TECHS[next[0]].cost) && ageRequirement(TECHS[next[0]].advance, (t) => done(t).length).ok) {
+    // Easy takes its time: no Feudal before 16:00, no Castle before 32:00
+    const unhurried = this.skill === 0 && s.tickN < 20 * 60 * [16, 32, 45][p.age];
+    if (tc && tc.built >= 1 && next && !agingUp && !unhurried && vilN >= next[1] && canAfford(res, TECHS[next[0]].cost) && ageRequirement(TECHS[next[0]].advance, (t) => done(t).length).ok) {
       this.cmd({ c: 'research', id: tc.id, tech: next[0] });
     }
     const tryTech = (bt, tech, buffer = 50) => {
@@ -203,7 +214,7 @@ export class AI {
     // Loom before the Feudal Age, as players do: tougher villagers against raids
     if (p.age === 0 && vilN >= 17 && !agingUp) tryTech('town_center', 'loom', 0);
     // economy upgrades once the Feudal Age is on its way: in the Dark Age every food goes to villagers and the age
-    if (p.age >= 1 || agingUp) {
+    if (p.age >= 1 || agingUp || (this.skill < 2 && vilN >= 20)) {
       tryTech('lumber_camp', 'double_axe');
       tryTech('lumber_camp', 'bow_saw', 150);
       tryTech('lumber_camp', 'two_man_saw', 200);
@@ -270,18 +281,19 @@ export class AI {
     const have = (t) => mine.army.filter((u) => baseType(u.type) === t).length + queued(t);
     const enemyKnights = enemy('knight') + enemy('scout');
     for (const b of done('barracks')) {
-      if (b.queue.length >= 2) continue;
+      if (b.queue.length >= (this.skill === 0 ? 1 : 2)) continue;
       let pick;
-      if (p.age === 0) pick = this.defending && have('militia') < 3 ? 'militia' : null; // food goes to villagers and Feudal; guards only when attacked
+      // Hard: food goes to villagers and Feudal, guards only when attacked; Medium keeps 2 guards, Easy 3
+      if (p.age === 0) pick = (this.skill === 2 ? this.defending : true) && have('militia') < [3, 2, 3][this.skill] ? 'militia' : null;
       else pick = enemyKnights > 2 || res.gold < 40 ? 'spearman' : (Math.random() < 0.55 ? 'militia' : 'spearman');
       if (pick && spare(unitCost(currentType(pick, (t) => p.techs.has(t)), (t) => p.techs.has(t)))) this.cmd({ c: 'train', id: b.id, type: pick });
     }
     for (const b of done('archery_range')) {
-      if (b.queue.length >= 2) continue;
+      if (b.queue.length >= (this.skill === 0 ? 1 : 2)) continue;
       const pick = enemy('archer') > have('skirmisher') + 2 || res.gold < 60 ? 'skirmisher' : 'archer';
       if (spare(unitCost(currentType(pick, (t) => p.techs.has(t)), (t) => p.techs.has(t)))) this.cmd({ c: 'train', id: b.id, type: pick });
     }
-    for (const b of done('stable')) if (p.age >= 2 && b.queue.length < 2 && spare(UNITS.knight.cost)) this.cmd({ c: 'train', id: b.id, type: 'knight' });
+    for (const b of done('stable')) if (p.age >= 2 && b.queue.length < (this.skill === 0 ? 1 : 2) && spare(UNITS.knight.cost)) this.cmd({ c: 'train', id: b.id, type: 'knight' });
     for (const b of done('castle')) {
       const el = currentType('war_elephant', (t) => p.techs.has(t));
       if (b.queue.length < 1 && have('war_elephant') + have('elite_war_elephant') < 6 && spare(UNITS[el].cost)) this.cmd({ c: 'train', id: b.id, type: 'war_elephant' });
@@ -330,9 +342,10 @@ export class AI {
     this.defending = false;
 
     // --- attack waves ---
-    const waveSize = 6 + this.wave * 3;
+    const waveSize = this.skill === 0 ? 8 + this.wave * 4 : 6 + this.wave * 3;
     const ticksSince = s.tickN - this.lastAttackTick;
-    if (mine.army.length >= waveSize && ticksSince > 20 * 60) {
+    const firstWait = this.skill === 0 && this.wave === 0 ? 20 * 60 * 20 - s.tickN : 0; // Easy: no attack before minute 20
+    if (mine.army.length >= waveSize && ticksSince > (this.skill === 0 ? 20 * 60 * 2 : 20 * 60) && firstWait <= 0) {
       const target = this.enemyTarget();
       if (target) {
         this.wave++;
@@ -417,7 +430,8 @@ export class AI {
     const sheep = (mine.sheep || []).filter((a) => a.hp > 0);
     const strays = sheep.filter((a) => d(a, pen) > 4 && a.order.type === 'idle' && !mine.vils.some((u) => u.order.target === a.id));
     if (strays.length) this.cmd({ c: 'move', ids: strays.map((a) => a.id), x: pen.x, z: pen.z });
-    // boar lure: once the sheep at the pen are nearly gone
+    // boar lure (Hard only): once the sheep at the pen are nearly gone
+    if (this.skill < 2) return;
     const L = this.lure;
     if (!L || L.phase === 'done') {
       if (L && L.phase === 'done' && L.count >= 2) return;
@@ -475,7 +489,7 @@ export class AI {
       }
     }
     if (!idle.length) return;
-    const ratio = RATIOS[p.age];
+    const ratio = p.age === 0 && this.skill < 2 ? DARK_RELAXED : RATIOS[p.age];
     const n = vils.length;
     // lean towards what is short and away from what is piling up (+2 at none in stock, -6 at 1500)
     const lean = (r) => (300 - Math.min(stock[r], 1500)) / 150;

@@ -79,6 +79,7 @@ export class Sim {
     this.homes = playerStarts(this.map, players.length);
     this.players = players.slice(0, this.homes.length).map((p, i) => ({
       id: i, name: p.name || `Player ${i + 1}`, color: p.color || PLAYER_COLORS[i], ai: !!p.ai,
+      level: p.ai ? (['easy', 'medium', 'hard'].includes(p.level) ? p.level : 'medium') : undefined,
       res: { ...START_RES }, farmQueue: 0, age: 0, pop: 0, cap: 0, techs: new Set(), researching: new Set(), prices: { food: 100, wood: 100, stone: 100 },
       alive: true, resigned: false, bell: false,
       // coarse explored map (EX-tile cells) used by auto-explore

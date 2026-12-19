@@ -493,6 +493,7 @@ function playerName() {
   return n;
 }
 
+const pickedLevel = () => document.querySelector('input[name="level"]:checked')?.value || 'medium';
 const picked = (name) => +(document.querySelector(`input[name="${name}"]:checked`)?.value || 2);
 const MAP_LABEL = { 2: '2-player map', 4: '4-player map', 8: '8-player map' };
 
@@ -582,7 +583,7 @@ function showLobby(m) {
   $('lobby-mapname').textContent = MAP_LABEL[m.map].replace(/^./, (c) => c.toUpperCase());
   $('lobby-code').textContent = m.code;
   const me = m.slots[m.you];
-  const pick = (i, k) => `<select data-slot="${i}" aria-label="Place ${i + 1}">${[['open', 'Wait for a player'], ['ai', 'Computer'], ['closed', 'Closed']].map(([v, t]) => `<option value="${v}" ${v === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  const pick = (i, k) => `<select data-slot="${i}" aria-label="Place ${i + 1}">${[['open', 'Wait for a player'], ['ai:easy', 'Computer – Easy'], ['ai:medium', 'Computer – Medium'], ['ai:hard', 'Computer – Hard'], ['closed', 'Closed']].map(([v, t]) => `<option value="${v}" ${v === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   $('lobby-slots').innerHTML = m.slots.map((sl, i) => {
     if (sl.k === 'human') {
       const you = i === m.you ? ' <span class="sub">that is you</span>' : '';
@@ -591,13 +592,13 @@ function showLobby(m) {
       return `<li>${shieldSvg(sl.color, sl.host ? 'crown' : 'fleur')}<span class="nm">${escapeHtml(sl.name)}${you}</span><span class="right">${badge}${kick}</span></li>`;
     }
     if (sl.k === 'ai') {
-      return `<li>${shieldSvg(sl.color, 'tower')}<span class="nm">Computer<span class="sub">a lord of the machine, always ready</span></span><span class="right">${m.host ? pick(i, 'ai') : '<span class="badge ready">' + TICK + 'Ready</span>'}</span></li>`;
+      return `<li>${shieldSvg(sl.color, 'tower')}<span class="nm">${escapeHtml(sl.name)}<span class="sub">a lord of the machine, always ready</span></span><span class="right">${m.host ? pick(i, `ai:${sl.level || 'medium'}`) : '<span class="badge ready">' + TICK + 'Ready</span>'}</span></li>`;
     }
     if (sl.k === 'closed') return `<li class="closed">${LOCK}<span class="nm">Closed</span><span class="right">${m.host ? pick(i, 'closed') : ''}</span></li>`;
     return `<li class="waiting">${EMPTY_SHIELD}<span class="nm">Waiting for a player…</span><span class="right">${m.host ? pick(i, 'open') : ''}</span></li>`;
   }).join('');
   $('lobby-slots').classList.toggle('dense', m.slots.length > 4); // eight places: tighter rows keep Start on screen
-  for (const sel of $('lobby-slots').querySelectorAll('select[data-slot]')) sel.onchange = () => conn.raw({ t: 'slot', i: +sel.dataset.slot, k: sel.value });
+  for (const sel of $('lobby-slots').querySelectorAll('select[data-slot]')) sel.onchange = () => { const [k, level] = sel.value.split(':'); conn.raw({ t: 'slot', i: +sel.dataset.slot, k, level }); };
   for (const b of $('lobby-slots').querySelectorAll('button[data-kick]')) b.onclick = () => conn.raw({ t: 'kick', i: +b.dataset.kick });
   drawLobbyMap(m);
   $('lobby-start').classList.toggle('hidden', !m.host);
@@ -637,17 +638,20 @@ function initMenu() {
   addEventListener('pointerdown', wake, true);
   addEventListener('keydown', wake, true);
   // the map size is remembered, and the note under the button says who you will face
+  const savedLevel = store.get('roe-level');
+  for (const r of document.querySelectorAll('input[name="level"]')) { if (r.value === savedLevel) r.checked = true; r.onchange = () => { store.set('roe-level', r.value); aiNote(); }; }
   const saved = store.get('roe-map');
   for (const r of document.querySelectorAll('input[name="map"], input[name="cmap"]')) if (r.value === saved) r.checked = true;
   const aiNote = () => {
     const n = picked('map');
-    $('ai-note').textContent = n === 2 ? 'You against one computer lord.' : `You against ${n - 1} computer lords, every one for himself.`;
+    const lv = { easy: 'an easy', medium: 'a medium', hard: 'a hard' }[pickedLevel()];
+    $('ai-note').textContent = n === 2 ? `You against one computer lord, ${lv} one.` : `You against ${n - 1} computer lords, every one for himself, all ${pickedLevel()}.`;
   };
   aiNote();
   for (const r of document.querySelectorAll('input[name="map"]')) r.onchange = () => { store.set('roe-map', r.value); aiNote(); };
   $('play-ai').onclick = () => {
     const n = picked('map');
-    conn = new LocalConnection(handlers, { name: playerName(), mapPlayers: n, computers: n - 1 });
+    conn = new LocalConnection(handlers, { name: playerName(), mapPlayers: n, computers: n - 1, level: pickedLevel() });
     conn.start();
   };
   // single player or multiplayer: the right-hand side shows that mode's setup
