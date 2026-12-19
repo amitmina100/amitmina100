@@ -83,7 +83,7 @@ export class World {
           if (h.length > 8) h.splice(0, h.length - 8);
         }
         Object.assign(e, o);
-        if (e.kind === 'unit') { e.q = o.q || null; e.ex = o.ex || 0; e.fa = o.fa || 0; e.g = o.g || 0; } // absent = cleared
+        if (e.kind === 'unit') { e.q = o.q || null; e.ex = o.ex || 0; e.fa = o.fa || 0; e.g = o.g || 0; e.st = o.st || ''; } // absent = cleared
         this.emit('change', e);
       }
     }

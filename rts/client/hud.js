@@ -22,6 +22,13 @@ function picture(kind, name, emoji) {
   return `<img class="pic" src="${PICS[kind]}${name}.${EXT[kind] || 'png'}" alt="${emoji || ''}" draggable="false" onerror="this.replaceWith(this.alt)">`;
 }
 
+const STANCE_BTNS = [
+  ['agg', '🗡️', 'Q', 'Aggressive', 'Attack any enemy in sight and chase it a long way (up to 14 tiles) before coming back.'],
+  ['def', '🛡️', 'W', 'Defensive', 'Attack enemies that come near, but chase no more than 6 tiles and return to the post.'],
+  ['stand', '⚓', 'E', 'Stand ground', 'Never move on its own: fight only what comes within reach. Archers hold their spot instead of stepping back.'],
+  ['none', '🕊️', 'R', 'No attack', 'Never start a fight or strike back, even when attacked. Direct orders still work.'],
+];
+
 export class HUD {
   constructor(game) {
     this.g = game;
@@ -249,6 +256,15 @@ export class HUD {
         btns.push({ icon: '🧭', key: 'X', label: 'Explore', tip: 'Auto-explore', desc: 'Keep riding to unexplored land until the whole map is known, then come home. Best with a Scout.', run: () => { this.g.send({ c: 'explore', ids: units.map((u) => u.id) }); this.g.sound('ack'); } });
         btns.push({ icon: '⚔️', key: 'A', label: 'Attack-move', tip: 'Attack-move', desc: 'Move and fight anything on the way. Then click the ground.', run: () => this.g.input.startAttackMove() });
         btns.push({ icon: '✋', key: 'S', label: 'Stop', tip: 'Stop', run: () => this.g.send({ c: 'stop', ids: units.map((u) => u.id) }) });
+        // stances: highlighted when every selected soldier holds it
+        const fighters = units.filter((u) => UNITS[u.t].atk && u.t !== 'villager');
+        if (fighters.length) {
+          STANCE_BTNS.forEach(([s, icon, key, label, desc], i) => {
+            const on = fighters.every((u) => (u.st || 'agg') === s);
+            btns.push({ icon, key, label, tip: `${label} stance${on ? ' (current)' : ''}`, desc, active: on, slot: 5 + i,
+              run: () => { this.g.send({ c: 'stance', ids: fighters.map((u) => u.id), s }); this.g.sound('ack'); } });
+          });
+        }
       }
       const rams = units.filter((u) => u.g > 0);
       if (rams.length) btns.push({ icon: '🚪', key: 'U', label: 'Unload', tip: 'Unload the ram', desc: 'Let the infantry riding inside climb out.', run: () => rams.forEach((r) => this.g.send({ c: 'ungarrison', id: r.id })), slot: 11 });
@@ -325,7 +341,7 @@ export class HUD {
   updateCommands() {
     const sel = this.selection();
     const btns = this.commandsFor(sel);
-    const sig = btns.map((b) => [b.icon, b.key, b.disabled, b.locked, b.count, b.slot].join('|')).join(';') + this.g.input.mode?.type + this.page;
+    const sig = btns.map((b) => [b.icon, b.key, b.disabled, b.locked, b.count, b.slot, b.active].join('|')).join(';') + this.g.input.mode?.type + this.page;
     this.buttons = btns;
     if (sig === this.sig) return;
     this.sig = sig;
@@ -351,6 +367,7 @@ export class HUD {
       const im = d.querySelector('.ic3d'); // the Blender render, or the emoji if it fails to load
       if (im) im.onerror = () => { im.remove(); d.querySelector('.ic').hidden = false; };
       if (b.disabled) d.classList.add('disabled');
+      if (b.active) d.classList.add('active');
       d.addEventListener('click', (ev) => this.press(b, ev));
       d.addEventListener('mouseenter', () => this.showTip(b, d));
       d.addEventListener('mouseleave', () => this.hideTip());

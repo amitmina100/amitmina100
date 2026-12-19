@@ -42,6 +42,7 @@ function sections() {
       [k('Shift') + ' + right-click', 'Add a waypoint flag: the unit follows the flags in order'],
       [k('X'), 'Auto-explore (Scout): keeps scouting unexplored land'],
       [k('S'), 'Stop'],
+      [k('Q') + ' ' + k('W') + ' ' + k('E') + ' ' + k('R'), 'Stance: aggressive, defensive, stand ground, no attack'],
       [k('Del'), 'Delete selected'],
     ] },
     { title: 'Selection', rows: [

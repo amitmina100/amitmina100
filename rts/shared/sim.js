@@ -44,6 +44,7 @@ export function placeable(grid, S, type, tx, tz) {
 const EX = 4; // tiles per explore cell
 const MAX_WP = 40; // queued waypoints per unit
 
+const STANCES = ['agg', 'def', 'stand', 'none'];
 const VIL_WORK = new Set(['idle', 'gather', 'build', 'repair', 'hunt']);
 
 export class Sim {
@@ -537,6 +538,17 @@ export class Sim {
       case 'stop':
         for (const u of own(c.ids)) { u.order = { type: 'idle' }; u.path = null; }
         break;
+      case 'stance': {
+        // aggressive (default), defensive, stand ground, no attack
+        if (!STANCES.includes(c.s)) break;
+        for (const u of own(c.ids, true)) {
+          if (!this.fights(u) || u.type === 'villager') continue;
+          u.stance = c.s === 'agg' ? undefined : c.s;
+          // an automatic fight the new stance forbids ends now
+          if (u.order.type === 'attack' && u.order.auto && c.s === 'none') { u.order = { type: 'idle' }; u.path = null; }
+        }
+        break;
+      }
       case 'garrison': {
         const b = this.ents.get(c.target);
         if (!b || b.owner !== pid || !this.canHold(b)) break;
@@ -683,7 +695,7 @@ export class Sim {
 
   moveGroup(us, x, z, amove) {
     for (const [u, dx, dz] of this.slots(us, x, z, false)) {
-      u.order = { type: 'move', x: dx, z: dz, amove: amove && this.fights(u) };
+      u.order = { type: 'move', x: dx, z: dz, amove: amove && this.fights(u) && u.stance !== 'none' };
       u.stuck = 0;
       this.pathToPoint(u, dx, dz);
     }
@@ -849,6 +861,11 @@ export class Sim {
 
   // Can this unit fight at all (monks and fishing ships cannot)?
   fights(u) { return UNITS[u.type].atk > 0 && !isAnimal(u); }
+  stanceOf(u) { return u.stance || 'agg'; }
+  // How far a unit on its own initiative chases from its post (stand ground: not at all).
+  leashOf(u) { const s = this.stanceOf(u); return s === 'def' ? 6 : s === 'stand' ? 1.5 : 14; }
+  // within reach for a unit standing its ground (melee may lean in half a tile to strike back)
+  inReach(u, t) { const d = UNITS[u.type]; return this.distToEnt(u.x, u.z, t) <= this.rangeOf(u) + d.radius + (d.ranged ? 0.1 : 0.6); }
   // Can attacker a hit target t: rams only hit buildings, and only ranged units reach ships.
   canHit(a, t) {
     const d = UNITS[a.type];
@@ -1278,6 +1295,8 @@ export class Sim {
   // Should unit t, just hit by src, drop what it is doing to fight back?
   shouldTurn(t, src) {
     const o = t.order;
+    if (t.stance === 'none') return false;
+    if (t.stance === 'stand' && (o.type === 'idle' || o.auto) && !this.inReach(t, src)) return false;
     if (o.type === 'idle') return true;
     // villagers drop their work to fight back, and pick it up again after (not when fleeing or
     // heading for shelter)
@@ -1418,7 +1437,8 @@ export class Sim {
       // idle villagers close by help a villager; soldiers help anyone
       if (a.type === 'villager' && (t.type !== 'villager' || t.fled || Math.hypot(a.x - t.x, a.z - t.z) > 4)) return;
       const d = UNITS[a.type];
-      if (d.passive || d.monk || !d.atk || !this.canHit(a, src)) return;
+      if (d.passive || d.monk || !d.atk || !this.canHit(a, src) || a.stance === 'none') return;
+      if (a.stance === 'stand' && !this.inReach(a, src)) return;
       if (a.order.type !== 'idle' && !(a.order.type === 'move' && a.order.amove)) return;
       if (Math.hypot(a.x - t.x, a.z - t.z) > 6) return;
       this.turnOn(a, src);
@@ -1451,9 +1471,11 @@ export class Sim {
         if (isAnimal(u)) { this.animalIdle(u); break; }
         if (def.monk) { if ((this.tickN + u.id) % 10 === 0) this.monkLook(u); break; }
         if (!this.fights(u)) break;
-        if (u.type !== 'villager' && !def.passive && (this.tickN + u.id) % 6 === 0) {
-          const en = this.findEnemy(u, this.losOfUnit(u), false);
-          if (en) u.order = { type: 'attack', target: en.id, auto: true, ox: u.x, oz: u.z };
+        if (u.type !== 'villager' && !def.passive && u.stance !== 'none' && (this.tickN + u.id) % 6 === 0) {
+          // stand ground: only what is already within reach
+          const st = u.stance === 'stand';
+          const en = this.findEnemy(u, st ? this.rangeOf(u) + def.radius : this.losOfUnit(u), false);
+          if (en && (!st || this.inReach(u, en))) u.order = { type: 'attack', target: en.id, auto: true, ox: u.x, oz: u.z };
         }
         break;
       case 'move': {
@@ -1572,7 +1594,13 @@ export class Sim {
       else if (!this.endFight(u)) u.order = { type: 'idle' };
       return;
     }
-    if (o.auto && Math.hypot(u.x - o.ox, u.z - o.oz) > (isAnimal(u) ? 30 : o.resume ? 7 : 14)) {
+    if (o.auto && u.stance === 'stand' && !this.inReach(u, t)) {
+      // standing ground: let it go rather than step out after it
+      if (!this.endFight(u)) u.order = { type: 'idle' };
+      u.path = null;
+      return;
+    }
+    if (o.auto && Math.hypot(u.x - o.ox, u.z - o.oz) > (isAnimal(u) ? 30 : o.resume ? 7 : this.leashOf(u))) {
       if (!this.endFight(u)) u.order = { type: 'idle' };
       return;
     }
@@ -1591,7 +1619,7 @@ export class Sim {
       }
     }
     // archers step back while reloading, but stand to loose each arrow (so infantry close in)
-    if (def.ranged && def.cls.includes('archer') && u.cd > 0.15 && u.cd < def.cd - 0.6 && this.kite(u)) return;
+    if (def.ranged && def.cls.includes('archer') && u.stance !== 'stand' && u.cd > 0.15 && u.cd < def.cd - 0.6 && this.kite(u)) return;
     if (def.minRange && this.distToEnt(u.x, u.z, t) < def.minRange) {
       // too close for the mangonel: roll back out
       const dx = u.x - t.x, dz = u.z - t.z, d = Math.hypot(dx, dz) || 1;
@@ -2140,6 +2168,7 @@ export class Sim {
       if (e.order.type === 'explore') o.ex = 1;
       if (e.faith !== undefined && e.faith < 1) o.fa = Math.floor(e.faith * 100); // monk resting
       if (e.garrison?.length) o.g = e.garrison.length; // infantry riding in a ram
+      if (e.stance) o.st = e.stance;
       return o;
     }
     if (e.kind === 'building') {
