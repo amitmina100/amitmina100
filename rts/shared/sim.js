@@ -1309,6 +1309,33 @@ export class Sim {
     }
   }
 
+  // Archers step back from melee units closing in while they reload, then turn and shoot again
+  // (only from units no faster than they are: there is no running from a knight).
+  kite(u) {
+    const sp = this.speed(u);
+    let ax = 0, az = 0, n = 0;
+    this.unitsNear(u.x, u.z, 3, (e) => {
+      if (e.owner < 0 || e.owner === u.owner || UNITS[e.type].ranged || !this.isThreat(e) || isNaval(e)) return;
+      const d = this.distToEnt(u.x, u.z, e);
+      if (d > 1.6 || this.speed(e) > sp + 1e-6) return;
+      const l = Math.hypot(u.x - e.x, u.z - e.z) || 1;
+      ax += (u.x - e.x) / l; az += (u.z - e.z) / l; n++;
+    });
+    if (!n) return false;
+    let l = Math.hypot(ax, az);
+    if (l < 1e-3) return false; // hemmed in on both sides: stand and shoot
+    ax /= l; az /= l;
+    const x0 = u.x, z0 = u.z;
+    // straight away if we can, else slide off to one side
+    for (const a of [0, 0.7, -0.7, 1.4, -1.4]) {
+      const c = Math.cos(a), s = Math.sin(a);
+      const dx = ax * c - az * s, dz = ax * s + az * c;
+      this.moveToward(u, u.x + dx, u.z + dz, sp);
+      if (Math.hypot(u.x - x0, u.z - z0) > sp * DT * 0.3) { u.anim = 'w'; u.path = null; return true; }
+    }
+    return false;
+  }
+
   // An auto fight is over: a villager goes back to its job, a soldier back to its post.
   endFight(u) {
     const o = u.order;
@@ -1500,6 +1527,8 @@ export class Sim {
         if (en && en !== t) { o.target = en.id; t = en; u.path = null; u.stuck = 0; }
       }
     }
+    // archers step back while reloading, but stand to loose each arrow (so infantry close in)
+    if (def.ranged && def.cls.includes('archer') && u.cd > 0.15 && u.cd < def.cd - 0.6 && this.kite(u)) return;
     if (def.minRange && this.distToEnt(u.x, u.z, t) < def.minRange) {
       // too close for the mangonel: roll back out
       const dx = u.x - t.x, dz = u.z - t.z, d = Math.hypot(dx, dz) || 1;
