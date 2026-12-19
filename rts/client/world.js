@@ -2,7 +2,7 @@
 // Units are drawn a little in the past (about 130 ms) from a short buffer of snapshot positions, so
 // they glide smoothly even when snapshots arrive unevenly (busy frames, network jitter, game speed).
 
-import { generateMap } from '../shared/map.js';
+import { generateMap, playerStarts } from '../shared/map.js';
 import { typeKind, defOf, BUILDINGS, UNITS, TICK_RATE, SNAP_EVERY } from '../shared/defs.js';
 import { T_FREE, T_WATER, T_RES, T_BUILD, T_FARM, placeable } from '../shared/sim.js';
 
@@ -10,10 +10,11 @@ const DELAY = SNAP_EVERY + 0.6; // ticks behind the newest snapshot that we draw
 const TURN = 11; // radians per second a unit can turn on screen
 
 export class World {
-  constructor({ seed, you, players }) {
+  constructor({ seed, you, players, mapPlayers = 2 }) {
     this.seed = seed;
     this.you = you;
-    this.map = generateMap(seed);
+    this.map = generateMap(seed, { players: mapPlayers });
+    this.homes = playerStarts(this.map, players.length);
     this.size = this.map.size;
     this.grid = new Uint8Array(this.size * this.size);
     for (let i = 0; i < this.grid.length; i++) this.grid[i] = this.map.tiles[i] ? T_WATER : T_FREE;

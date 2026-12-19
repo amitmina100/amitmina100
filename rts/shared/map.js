@@ -1,7 +1,6 @@
 // Deterministic map generation: the server and every client build the same
 // map from the same seed, so only the seed is sent over the network.
 
-export const MAP_SIZE = 96;
 export const WATER_LEVEL = 0;
 
 export function mulberry32(seed) {
@@ -48,43 +47,109 @@ function smoothstep(a, b, x) {
   return t * t * (3 - 2 * t);
 }
 
-export function generateMap(seed, size = MAP_SIZE) {
+// Map layouts by player count. The map is symmetric under a group of square symmetries, so every
+// start sees the same terrain and resources (turned or mirrored): a half turn for 2 players, the
+// four quarter turns for 4, and all eight symmetries of the square for 8.
+export const MAP_PLAYERS = [2, 4, 8];
+export const MAP_SIZES = { 2: 96, 4: 136, 8: 192 };
+const ID = (x, z) => [x, z];
+const OPS = {
+  2: [ID, (x, z, M) => [M - x, M - z]],
+  4: [ID, (x, z, M) => [M - x, M - z], (x, z, M) => [M - z, x], (x, z, M) => [z, M - x]],
+  8: [ID, (x, z, M) => [M - x, M - z], (x, z, M) => [M - z, x], (x, z, M) => [z, M - x],
+    (x, z, M) => [z, x], (x, z, M) => [M - z, M - x], (x, z, M) => [M - x, z], (x, z, M) => [x, M - z]],
+};
+
+export function generateMap(seed, { players = 2 } = {}) {
+  const n = MAP_PLAYERS.includes(players) ? players : 2;
   for (let attempt = 0; attempt < 40; attempt++) {
-    const m = tryGenerate((seed + attempt * 7919) >>> 0, size);
-    if (m) { m.seed = seed; return m; }
+    const m = tryGenerate((seed + attempt * 7919) >>> 0, MAP_SIZES[n], n);
+    if (m) { m.seed = seed; m.players = n; return m; }
   }
   throw new Error('map generation failed');
 }
 
-function tryGenerate(seed, size) {
+// Which start each of k players gets on a map with n starts: spread evenly round the ring, so two
+// players on a 4-player map face each other across it rather than sitting side by side.
+export function playerStarts(map, k) {
+  const n = map.starts.length;
+  return Array.from({ length: Math.min(k, n) }, (_, i) => map.starts[Math.round((i * n) / Math.max(1, k)) % n]);
+}
+
+// A small binary heap of [priority, value] for the road search.
+function heap() {
+  const a = [];
+  return {
+    get size() { return a.length; },
+    push(p, v) {
+      a.push([p, v]);
+      for (let i = a.length - 1; i > 0;) { const j = (i - 1) >> 1; if (a[j][0] <= a[i][0]) break; [a[i], a[j]] = [a[j], a[i]]; i = j; }
+    },
+    pop() {
+      const top = a[0], last = a.pop();
+      if (a.length) {
+        a[0] = last;
+        for (let i = 0; ;) {
+          const l = 2 * i + 1, r = l + 1;
+          let m = i;
+          if (l < a.length && a[l][0] < a[m][0]) m = l;
+          if (r < a.length && a[r][0] < a[m][0]) m = r;
+          if (m === i) break;
+          [a[i], a[m]] = [a[m], a[i]]; i = m;
+        }
+      }
+      return top;
+    },
+  };
+}
+
+function tryGenerate(seed, size, n) {
   const rnd = mulberry32(seed);
   const fbm = makeNoise(rnd);
   const ox1 = rnd() * 100, oz1 = rnd() * 100, ox2 = rnd() * 100, oz2 = rnd() * 100;
   const S = size;
-  const starts = [{ x: 17, z: 17 }, { x: S - 17, z: S - 17 }];
+  const ops = OPS[n];
+  // every image of a point under the map's symmetries (tile coords use M = S - 1, others M = S)
+  const orbit = (x, z, M) => {
+    const out = [];
+    for (const f of ops) {
+      const [a, b] = f(x, z, M);
+      if (!out.some(([c, d]) => Math.abs(c - a) < 1e-6 && Math.abs(d - b) < 1e-6)) out.push([a, b]);
+    }
+    return out;
+  };
+  const c = S / 2;
+  // first start: towards the low corner for 2 and 4 players; for 8, a ring at 22.5 degree offsets
+  const a0 = n === 8 ? Math.PI * 1.25 + Math.PI / 8 : Math.PI * 1.25;
+  const R = n === 8 ? (c - 18) / Math.sin(Math.PI * 3 / 8) : (c - 17) * Math.SQRT2;
+  const starts = orbit(c + Math.cos(a0) * R, c + Math.sin(a0) * R, S)
+    .map(([x, z]) => ({ x, z }))
+    .sort((p, q) => Math.atan2(p.z - c, p.x - c) - Math.atan2(q.z - c, q.x - c));
+  const s0i = starts.findIndex((p) => Math.abs(p.x - (c + Math.cos(a0) * R)) < 1e-6 && Math.abs(p.z - (c + Math.sin(a0) * R)) < 1e-6);
+  starts.push(...starts.splice(0, s0i)); // starts[0] is the one everything is laid out around
 
-  // Raw fields at vertex positions; made point-symmetric around the centre
-  // so both players get a mirrored, fair map.
+  // Raw fields at vertex positions, averaged over the symmetries so every start gets the same land.
   const V = S + 1;
   const raw = (x, z) => {
     const h = (fbm(x / 22 + ox1, z / 22 + oz1, 4) - 0.5) * 4.2 + 1.0;
     const lake = fbm(x / 15 + ox2, z / 15 + oz2, 3);
     return { h, lake };
   };
-  // A fishing lake beside each base (mirrored), off to one side of the road between them, so
-  // every map has water for a Dock. Its own random stream keeps the rest of the map unchanged.
+  // A fishing lake beside each base, off to one side of the way to the centre, so every map has
+  // water for a Dock. Its own random stream keeps the rest of the map unchanged.
   const lr = mulberry32((seed ^ 0x5bd1e995) >>> 0);
   const lside = lr() < 0.5 ? 1 : -1;
-  const la = Math.PI / 4 + lside * (Math.PI / 2 + (lr() - 0.5) * 0.8), ld = 15 + lr() * 3, LR = 6.5;
+  const toC = Math.atan2(c - starts[0].z, c - starts[0].x);
+  const la = toC + lside * (Math.PI / 2 + (lr() - 0.5) * 0.8), ld = 15 + lr() * 3, LR = 6.5;
   const clampL = (v) => Math.max(LR + 2, Math.min(S - LR - 2, v));
   const lake0 = { x: clampL(starts[0].x + Math.cos(la) * ld), z: clampL(starts[0].z + Math.sin(la) * ld) };
-  const lakes = [lake0, { x: S - lake0.x, z: S - lake0.z }];
+  const lakes = orbit(lake0.x, lake0.z, S).map(([x, z]) => ({ x, z }));
   const heights = new Float32Array(V * V);
   for (let z = 0; z < V; z++) {
     for (let x = 0; x < V; x++) {
-      const a = raw(x, z), b = raw(S - x, S - z);
-      let h = (a.h + b.h) / 2;
-      const lake = (a.lake + b.lake) / 2;
+      let h = 0, lake = 0;
+      for (const f of ops) { const [px, pz] = f(x, z, S); const r = raw(px, pz); h += r.h; lake += r.lake; }
+      h /= ops.length; lake /= ops.length;
       if (lake > 0.655) h -= (lake - 0.655) * 24;
       // flat, dry land around each start
       let d = Infinity;
@@ -163,7 +228,7 @@ function tryGenerate(seed, size) {
       if (!reach[j] && !tiles[j]) { reach[j] = 1; q.push(j); }
     }
   }
-  if (!reach[Math.floor(starts[1].z) * S + Math.floor(starts[1].x)]) return null;
+  for (const st of starts) if (!reach[Math.floor(st.z) * S + Math.floor(st.x)]) return null;
   let land = 0;
   for (let i = 0; i < S * S; i++) {
     if (!tiles[i] && !reach[i]) tiles[i] = 1;
@@ -171,7 +236,7 @@ function tryGenerate(seed, size) {
   }
   if (land < S * S * 0.7) return null;
 
-  // Resources
+  // Resources: everything is placed at every image of its tile, so all players get the same.
   const used = new Uint8Array(S * S);
   const resources = [];
   const startDist = (x, z) => Math.min(...starts.map((s) => Math.hypot(x + 0.5 - s.x, z + 0.5 - s.z)));
@@ -179,10 +244,9 @@ function tryGenerate(seed, size) {
     x >= 1 && z >= 1 && x < S - 1 && z < S - 1 && !tiles[z * S + x] && !used[z * S + x] &&
     startDist(x, z) >= minStart;
   const place = (type, x, z) => {
-    const mx = S - 1 - x, mz = S - 1 - z;
-    if (!free(x, z, 0) || !free(mx, mz, 0)) return false;
-    used[z * S + x] = 1; resources.push({ type, tx: x, tz: z });
-    if (mx !== x || mz !== z) { used[mz * S + mx] = 1; resources.push({ type, tx: mx, tz: mz }); }
+    const pts = orbit(x, z, S - 1);
+    if (!pts.every(([px, pz]) => free(px, pz, 0))) return false;
+    for (const [px, pz] of pts) { used[pz * S + px] = 1; resources.push({ type, tx: px, tz: pz }); }
     return true;
   };
   const cluster = (type, cx, cz, count, minStart = 6, spread = 0.5) => {
@@ -201,7 +265,7 @@ function tryGenerate(seed, size) {
     return placed;
   };
 
-  // Per-player starting resources (placed around player 0 and mirrored).
+  // Per-player starting resources (placed around player 0 and copied to every start).
   const s0 = starts[0];
   const base = rnd() * Math.PI * 2;
   const at = (ang, dist) => [s0.x + Math.cos(base + ang) * dist, s0.z + Math.sin(base + ang) * dist];
@@ -218,23 +282,21 @@ function tryGenerate(seed, size) {
   tryCluster('tree', 1.0, 13, 25, 8, 0.6);
   tryCluster('gold', 5.4, 19, 5, 10, 0.2);
 
-  // Animals (mirrored like everything else). AoE2-style: 4 sheep at home, more sheep
+  // Animals, copied to every start like everything else. AoE2-style: 4 sheep at home, more sheep
   // further out for the scout to find, two boars and a small deer herd.
   const animals = [];
   const placeAnimal = (type, x, z) => {
     x = Math.round(x); z = Math.round(z);
-    const mx = S - 1 - x, mz = S - 1 - z;
-    if (!free(x, z, 4) || !free(mx, mz, 4)) return false;
-    used[z * S + x] = 1; used[mz * S + mx] = 1;
-    animals.push({ type, x: x + 0.5, z: z + 0.5 }, { type, x: mx + 0.5, z: mz + 0.5 });
+    const pts = orbit(x, z, S - 1);
+    if (!pts.every(([px, pz]) => free(px, pz, 4))) return false;
+    for (const [px, pz] of pts) { used[pz * S + px] = 1; animals.push({ type, x: px + 0.5, z: pz + 0.5 }); }
     return true;
   };
   const group = (type, ang, dist, count) => {
     for (let i = 0; i < 16; i++) {
       const [cx, cz] = at(ang + (i % 2 ? 1 : -1) * i * 0.13, dist + (i % 3) * 0.7);
       const spots = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0], [0, -1], [2, 1], [1, 2]];
-      const ok = spots.filter(([dx, dz]) => free(Math.round(cx + dx), Math.round(cz + dz), 4) &&
-        free(S - 1 - Math.round(cx + dx), S - 1 - Math.round(cz + dz), 4));
+      const ok = spots.filter(([dx, dz]) => orbit(Math.round(cx + dx), Math.round(cz + dz), S - 1).every(([px, pz]) => free(px, pz, 4)));
       if (ok.length < count) continue;
       for (let k = 0; k < count; k++) placeAnimal(type, cx + ok[k][0], cz + ok[k][1]);
       return;
@@ -259,10 +321,12 @@ function tryGenerate(seed, size) {
     return true;
   };
   const placeFish = (x, z) => {
-    const mx = S - 1 - x, mz = S - 1 - z;
-    if (!fishOk(x, z) || !fishOk(mx, mz) || (Math.abs(mx - x) < 2 && Math.abs(mz - z) < 2)) return false;
-    used[z * S + x] = 1; used[mz * S + mx] = 1;
-    resources.push({ type: 'fish', tx: x, tz: z }, { type: 'fish', tx: mx, tz: mz });
+    const pts = orbit(x, z, S - 1);
+    if (!pts.every(([px, pz]) => fishOk(px, pz))) return false;
+    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+      if (Math.abs(pts[i][0] - pts[j][0]) < 2 && Math.abs(pts[i][1] - pts[j][1]) < 2) return false;
+    }
+    for (const [px, pz] of pts) { used[pz * S + px] = 1; resources.push({ type: 'fish', tx: px, tz: pz }); }
     return true;
   };
   {
@@ -270,42 +334,45 @@ function tryGenerate(seed, size) {
     const cands = [];
     for (let dz = -6; dz <= 6; dz++) for (let dx = -6; dx <= 6; dx++) cands.push([cx + dx, cz + dz, Math.hypot(dx - 0.5, dz - 0.5)]);
     cands.sort((a, b) => Math.abs(a[2] - 2.6) - Math.abs(b[2] - 2.6) || a[0] - b[0] || a[1] - b[1]);
-    let n = 0;
-    for (const [x, z] of cands) if (n < 4 && placeFish(x, z)) n++;
+    let k = 0;
+    for (const [x, z] of cands) if (k < 4 && placeFish(x, z)) k++;
     let extra = 0;
     for (let z = 1; z < S - 1; z++) for (let x = 1; x < S - 1; x++) {
-      if (x + z > S - 1 || Math.hypot(x - lake0.x, z - lake0.z) < LR + 2) continue;
+      if (lakes.some((L) => Math.hypot(x - L.x, z - L.z) < LR + 2)) continue;
       if (fishOk(x, z) && rnd() < 0.04 && extra < 8 && placeFish(x, z)) extra++;
     }
   }
 
-  // Contested resources in the middle.
-  const c = S / 2;
+  // Contested resources in the middle (one pile per start's share of it).
   cluster('gold', c - 4, c + 6, 5, 0, 0.2);
   cluster('stone', c + 6, c + 3, 4, 0, 0.2);
 
   // Forests spread over the rest of the map.
   for (let z = 1; z < S - 1; z++) {
     for (let x = 1; x < S - 1; x++) {
-      if (x + z > S - 1) continue; // other half is mirrored
-      const f = (fbm(x / 9 + 50, z / 9 + 50, 3) + fbm((S - 1 - x) / 9 + 50, (S - 1 - z) / 9 + 50, 3)) / 2;
-      if (f > 0.62 && startDist(x, z) > 14) place('tree', x, z);
+      if (used[z * S + x] || startDist(x, z) <= 14) continue;
+      let f = 0;
+      for (const fo of ops) { const [px, pz] = fo(x, z, S - 1); f += fbm(px / 9 + 50, pz / 9 + 50, 3); }
+      if (f / ops.length > 0.62) place('tree', x, z);
     }
   }
   // A few lone trees for scenery, only out in the open where they block nothing.
   const blockedAt = (x, z) => x < 0 || z < 0 || x >= S || z >= S || tiles[z * S + x] || used[z * S + x];
-  for (let i = 0, n = 0; i < 400 && n < 14; i++) {
+  for (let i = 0, k = 0; i < 400 && k < 14; i++) {
     const x = 2 + Math.floor(rnd() * (S - 4)), z = 2 + Math.floor(rnd() * (S - 4));
     if (startDist(x, z) <= 10) continue;
     let clear = true;
-    for (let dz = -3; dz <= 3 && clear; dz++) for (let dx = -3; dx <= 3; dx++) {
-      if (blockedAt(x + dx, z + dz) || blockedAt(S - 1 - x - dx, S - 1 - z - dz)) { clear = false; break; }
+    for (const [px, pz] of orbit(x, z, S - 1)) {
+      for (let dz = -3; dz <= 3 && clear; dz++) for (let dx = -3; dx <= 3; dx++) {
+        if (blockedAt(px + dx, pz + dz)) { clear = false; break; }
+      }
     }
-    if (clear && place('tree', x, z)) n++;
+    if (clear && place('tree', x, z)) k++;
   }
 
-  // Open roads: find three routes between the bases (straight, and around each side) that
-  // prefer open ground, then clear trees in a band around them so armies have room to move.
+  // Open roads: routes from player 0 that prefer open ground (to the other start for 2 players,
+  // straight and round each side; to both neighbours and the centre for more), copied to every
+  // start, then trees cleared in a band around them so armies have room to move.
   const isTree = new Uint8Array(S * S);
   for (const r of resources) if (r.type === 'tree') isTree[r.tz * S + r.tx] = 1;
   // how close each tile is to water (0..3), so roads keep to the middle of land gaps
@@ -319,22 +386,22 @@ function tryGenerate(seed, size) {
       if (k > wet[nz * S + nx]) wet[nz * S + nx] = k;
     }
   }
-  const route = (via) => {
+  const tile = (p) => [Math.min(S - 2, Math.max(1, Math.floor(p.x))), Math.min(S - 2, Math.max(1, Math.floor(p.z)))];
+  const route = (to, via) => {
     // A* over tiles: water is impassable, trees and other resources are costly
-    const goal = [Math.floor(starts[1].x), Math.floor(starts[1].z)];
-    const legs = [[Math.floor(starts[0].x), Math.floor(starts[0].z)], ...via, goal];
+    const legs = [tile(starts[0]), ...via, tile(to)];
     const path = [];
     for (let k = 0; k + 1 < legs.length; k++) {
       const [ax, az] = legs[k], [bx, bz] = legs[k + 1];
       const g = new Float32Array(S * S).fill(Infinity), from = new Int32Array(S * S).fill(-1);
-      const open = [[0, az * S + ax]];
+      const open = heap();
+      open.push(0, az * S + ax);
       g[az * S + ax] = 0;
-      while (open.length) {
-        let bi = 0;
-        for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i;
-        const [, cur] = open.splice(bi, 1)[0];
+      while (open.size) {
+        const [pri, cur] = open.pop();
         if (cur === bz * S + bx) break;
         const cx = cur % S, cz = (cur / S) | 0;
+        if (pri > g[cur] + Math.abs(cx - bx) + Math.abs(cz - bz) + 1e-3) continue; // stale entry
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const nx = cx + dx, nz = cz + dz;
           if (nx < 1 || nz < 1 || nx >= S - 1 || nz >= S - 1) continue;
@@ -343,7 +410,7 @@ function tryGenerate(seed, size) {
           const cost = 1 + (isTree[j] ? 4 : used[j] ? 30 : 0) + wet[j] * 2;
           if (g[cur] + cost < g[j]) {
             g[j] = g[cur] + cost; from[j] = cur;
-            open.push([g[j] + Math.abs(nx - bx) + Math.abs(nz - bz), j]);
+            open.push(g[j] + Math.abs(nx - bx) + Math.abs(nz - bz), j);
           }
         }
       }
@@ -353,13 +420,16 @@ function tryGenerate(seed, size) {
     }
     return path;
   };
-  const c2 = S / 2, side = S * 0.2;
-  for (const via of [[], [[Math.round(c2 - side), Math.round(c2 + side)]], [[Math.round(c2 + side), Math.round(c2 - side)]]]) {
-    for (const i of route(via)) {
+  const side = S * 0.2;
+  const roads = n === 2
+    ? [[starts[1], []], [starts[1], [[Math.round(c - side), Math.round(c + side)]]], [starts[1], [[Math.round(c + side), Math.round(c - side)]]]]
+    : [[starts[1], []], [starts[n - 1], []], [{ x: c, z: c }, []]];
+  for (const [to, via] of roads) {
+    for (const i of route(to, via)) {
       const px = i % S, pz = (i / S) | 0;
       for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
         if (dx * dx + dz * dz > 10) continue;
-        for (const [x, z] of [[px + dx, pz + dz], [S - 1 - px - dx, S - 1 - pz - dz]]) {
+        for (const [x, z] of orbit(px + dx, pz + dz, S - 1)) {
           if (x >= 0 && z >= 0 && x < S && z < S && isTree[z * S + x] && startDist(x, z) > 15) isTree[z * S + x] = 2;
         }
       }
@@ -392,7 +462,7 @@ function tryGenerate(seed, size) {
   return { size: S, heights, tiles, resources, animals, starts, variety, heightAt, lakes };
 }
 
-// Is there a route between the two starts that keeps at least `w` tiles away from blocked tiles?
+// Is there a route from the first start to every other one that keeps at least `w` tiles away from blocked tiles?
 function wideLandRoute(tiles, S, starts, w) {
   const near = new Uint8Array(S * S);
   for (let z = 0; z < S; z++) for (let x = 0; x < S; x++) {
@@ -402,12 +472,12 @@ function wideLandRoute(tiles, S, starts, w) {
       if (nx >= 0 && nz >= 0 && nx < S && nz < S) near[nz * S + nx] = 1;
     }
   }
-  const a = Math.floor(starts[0].z) * S + Math.floor(starts[0].x), b = Math.floor(starts[1].z) * S + Math.floor(starts[1].x);
+  const at = (p) => Math.floor(p.z) * S + Math.floor(p.x);
+  const a = at(starts[0]);
   const seen = new Uint8Array(S * S), st = [a];
   seen[a] = 1;
   while (st.length) {
     const i = st.pop();
-    if (i === b) return true;
     const x = i % S, z = (i / S) | 0;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = x + dx, nz = z + dz;
@@ -416,7 +486,7 @@ function wideLandRoute(tiles, S, starts, w) {
       if (!seen[j] && !near[j]) { seen[j] = 1; st.push(j); }
     }
   }
-  return false;
+  return starts.every((p) => seen[at(p)]);
 }
 
 export function sampleHeight(heights, V, x, z) {

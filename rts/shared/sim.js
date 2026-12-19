@@ -6,7 +6,7 @@ import {
   UNITS, BUILDINGS, RESOURCES, TECHS, DT, START_RES, PLAYER_COLORS, MAX_POP, MAX_QUEUE,
   GATHER_RATE, WORK_SPEED, BUILD_RATE, HUNT, canAfford, defOf, currentType, baseType, unitCost,
 } from './defs.js';
-import { generateMap } from './map.js';
+import { generateMap, playerStarts } from './map.js';
 import { PathFinder } from './path.js';
 import { AI } from './ai.js';
 import { VillagerEngine } from './villagers.js';
@@ -45,9 +45,11 @@ const EX = 4; // tiles per explore cell
 const MAX_WP = 40; // queued waypoints per unit
 
 export class Sim {
-  constructor({ seed, players }) {
+  // mapPlayers: the map's layout, for 2, 4 or 8 players; the players fill its starts spread evenly
+  constructor({ seed, players, mapPlayers = 2 }) {
     this.seed = seed;
-    this.map = generateMap(seed);
+    this.map = generateMap(seed, { players: mapPlayers });
+    this.mapPlayers = this.map.players;
     const S = (this.size = this.map.size);
     this.grid = new Uint8Array(S * S);
     this.occ = new Int32Array(S * S);
@@ -74,12 +76,13 @@ export class Sim {
     this.legacyVillagers = false; // true: the old nearest-target gatherer (kept for comparison)
     this.vil = new VillagerEngine(this);
 
-    this.players = players.slice(0, this.map.starts.length).map((p, i) => ({
+    this.homes = playerStarts(this.map, players.length);
+    this.players = players.slice(0, this.homes.length).map((p, i) => ({
       id: i, name: p.name || `Player ${i + 1}`, color: p.color || PLAYER_COLORS[i], ai: !!p.ai,
       res: { ...START_RES }, farmQueue: 0, age: 0, pop: 0, cap: 0, techs: new Set(), researching: new Set(), prices: { food: 100, wood: 100, stone: 100 },
       alive: true, resigned: false, bell: false,
       // coarse explored map (EX-tile cells) used by auto-explore
-      seen: new Uint8Array(Math.ceil(S / EX) ** 2), home: this.map.starts[i],
+      seen: new Uint8Array(Math.ceil(S / EX) ** 2), home: this.homes[i],
       stats: { gathered: 0, trained: 0, killed: 0, lost: 0 },
     }));
 
@@ -90,7 +93,7 @@ export class Sim {
       u.angle = ((a.x * 7 + a.z * 13) % 6.28);
     }
     this.players.forEach((p, i) => {
-      const s = this.map.starts[i];
+      const s = this.homes[i];
       const tc = this.addBuilding(i, 'town_center', Math.round(s.x) - 2, Math.round(s.z) - 2, true);
       // start units on the side of the Town Center that faces the player's camera
       // (away from the map centre), so the castle does not hide them

@@ -92,6 +92,16 @@ Movement: A* paths are straightened by line of sight, and units round corners an
 
 Graphics are fully procedural — no image or model files. Units and buildings are built from low-poly primitives merged into a few vertex-coloured meshes each; trees and ground clutter are instanced; the fog of war is a texture sampled by every world material; the water shader shows depth, foam and sun glints.
 
+## Multiplayer
+
+**Multiplayer games** on the title page opens the game browser: every public game that has not
+started is listed live. Create a game (name, a 2-, 4- or 8-player map, public or private by code)
+and you wait in its staging room: one place per start on the map, which the host can leave open,
+close or give to a computer player. Players press Ready, chat, and the host starts. Every map is
+symmetric (a half turn for 2 players, quarter turns for 4, all eight symmetries of the square for
+8), so each start has the same land and resources; maps are 96, 136 and 192 tiles across.
+Games against the computer use the same map choice, with one computer per other start.
+
 ## Deploying online
 
 Any Node 18+ host works (Fly.io, Render, Railway, a VPS):
@@ -108,6 +118,8 @@ cache and revalidates everything else by ETag. Matches live in the process's mem
 New > Blueprint, pick this repository and branch, and apply. It builds `rts/` with
 `npm ci --include=dev && npm run build`, starts `npm start` and checks `/health`. The free plan
 sleeps after 15 idle minutes (the first visit then takes about half a minute); `starter` stays awake.
+An 8-player game needs about 4 ms of simulation per tick on a desktop CPU (budget 40 ms); the free
+plan's small CPU share can fall behind in big late games, so use `starter` or larger for those.
 
 ## Art pipeline (Blender)
 

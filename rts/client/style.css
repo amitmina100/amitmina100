@@ -231,6 +231,43 @@ body.mlock, body.mlock * { cursor: none !important; }
 #screens #lobby .code { color: var(--ink); font-family: 'Cinzel', Georgia, serif; }
 #screens #lobby-players li { background: rgba(120,80,30,.12); }
 #screens #lobby p { color: var(--ink-2); }
+/* map choice, game browser and staging room */
+#screens .mapsize { border: 0; padding: 0; margin: 0 0 12px; display: flex; gap: 6px; }
+#screens .mapsize legend { font-family: 'Cinzel', Georgia, serif; font-size: 13px; font-weight: 600; letter-spacing: .04em; color: var(--ink-2); margin-bottom: 6px; padding: 0; }
+#screens .mapsize label { flex: 1; cursor: pointer; }
+#screens .mapsize input { position: absolute; opacity: 0; pointer-events: none; }
+#screens .mapsize span { display: block; text-align: center; padding: 8px 4px; border: 1px solid #8a6a3a; border-radius: 2px; font-family: 'Cinzel', Georgia, serif; font-size: 14px; font-weight: 600; background: rgba(255,250,235,.35); }
+#screens .mapsize input:checked + span { background: var(--lapis); border-color: var(--lapis); color: #f3e6c4; }
+#screens .mapsize input:focus-visible + span { outline: 2px solid var(--verm); outline-offset: 2px; }
+#screens .panel.roomy { width: min(560px, 100%); }
+#screens .panel h2 { font-family: 'Cinzel', Georgia, serif; color: var(--verm); font-size: 28px; margin: 0 0 6px; }
+#screens .panel h3 { font-family: 'Cinzel', Georgia, serif; color: var(--ink); font-size: 17px; margin: 22px 0 10px; padding-top: 14px; border-top: 1px solid rgba(91,65,39,.35); }
+#screens .lead { color: var(--ink-2); margin: 0 0 14px; }
+#screens .games { display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
+#screens .game { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 14px; align-items: center; padding: 8px 10px; background: rgba(120,80,30,.12); border-left: 3px solid var(--leafgold); }
+#screens .game b { font-family: 'Cinzel', Georgia, serif; font-size: 15px; overflow-wrap: anywhere; }
+#screens .game small { display: block; color: var(--ink-2); font-size: 14px; }
+#screens .game .count { font-family: 'Cinzel', Georgia, serif; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#screens .game button { width: auto; margin: 0; padding: 8px 16px; }
+#screens .empty { color: var(--ink-2); font-style: italic; padding: 14px 10px; background: rgba(120,80,30,.08); }
+#screens .check { display: flex; gap: 8px; align-items: center; color: var(--ink); margin: 0 0 6px; cursor: pointer; }
+#screens .check input { width: 18px; height: 18px; accent-color: var(--verm); }
+#screens .slots { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 4px; }
+#screens .slots li { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 10px; background: rgba(120,80,30,.12); }
+#screens .slots li.free { background: rgba(120,80,30,.05); color: var(--ink-2); font-style: italic; }
+#screens .slots .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#screens .slots .tag { font-family: 'Cinzel', Georgia, serif; font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+#screens .slots .tag.ok { color: #2d6a2a; }
+#screens .slots select { font: 15px 'IM Fell English', Georgia, serif; color: var(--ink); background: rgba(255,250,235,.6); border: 1px solid #8a6a3a; border-radius: 2px; padding: 6px; min-height: 36px; }
+#screens .slots button { width: auto; margin: 0; padding: 6px 12px; font-size: 13px; }
+#screens .dot.none { background: transparent; border: 1px dashed var(--ink-2); }
+#screens .chat { margin-top: 12px; border-top: 1px solid rgba(91,65,39,.35); padding-top: 10px; }
+#screens .chatlog { height: 120px; overflow-y: auto; font-size: 15px; padding: 4px 2px; }
+#screens .chatlog p { margin: 0 0 3px; }
+#screens .chatlog .sys { color: var(--ink-2); font-style: italic; }
+#screens .chatrow { display: flex; gap: 8px; align-items: center; }
+#screens .chatrow input { flex: 1; min-width: 0; }
+#screens .chatrow button { width: auto; margin: 0; padding: 8px 14px; }
 @media (max-width: 720px) {
   #screens { place-items: start center; padding: 34vh 16px 28px; background-position: 70% 0; background-size: auto 46vh; background-color: #1a120b; }
   #screens::before { background: linear-gradient(180deg, transparent 20vh, #1a120b 46vh); }
