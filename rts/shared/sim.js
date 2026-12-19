@@ -554,7 +554,9 @@ export class Sim {
         }
         break;
       case 'resign':
+        if (p.resigned) break;
         p.resigned = true;
+        this.events.push({ e: 'resign', p: pid, say: typeof c.say === 'string' ? c.say.slice(0, 120) : '' });
         for (const e of this.ents.values()) if (e.owner === pid) e.hp = 0;
         break;
     }

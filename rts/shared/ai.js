@@ -12,6 +12,48 @@ const RATIOS = [
 // next age: the tech, how many villagers first, and the building that must stand
 const NEXT_AGE = [['feudal_age', 18, 'barracks'], ['castle_age', 26, 'archery_range'], ['imperial_age', 30, 'stable']];
 
+// ---------- knowing when the game is lost ----------
+// A rough worth for every player: the army at its cost (scaled by health), villagers, standing
+// buildings, age and banked resources. Shared by every computer player in a tick.
+const worth = (cost = {}) => (cost.food || 0) + (cost.wood || 0) + (cost.gold || 0) + (cost.stone || 0);
+export function standing(sim) {
+  if (sim._standTick === sim.tickN) return sim._stand;
+  const st = sim.players.map((p) => ({ army: 0, armyN: 0, vils: 0, tc: 0, bld: 0, score: 0, age: p.age }));
+  for (const u of sim.units) {
+    const d = UNITS[u.type];
+    if (u.owner < 0 || !d || d.animal || u.hp <= 0) continue;
+    const o = st[u.owner];
+    if (u.type === 'villager') { o.vils++; continue; }
+    o.army += worth(d.cost) * Math.max(0.2, u.hp / (d.hp || 1));
+    o.armyN++;
+  }
+  for (const b of sim.buildings) {
+    if (b.owner < 0 || b.hp <= 0) continue;
+    const o = st[b.owner];
+    if (b.type === 'town_center') o.tc++;
+    if (b.built >= 1) o.bld += worth(BUILDINGS[b.type]?.cost) * (b.type === 'town_center' ? 1.5 : b.type === 'castle' ? 1.2 : 0.5);
+  }
+  sim.players.forEach((p, i) => {
+    const o = st[i];
+    o.score = o.army + o.vils * 60 + o.bld + p.age * 350 + worth(p.res) * 0.25;
+  });
+  sim._standTick = sim.tickN;
+  sim._stand = st;
+  return st;
+}
+
+// What a computer lord says as it lays down its crown (picked by game time, so every copy of the
+// simulation picks the same line).
+const YIELD = [
+  'Your banners fly over my keep. I yield.',
+  'Well fought. The realm is yours.',
+  'My granaries are empty and my halls are burning. I surrender.',
+  'Enough. Spare my people; I lay down my crown.',
+  'gg. My elephants have fled.',
+];
+const RESIGN_AFTER = 45;     // seconds the position must stay hopeless
+const RESIGN_EARLIEST = 8;   // minutes into the game
+
 export class AI {
   constructor(sim, pid) {
     this.sim = sim;
@@ -41,6 +83,7 @@ export class AI {
       if (b.owner !== this.pid) continue;
       (mine.b[b.type] ||= []).push(b);
     }
+    if (this.thinkAboutResigning(p, mine)) return;
     const all = (t) => mine.b[t] || [];
     const done = (t) => all(t).filter((b) => b.built >= 1);
     const tc = done('town_center')[0] || all('town_center')[0];
@@ -300,6 +343,34 @@ export class AI {
       const target = this.enemyTarget();
       if (lost.length && target) this.cmd({ c: 'move', ids: lost.map((u) => u.id), x: target.x, z: target.z, amove: true });
     }
+  }
+
+  // Every 10 seconds: is this game lost? A person concedes when there is clearly no way back; so
+  // does the computer, once one of these has held for RESIGN_AFTER seconds:
+  //  - no Town Center, no means to build one, and an army far weaker than the strongest rival's;
+  //  - crushed: a fifth of the strongest rival's strength, almost no army, and enemies in the base;
+  //  - nothing left: no villagers, no Town Center and only a handful of soldiers.
+  thinkAboutResigning(p, mine) {
+    const s = this.sim;
+    if (s.tickN - (this.lastAssess || 0) < 200) return false;
+    this.lastAssess = s.tickN;
+    const minutes = s.tickN / 20 / 60;
+    const rivals = s.players.filter((q) => q.alive && q.id !== this.pid);
+    if (minutes < RESIGN_EARLIEST || !rivals.length) { this.despair = 0; return false; }
+    const st = standing(s), me = st[this.pid];
+    const top = st[rivals.reduce((a, q) => (st[q.id].score > st[a.id].score ? q : a)).id];
+    const home = this.home;
+    const enemyAtHome = !!home && s.units.some((u) => u.owner >= 0 && u.owner !== this.pid && u.type !== 'villager' && !UNITS[u.type].animal &&
+      Math.hypot(u.x - home.x, u.z - home.z) < 18);
+    const canRebuild = mine.vils.length >= 3 && p.res.wood >= 275 && p.res.stone >= 100;
+    const hopeless =
+      (me.tc === 0 && !canRebuild && me.army < top.army * 0.4) ||
+      (me.score < top.score * 0.2 && me.army < top.army * 0.25 && enemyAtHome) ||
+      (me.vils === 0 && me.tc === 0 && me.armyN < 4);
+    this.despair = hopeless ? (this.despair || 0) + 10 : 0;
+    if (this.despair < RESIGN_AFTER) return false;
+    this.cmd({ c: 'resign', say: YIELD[(Math.floor(s.tickN / 200) + this.pid) % YIELD.length] });
+    return true;
   }
 
   enemyTarget() {

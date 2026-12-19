@@ -464,6 +464,7 @@ export class HUD {
     el.innerHTML = `<div class="panel">
       <h1>${won ? 'Victory!' : 'Defeat'}</h1>
       <p>${won ? 'Your realm stands triumphant.' : 'Your realm has fallen.'}</p>
+      ${players.filter((p) => p.yielded).map((p) => `<p class="yielded"><span style="color:${p.color}">${escapeHtml(p.name)}</span> resigned${p.yielded.say ? `: “${escapeHtml(p.yielded.say)}”` : '.'}</p>`).join('')}
       <table><tr><th>Player</th><th>Gathered</th><th>Trained</th><th>Kills</th><th>Losses</th></tr>
       ${players.map((p) => `<tr><td style="color:${p.color}">${escapeHtml(p.name)}</td><td>${Math.floor(p.stats.gathered || 0)}</td><td>${p.stats.trained || 0}</td><td>${p.stats.killed || 0}</td><td>${p.stats.lost || 0}</td></tr>`).join('')}
       </table>

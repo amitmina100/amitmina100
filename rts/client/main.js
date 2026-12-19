@@ -277,8 +277,12 @@ class Game {
     } else if (ev.e === 'convert' && ev.o === me) {
       if (performance.now() - (this.lastSheep || 0) > 4000) { this.hud.notify('Sheep found!', 'good'); audio.play('sheep'); }
       this.lastSheep = performance.now();
+    } else if (ev.e === 'resign') {
+      w.players[ev.p].resignShown = true; // the defeat that follows needs no second notice
+      w.players[ev.p].yielded = { say: ev.say }; // shown again on the end-of-game screen
+      if (ev.p !== me) this.hud.notify(`${w.players[ev.p].name} resigns${ev.say ? `: “${ev.say}”` : '.'}`, 'good');
     } else if (ev.e === 'defeat') {
-      if (ev.p !== me) this.hud.notify(`${w.players[ev.p].name} has been defeated`, 'good');
+      if (ev.p !== me && !w.players[ev.p].resignShown) this.hud.notify(`${w.players[ev.p].name} has been defeated`, 'good');
     }
   }
 
