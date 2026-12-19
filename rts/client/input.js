@@ -172,7 +172,7 @@ export class Input {
       this.lastClick = { t: now, id: t.id };
       if ((dbl || d.ctrl) && t.kind === 'unit' && t.o === w.you) {
         // select all of this type on screen
-        const ids = this.unitsInRect(0, 0, window.innerWidth, window.innerHeight - 170, (u) => u.t === t.t);
+        const ids = this.unitsInRect(0, 0, window.innerWidth, window.innerHeight - (document.getElementById('bottom')?.offsetHeight || 170), (u) => u.t === t.t);
         this.g.select(ids);
         return;
       }

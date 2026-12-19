@@ -402,3 +402,85 @@ body.mlock, body.mlock * { cursor: none !important; }
 .working .wpic .pic { width: 100%; height: 100%; object-fit: contain; }
 .working .prog { flex: 1; max-width: 300px; height: 20px; }
 .working .prog span { font-size: 12px; line-height: 19px; }
+
+/* ---------- bottom panel: the illuminated ledger (parchment leaves on a dark oak bar) ---------- */
+#bottom { height: 216px; gap: 12px; padding: 10px 12px; font-family: 'IM Fell English', Georgia, serif;
+  background: linear-gradient(#2c2014, #150e07); border-top: 3px solid #c79a3c; box-shadow: 0 -2px 0 #3d2810, 0 -8px 20px rgba(0,0,0,.6);
+  --ink: #2b1b0f; --ink-2: #5b4127; --verm: #a3271a; --leaf: #c79a3c; --lapis: #22407a; }
+#minimap-wrap { width: 192px; height: 192px; border: 3px solid var(--leaf); border-radius: 2px; box-shadow: 0 0 0 1px #3d2810, inset 0 0 14px #000; }
+.parch, #info, #commands { position: relative; color: var(--ink); background-color: #ead8b1;
+  background-image: radial-gradient(ellipse at 50% 50%, transparent 48%, rgba(105,55,12,.55) 100%), url(/ui/parch.svg),
+    radial-gradient(ellipse at 22% 30%, rgba(255,248,228,.75), transparent 55%), radial-gradient(ellipse at 85% 80%, rgba(160,110,45,.3), transparent 50%),
+    linear-gradient(#efdcb2, #dcc08a);
+  background-size: 100% 100%, 600px 300px, 100% 100%, 100% 100%, 100% 100%;
+  border: 0; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(90,55,20,.55), inset 0 0 22px 8px rgba(95,50,12,.55), inset 0 0 4px 2px rgba(70,35,8,.6), 0 2px 8px rgba(0,0,0,.6); }
+#info::after, #commands::after { content: ''; position: absolute; inset: 5px; border: 1.2px solid var(--leaf); pointer-events: none; }
+#info { flex: 0 1 400px; min-width: 250px; padding: 14px 18px; overflow: hidden; }
+#info .hint { color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+#info .hint .dim { color: #7a5f3e; }
+#info .portrait { width: 80px; height: 80px; border: 2px solid; border-radius: 2px; background: rgba(255,250,235,.55); }
+#info .name { font: 700 21px 'Cinzel Decorative', 'Cinzel', Georgia, serif; color: var(--ink); line-height: 1.1; }
+#info .owner { font: italic 15px 'IM Fell English', Georgia, serif; margin-left: 6px; text-shadow: 0 0 1px rgba(0,0,0,.35); }
+#info .stats { color: var(--ink-2); font-size: 15px; gap: 12px; flex-wrap: wrap; }
+#info .carry { color: var(--ink); font-size: 14px; }
+#info .small, #info .dim { color: var(--ink-2); }
+#info .hpbar, #info .prog { border-color: var(--ink-2); background: rgba(60,30,10,.2); border-radius: 1px; max-width: none; }
+#info .hpbar > div { background: linear-gradient(#6fbf4a, #3d7d27); }
+#info .prog > div { background: linear-gradient(#3a5fa0, var(--lapis)); }
+#info .hpbar span, #info .prog span { font: 600 11px 'Cinzel', Georgia, serif; color: #fff; text-shadow: 0 1px 1px #000; }
+#info .warn-text { color: var(--verm); font-weight: 600; }
+#info .working .wpic { border: 1px solid #8a6a3a; border-radius: 1px; background: rgba(255,250,235,.6); }
+#info .working .prog span { font-size: 11px; }
+#info .qitem, #info .mini { background: rgba(255,248,226,.55); border: 1px solid #8a6a3a; border-radius: 1px; }
+#info .qitem i { background: rgba(34,64,122,.35); }
+#info .qmore { color: var(--ink-2); }
+#info .mini { width: 42px; height: 42px; }
+#info .multi { gap: 5px; }
+
+#commands { flex: 1 1 0; width: auto; min-width: 0; display: flex; gap: 14px; align-items: flex-start; padding: 12px 16px; overflow: hidden; grid-template-columns: none; grid-template-rows: none; }
+#commands .col { flex: 1 1 0; min-width: 0; }
+#commands h4 { margin: 0 0 4px; height: 14px; font: 600 11px 'Cinzel', Georgia, serif; letter-spacing: .2em; color: var(--verm); text-transform: uppercase; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+#commands h4::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(163,39,26,.5), transparent); }
+#commands .r { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; height: 36px; padding: 0 6px 0 3px; margin: 0 0 4px; text-align: left;
+  color: var(--ink); background: url(/ui/parch.svg) 120px 40px / 600px 300px, rgba(255,248,226,.42); border: 1px solid rgba(138,106,58,.65); border-radius: 2px; cursor: pointer; transition: background-color .1s, border-color .1s; }
+#commands .r:hover { border-color: var(--verm); background-color: rgba(255,250,235,.75); }
+#commands .r:active { transform: translateY(1px); }
+#commands .r .pi { flex: none; width: 30px; height: 30px; display: grid; place-items: center; font-size: 22px; }
+#commands .r .pi img { width: 30px; height: 30px; object-fit: contain; }
+#commands .r .n { flex: 1; min-width: 0; font: 600 12.5px 'Cinzel', Georgia, serif; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#commands .r .n small { display: block; font: 12px Georgia, serif; color: var(--ink-2); margin-top: 1px; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
+#commands .r .n small .short { color: var(--verm); font-weight: 600; }
+#commands .r .k { flex: none; min-width: 22px; height: 20px; padding: 0 3px; display: grid; place-items: center; border: 1px solid var(--verm); color: var(--verm); font: 600 10.5px 'Cinzel', Georgia, serif; border-radius: 2px; background: rgba(255,250,235,.6); }
+#commands .r .cnt { position: absolute; left: 22px; top: 1px; min-width: 15px; height: 15px; padding: 0 3px; font: 600 10px Georgia; color: #fff; background: var(--verm); border-radius: 8px; text-align: center; line-height: 15px; }
+#commands .r.on { background: url(/ui/parch.svg) 120px 40px / 600px 300px, linear-gradient(90deg, rgba(163,39,26,.2), rgba(255,250,235,.55)); border-color: var(--verm); box-shadow: inset 3px 0 0 var(--verm); }
+#commands .r.busy .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--lapis); }
+#commands .r.disabled { opacity: .55; }
+#commands .r.disabled .pi { filter: grayscale(.7); }
+#commands .r.locked { opacity: .45; }
+#commands .r.locked .pi { filter: grayscale(1); }
+#commands.compact .r { height: 27px; margin-bottom: 3px; }
+#commands.compact .r .pi, #commands.compact .r .pi img { width: 23px; height: 23px; font-size: 17px; }
+#commands.compact .r .n { font-size: 11px; display: flex; align-items: baseline; gap: 6px; }
+#commands.compact .r .n small { display: inline; font-size: 10.5px; margin: 0; }
+#tooltip { background: #ead8b1 url(/ui/parch.svg) 0 0 / 600px 300px; color: #2b1b0f; border: 1px solid #8a6a3a; border-radius: 2px; box-shadow: 0 4px 14px rgba(0,0,0,.55), inset 0 0 12px rgba(95,50,12,.4); font-family: 'IM Fell English', Georgia, serif; font-size: 14px; }
+#tooltip b { color: #a3271a; font-family: 'Cinzel', Georgia, serif; font-size: 14px; }
+@media (max-width: 1100px) { #info { flex-basis: 300px; } #minimap-wrap { width: 160px; height: 160px; } }
+@media (max-width: 900px) { #bottom { height: 196px; } #info { flex-basis: 220px; min-width: 180px; } #minimap-wrap { width: 120px; height: 120px; } }
+#tooltip .dim { color: #7a5f3e; }
+#info .portrait { width: 70px; height: 70px; }
+#info .working, #info .queue { margin-top: 5px; }
+#info .working .wpic { width: 28px; height: 28px; }
+#info .working .prog { height: 18px; }
+#info .qitem { width: 28px; height: 28px; font-size: 16px; }
+#info .carry { margin-top: 4px; }
+#info .stats { margin-top: 4px; }
+#commands .r .nm { display: block; overflow: hidden; text-overflow: ellipsis; }
+#commands.compact .r .n { display: flex; align-items: baseline; gap: 5px; }
+#commands.compact .r .nm { flex: none; max-width: 100%; }
+#commands.compact .r .n small { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+#commands.compact { gap: 10px; }
+#commands.compact .r { gap: 6px; }
+#info .multi-title { font-size: 17px; margin-bottom: 8px; }
+#commands .corner { position: absolute; top: 8px; right: 12px; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 8px; font: 600 11px 'Cinzel', Georgia, serif; color: var(--verm); background: rgba(255,248,226,.7); border: 1px solid var(--verm); border-radius: 2px; }
+#commands .corner .k { font-size: 9.5px; border: 1px solid var(--verm); padding: 0 3px; border-radius: 2px; }
+#commands .r .n { font-size: 12px; }

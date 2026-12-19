@@ -204,7 +204,8 @@ export class HUD {
     const sig = 'multi' + sel.map((e) => e.id + ':' + e.h).join(',');
     if (sig === this.infoSig) return;
     this.infoSig = sig;
-    el.innerHTML = `<div class="multi">${sel.slice(0, 40).map((e) => {
+    const nU = sel.filter((e) => e.kind === 'unit').length, nB = sel.length - nU;
+    el.innerHTML = `<div class="name multi-title">${nU ? `${nU} unit${nU > 1 ? 's' : ''}` : ''}${nU && nB ? ' · ' : ''}${nB ? `${nB} building${nB > 1 ? 's' : ''}` : ''}</div><div class="multi">${sel.slice(0, 40).map((e) => {
       const def = defOf(e.t);
       const f = e.h / this.world.maxHp(e);
       return `<div class="mini" data-id="${e.id}" title="${def.name}">${picture(e.kind === 'unit' ? 'unit' : '', e.t, def.icon)}<i style="width:${f * 100}%;background:${f > 0.5 ? '#6c6' : f > 0.25 ? '#dc4' : '#d44'}"></i></div>`;
@@ -242,9 +243,10 @@ export class HUD {
               icon: d.icon, img: `./icons/${type}.png`, key, label: d.name, cost: d.cost, locked, disabled: locked || !canAfford(res, d.cost), why: lacking(res, d.cost),
               tip: `${d.name}${locked ? ` (requires ${AGES[d.age]})` : ''}`, desc: d.desc,
               run: () => { this.page = null; this.g.input.startPlacing(type); }, slot,
+              grp: BUILD_MENU.eco.some(([t]) => t === type) ? 'Economy' : 'Military',
             });
           }
-          btns.push({ icon: '↩', key: 'Escape', label: 'Back', tip: 'Back', run: () => { this.page = null; }, slot: 20 }); // no room on the grid: Esc only
+          btns.push({ icon: '↩', key: 'Escape', label: 'Back', tip: 'Back', corner: true, run: () => { this.page = null; }, slot: 20 }); // no room on the grid: Esc only
           return btns;
         }
         const bdesc = (pg) => BUILD_MENU[pg].map(([t, k]) => `${k} ${BUILDINGS[t].name.toLowerCase()}`).join(' · ');
@@ -261,7 +263,7 @@ export class HUD {
         if (fighters.length) {
           STANCE_BTNS.forEach(([s, icon, key, label, desc], i) => {
             const on = fighters.every((u) => (u.st || 'agg') === s);
-            btns.push({ icon, key, label, tip: `${label} stance${on ? ' (current)' : ''}`, desc, active: on, slot: 5 + i,
+            btns.push({ grp: 'Stance', icon, key, label, tip: `${label} stance${on ? ' (current)' : ''}`, desc, active: on, slot: 5 + i,
               run: () => { this.g.send({ c: 'stance', ids: fighters.map((u) => u.id), s }); this.g.sound('ack'); } });
           });
         }
@@ -284,7 +286,7 @@ export class HUD {
       const u = UNITS[currentType(t, has)], ucost = unitCost(currentType(t, has), has);
       const qfull = (b.q || []).length >= MAX_QUEUE;
       const uLocked = me.age < (UNITS[t].age || 0);
-      btns.push({ icon: u.icon, img: `./icons/units/${currentType(t, has)}.png`, key: TRAIN_KEYS[ki++], label: u.name, cost: ucost, locked: uLocked, disabled: qfull || uLocked || !canAfford(res, ucost), why: qfull ? `The queue is full (${MAX_QUEUE} at a time)` : lacking(res, ucost), tip: `Train ${u.name}${uLocked ? ` (requires ${AGES[u.age]})` : ''}`, desc: u.desc + ' Shift-click (or Shift + key) to queue 5.', run: (ev) => this.g.send({ c: 'train', id: b.id, type: t, n: ev?.shiftKey ? 5 : 1 }), count: (b.q || []).filter((q) => q === t).length });
+      btns.push({ grp: 'Train', icon: u.icon, img: `./icons/units/${currentType(t, has)}.png`, key: TRAIN_KEYS[ki++], label: u.name, cost: ucost, locked: uLocked, disabled: qfull || uLocked || !canAfford(res, ucost), why: qfull ? `The queue is full (${MAX_QUEUE} at a time)` : lacking(res, ucost), tip: `Train ${u.name}${uLocked ? ` (requires ${AGES[u.age]})` : ''}`, desc: u.desc + ' Shift-click (or Shift + key) to queue 5.', run: (ev) => this.g.send({ c: 'train', id: b.id, type: t, n: ev?.shiftKey ? 5 : 1 }), count: (b.q || []).filter((q) => q === t).length });
     }
     let ri = 0;
     for (const t of d.research || []) {
@@ -301,19 +303,20 @@ export class HUD {
       const need = td.advance ? ageRequirement(td.advance, (bt) => this.finishedOwn(bt)) : null;
       const blocked = need && !need.ok;
       const needWhy = blocked ? `Needs 2 finished ${AGES[me.age]} buildings (${need.list.map((bt) => BUILDINGS[bt].name).join(', ')}${td.advance === 3 ? ', or one Castle' : ''}): you have ${need.have}` : '';
-      btns.push({ icon: td.icon, img: td.upgrade ? `./icons/up/${t}.png` : `./icons/tech/${t}.svg`, upgrade: !!td.upgrade, key: TECH_KEYS[t], label: td.name, cost: td.cost, disabled: busy || blocked || !canAfford(res, td.cost), why: busy ? `${td.name} is already being researched` : blocked ? needWhy : lacking(res, td.cost), tip: td.name + (busy ? ' (researching)' : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
+      btns.push({ grp: td.advance ? 'Advance' : td.upgrade ? 'Upgrade' : 'Research', prog: busy && (b.q || [])[0] === t ? Math.floor(b.p || 0) : busy ? 0 : null,
+        icon: td.icon, img: td.upgrade ? `./icons/up/${t}.png` : `./icons/tech/${t}.svg`, upgrade: !!td.upgrade, key: TECH_KEYS[t], label: td.name, cost: td.cost, disabled: busy || blocked || !canAfford(res, td.cost), why: busy ? `${td.name} is already being researched` : blocked ? needWhy : lacking(res, td.cost), tip: td.name + (busy ? ' (researching)' : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
     }
     if (d.farmQueue) {
       // AoE2 farm queue: each reseed is paid now; an exhausted farm is replanted by its farmer
       const fc = BUILDINGS.farm.cost, n = me.farmQueue || 0;
-      btns.push({ icon: '🌱', key: 'F', label: 'Queue farm reseed', cost: fc, count: n, disabled: !canAfford(res, fc), why: lacking(res, fc),
+      btns.push({ grp: 'Farms', icon: '🌱', key: 'F', label: 'Queue farm reseed', cost: fc, count: n, disabled: !canAfford(res, fc), why: lacking(res, fc),
         tip: 'Queue farm reseed', desc: `Pays ${costText(fc)} now; queue as many as your wood allows. Whichever farm runs out next is replanted automatically by its farmer. Shift-click (or Shift + F) to queue 5. Click a queued farm in the Mill's panel to take it off.`,
         run: (ev) => this.g.send({ c: 'farmq', id: b.id, n: ev?.shiftKey ? 5 : 1 }), slot: 10 });
-      if (n > 0) btns.push({ icon: '↩️', key: 'X', label: 'Unqueue farm reseed', tip: 'Unqueue farm reseed', desc: 'Takes one reseed off the queue and refunds its wood.', run: () => this.g.send({ c: 'farmq', id: b.id, n: -1 }), slot: 11 });
+      if (n > 0) btns.push({ grp: 'Farms', icon: '↩️', key: 'X', label: 'Unqueue farm reseed', tip: 'Unqueue farm reseed', desc: 'Takes one reseed off the queue and refunds its wood.', run: () => this.g.send({ c: 'farmq', id: b.id, n: -1 }), slot: 11 });
     }
     if (d.farm && b.dd) {
       const fc = BUILDINGS.farm.cost;
-      btns.push({ icon: '🌱', key: 'R', label: 'Reseed farm', cost: fc, disabled: !canAfford(res, fc), why: lacking(res, fc), tip: 'Reseed farm', desc: 'Replants this exhausted farm; the nearest idle villager comes to build it. You can also right-click it with villagers.', run: () => this.g.send({ c: 'reseed', id: b.id }), slot: 5 });
+      btns.push({ grp: 'Farms', icon: '🌱', key: 'R', label: 'Reseed farm', cost: fc, disabled: !canAfford(res, fc), why: lacking(res, fc), tip: 'Reseed farm', desc: 'Replants this exhausted farm; the nearest idle villager comes to build it. You can also right-click it with villagers.', run: () => this.g.send({ c: 'reseed', id: b.id }), slot: 5 });
     }
     if (d.market && me.prices) {
       // AoE2 market: buy on the top row, sell below; prices move with every trade
@@ -322,14 +325,14 @@ export class HUD {
         const price = me.prices[i];
         const fee = marketCommission((t) => me.techs.includes(t));
         const buy = Math.round(price * (1 + fee)), sell = Math.round(price * (1 - fee));
-        btns.push({ icon, key, label: `Buy ${r}`, cost: { gold: buy }, disabled: res.gold < buy, why: lacking(res, { gold: buy }), tip: `Buy 100 ${r} for ${buy} gold`, desc: 'Each purchase raises the price.', run: () => this.g.send({ c: 'trade', id: b.id, res: r, buy: true }), slot: 5 + i });
-        btns.push({ icon, key: 'Shift+' + key, label: `Sell ${r}`, disabled: me.res[ri] < 100, why: `You need 100 ${r} to sell`, tip: `Sell 100 ${r} for ${sell} gold`, desc: 'Shift + key. Each sale lowers the price.', run: () => this.g.send({ c: 'trade', id: b.id, res: r, buy: false }), slot: 10 + i, sell: true });
+        btns.push({ grp: 'Buy 100', icon, key, label: r[0].toUpperCase() + r.slice(1), cost: { gold: buy }, disabled: res.gold < buy, why: lacking(res, { gold: buy }), tip: `Buy 100 ${r} for ${buy} gold`, desc: 'Each purchase raises the price.', run: () => this.g.send({ c: 'trade', id: b.id, res: r, buy: true }), slot: 5 + i });
+        btns.push({ grp: 'Sell 100', icon, key: 'Shift+' + key, label: r[0].toUpperCase() + r.slice(1), disabled: me.res[ri] < 100, why: `You need 100 ${r} to sell`, tip: `Sell 100 ${r} for ${sell} gold`, desc: 'Shift + key. Each sale lowers the price.', run: () => this.g.send({ c: 'trade', id: b.id, res: r, buy: false }), slot: 10 + i, sell: true });
       });
     }
     if (b.t === 'town_center') {
       btns.push(me.bell
         ? { icon: '🔕', key: 'B', label: 'All Clear', tip: 'All Clear', desc: 'Villagers leave shelter and go back to what they were doing.', run: () => this.g.send({ c: 'bell' }), slot: 10 }
-        : { icon: '🔔', key: 'B', label: 'Ring Town Bell', tip: 'Ring Town Bell', desc: 'All your villagers run into the nearest Town Center or Watch Tower. Each one inside adds an arrow. Press again for the all clear.', run: () => this.g.send({ c: 'bell' }), slot: 10 });
+        : { icon: '🔔', key: 'B', label: 'Town Bell', tip: 'Ring Town Bell', desc: 'All your villagers run into the nearest Town Center or Watch Tower. Each one inside adds an arrow. Press again for the all clear.', run: () => this.g.send({ c: 'bell' }), slot: 10 });
     }
     if (d.garrison && b.g > 0) {
       btns.push({ icon: '🚪', key: 'U', label: 'Ungarrison', tip: 'Ungarrison', desc: 'Send everyone inside back out.', run: () => this.g.send({ c: 'ungarrison', id: b.id }), slot: 11 });
@@ -341,38 +344,83 @@ export class HUD {
   updateCommands() {
     const sel = this.selection();
     const btns = this.commandsFor(sel);
-    const sig = btns.map((b) => [b.icon, b.key, b.disabled, b.locked, b.count, b.slot, b.active].join('|')).join(';') + this.g.input.mode?.type + this.page;
+    const me = this.world.me();
+    const res = me ? { food: me.res[0], wood: me.res[1], gold: me.res[2], stone: me.res[3] } : {};
+    for (const b of btns) b.short = b.cost ? Object.keys(b.cost).filter((k) => (res[k] ?? 0) < b.cost[k]) : [];
+    const el = $('commands');
+    const W = el.clientWidth - 32;
+    const sig = btns.map((b) => [b.icon, b.key, b.label, b.disabled, b.locked, b.count, b.active, b.prog, b.short.join()].join('|')).join(';') + this.g.input.mode?.type + this.page + '|' + W;
     this.buttons = btns;
     if (sig === this.sig) return;
     this.sig = sig;
-    const el = $('commands');
-    el.innerHTML = '';
-    // three rows of five, or four when a page needs more (the build page)
-    const n = btns.some((b) => b.slot >= 15) ? 20 : 15;
-    el.style.gridTemplateRows = `repeat(${n / 5}, 1fr)`;
-    const slots = new Array(n).fill(null);
-    let next = 0;
+    // the buttons in labelled columns, one per group (Train, Research, Orders...), long groups split
+    const groups = [];
     for (const b of btns) {
-      let s = b.slot ?? next;
-      while (slots[s]) s++;
-      if (s >= n) continue;
-      slots[s] = b;
-      if (b.slot === undefined) next = s + 1;
+      if (b.corner) continue; // drawn in the corner, not in a column
+      const name = b.grp || 'Orders';
+      let g = groups.find((x) => x.name === name);
+      if (!g) groups.push((g = { name, items: [] }));
+      g.items.push(b);
     }
-    slots.forEach((b) => {
+    // columns of segments (a heading and its buttons); small groups share a column, long ones split
+    const layout = (rows) => {
+      const cols = [];
+      for (const g of groups) {
+        for (let i = 0; i < g.items.length; i += rows) {
+          const seg = { name: i ? '' : g.name, items: g.items.slice(i, i + rows) };
+          const last = cols[cols.length - 1];
+          const used = last ? last.reduce((n, sg) => n + sg.items.length, 0) + last.length - 1 : 0;
+          if (last && !i && used + 1 + seg.items.length <= rows) last.push(seg);
+          else cols.push([seg]);
+        }
+      }
+      return cols;
+    };
+    let cols = layout(4), compact = false;
+    if (cols.length * 150 > W) { cols = layout(5); compact = true; }
+    el.classList.toggle('compact', compact);
+    const ICON = { food: '🍖', wood: '🪵', gold: '🪙', stone: '🪨' };
+    const keyText = (k) => (k === 'Delete' ? 'Del' : k === 'Escape' ? 'Esc' : k.replace('Shift+', '⇧'));
+    const sub = (b) => {
+      if (b.locked) { const m = /\(requires ([^)]+)\)/.exec(b.tip || ''); return m ? `<span class="short">Needs ${m[1]}</span>` : ''; }
+      const parts = [];
+      if (b.cost) parts.push(Object.entries(b.cost).map(([k, v]) => `<span class="${b.short.includes(k) ? 'short' : ''}">${ICON[k] || ''}${v}</span>`).join(' '));
+      if (b.prog != null) return b.prog ? `Researching · ${b.prog}%` : 'Queued';
+      else if (b.active) parts.push('current stance');
+      else if (b.sell) parts.push(b.tip.replace(/^Sell 100 \w+ /, ''));
+      return parts.join(' · ');
+    };
+    this.hideTip(); // its button is about to be replaced
+    el.innerHTML = '';
+    for (const segs of cols) {
+      const col = document.createElement('div');
+      col.className = 'col';
+      for (const c of segs) {
+      col.insertAdjacentHTML('beforeend', `<h4>${c.name || '&nbsp;'}</h4>`);
+      for (const b of c.items) {
+        const d = document.createElement('button');
+        d.className = 'r' + (b.active ? ' on' : '') + (b.prog != null ? ' busy' : '') + (b.disabled ? ' disabled' : '') + (b.locked ? ' locked' : '');
+        const s2 = sub(b);
+        d.innerHTML = `<span class="pi">${b.img ? `<img src="${b.img}" alt="" draggable="false">` : b.icon}</span>` +
+          `<span class="n"><span class="nm">${escapeHtml(b.grp === 'Advance' ? b.label.replace(/^Advance to (the )?/, '') : b.label)}</span>${s2 ? `<small>${s2}</small>` : ''}</span><span class="k">${keyText(b.key)}</span>` +
+          (b.count ? `<span class="cnt">${b.count}</span>` : '') + (b.prog != null ? `<span class="bar" style="width:${b.prog}%"></span>` : '');
+        const im = d.querySelector('.pi img'); // the rendered icon, or the emoji if it fails to load
+        if (im) im.onerror = () => { im.parentNode.textContent = b.icon; };
+        d.addEventListener('click', (ev) => this.press(b, ev));
+        d.addEventListener('mouseenter', () => this.showTip(b, d));
+        d.addEventListener('mouseleave', () => this.hideTip());
+        col.appendChild(d);
+      }
+      }
+      el.appendChild(col);
+    }
+    for (const b of btns.filter((x) => x.corner)) {
       const d = document.createElement('button');
-      d.className = 'cmd';
-      if (!b) { d.classList.add('empty'); d.disabled = true; el.appendChild(d); return; }
-      d.innerHTML = `${b.img ? `<img class="ic3d" src="${b.img}" alt="" draggable="false">` : ''}<span class="ic"${b.img ? ' hidden' : ''}>${b.icon}</span><span class="hk">${b.key === 'Delete' ? 'Del' : b.key === 'Escape' ? 'Esc' : b.key.replace('Shift+', '⇧')}</span>${b.count ? `<span class="cnt">${b.count}</span>` : ''}${b.locked ? '<span class="lock">🔒</span>' : ''}`;
-      const im = d.querySelector('.ic3d'); // the Blender render, or the emoji if it fails to load
-      if (im) im.onerror = () => { im.remove(); d.querySelector('.ic').hidden = false; };
-      if (b.disabled) d.classList.add('disabled');
-      if (b.active) d.classList.add('active');
+      d.className = 'corner';
+      d.innerHTML = `${b.icon} ${escapeHtml(b.label)} <span class="k">${keyText(b.key)}</span>`;
       d.addEventListener('click', (ev) => this.press(b, ev));
-      d.addEventListener('mouseenter', () => this.showTip(b, d));
-      d.addEventListener('mouseleave', () => this.hideTip());
       el.appendChild(d);
-    });
+    }
   }
 
   press(b, ev) {
@@ -473,7 +521,8 @@ export class HUD {
     ctx.drawImage(this.fogCanvas, 0, 0);
     // camera view
     const s3d = this.g.s3d;
-    const corners = [[0, 0], [window.innerWidth, 0], [window.innerWidth, window.innerHeight - 170], [0, window.innerHeight - 170]]
+    const ph = document.getElementById('bottom')?.offsetHeight || 170;
+    const corners = [[0, 0], [window.innerWidth, 0], [window.innerWidth, window.innerHeight - ph], [0, window.innerHeight - ph]]
       .map(([x, y]) => s3d.screenToGround(x, y) || null);
     if (corners.every(Boolean)) {
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
