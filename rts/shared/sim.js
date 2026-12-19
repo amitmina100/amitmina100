@@ -4,7 +4,7 @@
 
 import {
   UNITS, BUILDINGS, RESOURCES, TECHS, DT, START_RES, PLAYER_COLORS, MAX_POP, MAX_QUEUE,
-  GATHER_RATE, WORK_SPEED, BUILD_RATE, HUNT, losOf, canAfford, defOf, currentType, baseType, unitCost,
+  GATHER_RATE, WORK_SPEED, BUILD_RATE, HUNT, losOf, ageRequirement, canAfford, defOf, currentType, baseType, unitCost,
 } from './defs.js';
 import { generateMap, playerStarts } from './map.js';
 import { PathFinder } from './path.js';
@@ -329,6 +329,7 @@ export class Sim {
     const def = UNITS[u.type];
     return def.range + (def.ranged && def.cls.includes('archer') ? this.archery(u.owner) : 0);
   }
+  finishedCount(pid, type) { let n = 0; for (const b of this.buildings) if (b.owner === pid && b.type === type && b.built >= 1) n++; return n; }
   losOfUnit(u) { return losOf(u.type, u.owner >= 0 ? this.players[u.owner].age : 0); }
   buildingHp(owner, type) { return Math.round(BUILDINGS[type].hp * (this.hasTech(owner, 'masonry') ? 1.1 : 1)); }
   // armour from Chain Mail (infantry), Barding (cavalry) and Masonry (buildings), against melee and arrows alike
@@ -490,6 +491,7 @@ export class Sim {
         if (!bd.research || !bd.research.includes(c.tech)) break;
         if (p.techs.has(c.tech) || p.researching.has(c.tech) || p.age < (td.age || 0)) break;
         if (td.req && !p.techs.has(td.req)) break;
+        if (td.advance && !ageRequirement(td.advance, (t) => this.finishedCount(pid, t)).ok) break;
         if (b.queue.length >= MAX_QUEUE || !canAfford(p.res, td.cost)) break;
         this.pay(p, td.cost);
         p.researching.add(c.tech);

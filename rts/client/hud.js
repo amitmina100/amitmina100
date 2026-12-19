@@ -1,6 +1,6 @@
 // HTML interface: resources, selection details, command buttons, minimap.
 
-import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_KEY, BUILD_LIST, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf, currentType, unitCost } from '../shared/defs.js';
+import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_KEY, BUILD_LIST, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf, currentType, unitCost, ageRequirement } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 const RES_KEYS = ['food', 'wood', 'gold', 'stone'];
@@ -37,6 +37,14 @@ export class HUD {
   }
 
   // ---------- notifications ----------
+  // how many finished buildings of a type you own (for the age requirements)
+  finishedOwn(type) {
+    const w = this.g.world;
+    let n = 0;
+    for (const e of w.ents.values()) if (e.kind === 'building' && e.o === w.you && e.t === type && e.b >= 100) n++;
+    return n;
+  }
+
   notify(text, kind = '') {
     const el = document.createElement('div');
     el.className = 'notice ' + kind;
@@ -265,7 +273,11 @@ export class HUD {
       // research from a later age stays hidden until you reach it
       if (me.age < (td.age || 0)) continue;
       const busy = me.researching.includes(t);
-      btns.push({ icon: td.icon, img: td.upgrade ? `./icons/up/${t}.png` : undefined, upgrade: !!td.upgrade, key: TECH_KEYS[t], label: td.name, cost: td.cost, disabled: busy || !canAfford(res, td.cost), why: busy ? `${td.name} is already being researched` : lacking(res, td.cost), tip: td.name + (busy ? ' (researching)' : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
+      // an age needs two finished buildings of the current age (or a Castle for the Imperial Age)
+      const need = td.advance ? ageRequirement(td.advance, (bt) => this.finishedOwn(bt)) : null;
+      const blocked = need && !need.ok;
+      const needWhy = blocked ? `Needs 2 finished ${AGES[me.age]} buildings (${need.list.map((bt) => BUILDINGS[bt].name).join(', ')}${td.advance === 3 ? ', or one Castle' : ''}): you have ${need.have}` : '';
+      btns.push({ icon: td.icon, img: td.upgrade ? `./icons/up/${t}.png` : undefined, upgrade: !!td.upgrade, key: TECH_KEYS[t], label: td.name, cost: td.cost, disabled: busy || blocked || !canAfford(res, td.cost), why: busy ? `${td.name} is already being researched` : blocked ? needWhy : lacking(res, td.cost), tip: td.name + (busy ? ' (researching)' : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
     }
     if (d.farmQueue) {
       // AoE2 farm queue: each reseed is paid now; an exhausted farm is replanted by its farmer

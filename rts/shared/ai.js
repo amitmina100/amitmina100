@@ -1,7 +1,7 @@
 // A simple scripted computer opponent. It plays through sim.command(),
 // the same interface human players use, so it cannot cheat.
 
-import { UNITS, BUILDINGS, TECHS, RESOURCES, canAfford, currentType, unitCost, baseType } from './defs.js';
+import { UNITS, BUILDINGS, TECHS, RESOURCES, canAfford, currentType, unitCost, baseType, ageRequirement } from './defs.js';
 
 const RATIOS = [
   { food: 0.5, wood: 0.4, gold: 0.1, stone: 0 },        // Dark Age
@@ -9,8 +9,8 @@ const RATIOS = [
   { food: 0.4, wood: 0.32, gold: 0.28, stone: 0 },      // Castle Age (siege and farms eat wood)
   { food: 0.38, wood: 0.32, gold: 0.3, stone: 0 },      // Imperial Age
 ];
-// next age: the tech, how many villagers first, and the building that must stand
-const NEXT_AGE = [['feudal_age', 18, 'barracks'], ['castle_age', 26, 'archery_range'], ['imperial_age', 30, 'stable']];
+// next age: the tech and how many villagers first (the buildings it needs: ageRequirement)
+const NEXT_AGE = [['feudal_age', 18], ['castle_age', 26], ['imperial_age', 30]]; // tech, villagers first
 
 // ---------- knowing when the game is lost ----------
 // A rough worth for every player: the army at its cost (scaled by health), villagers, standing
@@ -183,7 +183,7 @@ export class AI {
     // --- research ---
     const next = NEXT_AGE[p.age];
     const agingUp = next && p.researching.has(next[0]);
-    if (tc && tc.built >= 1 && next && !agingUp && vilN >= next[1] && canAfford(res, TECHS[next[0]].cost) && done(next[2]).length) {
+    if (tc && tc.built >= 1 && next && !agingUp && vilN >= next[1] && canAfford(res, TECHS[next[0]].cost) && ageRequirement(TECHS[next[0]].advance, (t) => done(t).length).ok) {
       this.cmd({ c: 'research', id: tc.id, tech: next[0] });
     }
     const tryTech = (bt, tech, buffer = 50) => {
@@ -252,7 +252,9 @@ export class AI {
     }
 
     // --- military production ---
-    const reserve = next && !agingUp && vilN >= next[1] - 2 && done(next[2]).length ? TECHS[next[0]].cost : {};
+    // save for the next age once its buildings stand and the villagers are nearly there
+    const ageReady = next && ageRequirement(TECHS[next[0]].advance, (t) => done(t).length).ok;
+    const reserve = next && !agingUp && vilN >= next[1] - 2 && ageReady ? TECHS[next[0]].cost : {};
     const spare = (cost) => canAfford(res, Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, v + (reserve[k] || 0)])));
     const enemy = (t) => s.units.filter((u) => u.owner !== this.pid && u.owner >= 0 && baseType(u.type) === t).length;
     const have = (t) => mine.army.filter((u) => baseType(u.type) === t).length + queued(t);

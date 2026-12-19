@@ -298,6 +298,20 @@ export function losOf(type, age = 0) {
   return (d.los || 4) + (d.losPerAge ? d.losPerAge * Math.min(age, 2) : 0);
 }
 
+// Advancing an age, as in the original: two finished buildings of the age you are in (houses,
+// farms, walls and towers do not count), or for the Imperial Age a Castle on its own.
+export const AGE_BUILDINGS = {
+  1: ['barracks', 'mill', 'lumber_camp', 'mining_camp', 'dock'],
+  2: ['archery_range', 'stable', 'blacksmith', 'market'],
+  3: ['university', 'monastery', 'siege_workshop', 'castle'],
+};
+// count(type) -> how many finished buildings of that type the player has
+export function ageRequirement(advance, count) {
+  const list = AGE_BUILDINGS[advance] || [];
+  const have = list.reduce((n, t) => n + count(t) * (t === 'castle' ? 2 : 1), 0);
+  return { ok: have >= 2, have: Math.min(have, 2), list };
+}
+
 export const RESOURCES = {
   tree: { name: 'Tree', icon: '🌲', res: 'wood', amount: 100 },
   berry: { name: 'Berry Bush', icon: '🍇', res: 'food', amount: 125 },
@@ -319,16 +333,16 @@ export const BUILD_RATE = WORK_SPEED; // seconds of build time contributed per s
 export const TECHS = {
   // Ages: each advance sets the player's age to `advance`; only the next one is offered.
   feudal_age: {
-    name: 'Advance to Feudal Age', icon: '🏯', cost: { food: 500, gold: 200 }, time: 130, advance: 1,
-    desc: 'Unlocks Men-at-Arms, Spearmen, the Archery Range (Archers, Skirmishers), the Stable (Scout Cavalry), the Blacksmith, the Market and the Watch Tower.',
+    name: 'Advance to Feudal Age', icon: '🏯', cost: { food: 500 }, time: 130, advance: 1,
+    desc: 'Needs 2 finished Dark Age buildings (Barracks, Mill, Lumber Camp, Mining Camp, Dock). Unlocks Men-at-Arms, Spearmen, the Archery Range (Archers, Skirmishers), the Stable (Scout Cavalry), the Blacksmith, the Market and the Watch Tower.',
   },
   castle_age: {
     name: 'Advance to Castle Age', icon: '🏰', cost: { food: 800, gold: 200 }, time: 160, age: 1, advance: 2,
-    desc: 'Unlocks the Knight, the Monastery (Monks), the Siege Workshop (Mangonel, Battering Ram), the University, the Castle and more Town Centers.',
+    desc: 'Needs 2 finished Feudal Age buildings (Archery Range, Stable, Blacksmith, Market). Unlocks the Knight, the Monastery (Monks), the Siege Workshop (Mangonel, Battering Ram), the University, the Castle and more Town Centers.',
   },
   imperial_age: {
-    name: 'Advance to Imperial Age', icon: '👑', cost: { food: 1500, gold: 800 }, time: 190, age: 2, advance: 3,
-    desc: 'Unlocks Blast Furnace, Bracer and Chemistry.',
+    name: 'Advance to Imperial Age', icon: '👑', cost: { food: 1000, gold: 800 }, time: 190, age: 2, advance: 3,
+    desc: 'Needs 2 finished Castle Age buildings (University, Monastery, Siege Workshop) or a Castle. Unlocks Blast Furnace, Bracer and Chemistry.',
   },
   wheelbarrow: {
     name: 'Wheelbarrow', icon: '🛒', cost: { food: 150, wood: 50 }, time: 75,
