@@ -311,19 +311,19 @@ export const BUILD_RATE = WORK_SPEED; // seconds of build time contributed per s
 export const TECHS = {
   // Ages: each advance sets the player's age to `advance`; only the next one is offered.
   feudal_age: {
-    name: 'Advance to Feudal Age', icon: '🏯', cost: { food: 500, gold: 200 }, time: 40, advance: 1,
+    name: 'Advance to Feudal Age', icon: '🏯', cost: { food: 500, gold: 200 }, time: 130, advance: 1,
     desc: 'Unlocks Men-at-Arms, Spearmen, the Archery Range (Archers, Skirmishers), the Stable (Scout Cavalry), the Blacksmith, the Market and the Watch Tower.',
   },
   castle_age: {
-    name: 'Advance to Castle Age', icon: '🏰', cost: { food: 800, gold: 200 }, time: 60, age: 1, advance: 2,
+    name: 'Advance to Castle Age', icon: '🏰', cost: { food: 800, gold: 200 }, time: 160, age: 1, advance: 2,
     desc: 'Unlocks the Knight, the Monastery (Monks), the Siege Workshop (Mangonel, Battering Ram), the University, the Castle and more Town Centers.',
   },
   imperial_age: {
-    name: 'Advance to Imperial Age', icon: '👑', cost: { food: 1500, gold: 800 }, time: 80, age: 2, advance: 3,
+    name: 'Advance to Imperial Age', icon: '👑', cost: { food: 1500, gold: 800 }, time: 190, age: 2, advance: 3,
     desc: 'Unlocks Blast Furnace, Bracer and Chemistry.',
   },
   wheelbarrow: {
-    name: 'Wheelbarrow', icon: '🛒', cost: { food: 150, wood: 50 }, time: 25,
+    name: 'Wheelbarrow', icon: '🛒', cost: { food: 150, wood: 50 }, time: 75,
     desc: 'Villagers move 10% faster and carry 3 more.',
   },
   // Lumber Camp: each makes woodcutters faster (they multiply)
@@ -370,15 +370,15 @@ export const TECHS = {
     desc: 'Advanced quarrying techniques: villagers mine stone a further 15% faster.',
   },
   forging: {
-    name: 'Forging', icon: '🔨', cost: { food: 150, gold: 50 }, time: 30, age: 1,
+    name: 'Forging', icon: '🔨', cost: { food: 150, gold: 50 }, time: 50, age: 1,
     desc: 'Infantry and cavalry get +1 attack.',
   },
   fletching: {
-    name: 'Fletching', icon: '🪶', cost: { food: 100, gold: 50 }, time: 25, age: 1,
+    name: 'Fletching', icon: '🪶', cost: { food: 100, gold: 50 }, time: 30, age: 1,
     desc: 'Archers and towers get +1 attack and +1 range.',
   },
   chain_mail: {
-    name: 'Chain Mail', icon: '⛓️', cost: { food: 200, gold: 100 }, time: 35, age: 2,
+    name: 'Chain Mail', icon: '⛓️', cost: { food: 200, gold: 100 }, time: 55, age: 2,
     desc: 'Infantry get +1 armour against melee and +1 against arrows.',
   },
   bodkin_arrow: {
@@ -386,7 +386,7 @@ export const TECHS = {
     desc: 'Archers and towers get +1 attack and +1 range.',
   },
   barding: {
-    name: 'Barding', icon: '🛡️', cost: { food: 250, gold: 150 }, time: 40, age: 2,
+    name: 'Barding', icon: '🛡️', cost: { food: 250, gold: 150 }, time: 60, age: 2,
     desc: 'Cavalry get +1 armour against melee and +1 against arrows.',
   },
   blast_furnace: {
@@ -432,7 +432,7 @@ export const TECHS = {
     desc: 'Upgrades Skirmishers to Elite Skirmishers: +1 attack, +1 range, +5 hit points, +1 pierce armour.',
   },
   elite_war_elephant_up: {
-    name: 'Elite War Elephant', icon: '🐘', cost: { food: 1100, gold: 900 }, time: 60, age: 3, upgrade: ['war_elephant', 'elite_war_elephant'],
+    name: 'Elite War Elephant', icon: '🐘', cost: { food: 1100, gold: 900 }, time: 75, age: 3, upgrade: ['war_elephant', 'elite_war_elephant'],
     desc: 'Upgrades War Elephants to Elite War Elephants: 600 hit points, +5 attack, +1 pierce armour, steel armour.',
   },
   thumb_ring: {
@@ -464,11 +464,11 @@ export const TECHS = {
     desc: 'Villagers construct buildings 20% faster.',
   },
   chemistry: {
-    name: 'Chemistry', icon: '⚗️', cost: { food: 300, gold: 200 }, time: 60, age: 3,
+    name: 'Chemistry', icon: '⚗️', cost: { food: 300, gold: 200 }, time: 100, age: 3,
     desc: 'Archers, towers, castles, town centers and mangonels get +1 attack.',
   },
   bracer: {
-    name: 'Bracer', icon: '🏹', cost: { food: 300, gold: 200 }, time: 50, age: 3,
+    name: 'Bracer', icon: '🏹', cost: { food: 300, gold: 200 }, time: 40, age: 3,
     desc: 'Archers and towers get +1 attack and +1 range.',
   },
 };
