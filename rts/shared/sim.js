@@ -44,6 +44,8 @@ export function placeable(grid, S, type, tx, tz) {
 const EX = 4; // tiles per explore cell
 const MAX_WP = 40; // queued waypoints per unit
 
+const VIL_WORK = new Set(['idle', 'gather', 'build', 'repair', 'hunt']);
+
 export class Sim {
   // mapPlayers: the map's layout, for 2, 4 or 8 players; the players fill its starts spread evenly
   constructor({ seed, players, mapPlayers = 2 }) {
@@ -1182,7 +1184,7 @@ export class Sim {
       return;
     }
     // retaliate: turn on whoever is hitting us, and call nearby idle soldiers to help
-    if (t.kind === 'unit' && t.hp > 0 && t.type !== 'villager' && !UNITS[t.type].passive) {
+    if (t.kind === 'unit' && t.hp > 0 && !UNITS[t.type].passive) {
       const src = this.ents.get(srcId);
       if (src && src.kind === 'unit' && src.hp > 0 && src.owner >= 0 && src.owner !== t.owner && !isAnimal(src)) {
         t.hitAt = this.tickN;
@@ -1211,6 +1213,9 @@ export class Sim {
   shouldTurn(t, src) {
     const o = t.order;
     if (o.type === 'idle') return true;
+    // villagers drop their work to fight back, and pick it up again after (not when fleeing or
+    // heading for shelter)
+    if (t.type === 'villager' && VIL_WORK.has(o.type)) return true;
     if (o.type === 'move') return !!o.amove;
     if (o.type !== 'attack' || o.target === src.id) return false;
     if (UNITS[t.type].cls.includes('siege')) return false; // rams and mangonels keep to their work
@@ -1232,15 +1237,31 @@ export class Sim {
     } else if (o.type === 'move' && o.amove) {
       u.order = { type: 'attack', target: en.id, amove: true, mx: o.x, mz: o.z };
     } else {
-      u.order = { type: 'attack', target: en.id, auto: true, ox: u.x, oz: u.z };
+      // a villager remembers its job to go back to once the fight is over
+      const resume = u.type === 'villager' && VIL_WORK.has(o.type) ? { ...o } : null;
+      u.order = { type: 'attack', target: en.id, auto: true, ox: u.x, oz: u.z, chaseX: u.x, chaseZ: u.z, resume };
     }
     u.path = null; u.stuck = 0;
+  }
+
+  // An auto fight is over: a villager goes back to its job, a soldier back to its post.
+  endFight(u) {
+    const o = u.order;
+    if (o.resume) {
+      const r = o.resume;
+      const t = this.ents.get(r.target);
+      if (r.type === 'gather' || !t || t.hp > 0) { u.order = { ...r }; if (u.order.phase === 'return') u.order.drop = 0; u.path = null; u.stuck = 0; return true; }
+    }
+    if (o.auto && o.ox !== undefined && Math.hypot(u.x - o.ox, u.z - o.oz) > 2) { u.order = { type: 'move', x: o.ox, z: o.oz }; u.path = null; return true; }
+    return false;
   }
 
   // Idle soldiers of the same side near a unit under attack join in.
   callForHelp(t, src) {
     this.unitsNear(t.x, t.z, 6, (a) => {
-      if (a === t || a.owner !== t.owner || a.hp <= 0 || a.type === 'villager' || isNaval(a)) return;
+      if (a === t || a.owner !== t.owner || a.hp <= 0 || isNaval(a)) return;
+      // idle villagers close by help a villager; soldiers help anyone
+      if (a.type === 'villager' && (t.type !== 'villager' || Math.hypot(a.x - t.x, a.z - t.z) > 4)) return;
       const d = UNITS[a.type];
       if (d.passive || d.monk || !d.atk || !this.canHit(a, src)) return;
       if (a.order.type !== 'idle' && !(a.order.type === 'move' && a.order.amove)) return;
@@ -1372,7 +1393,7 @@ export class Sim {
     const o = u.order;
     const def = UNITS[u.type];
     let t = this.ents.get(o.target);
-    if (t && t.kind === 'unit' && o.chaseX !== undefined && Math.hypot(t.x - o.chaseX, t.z - o.chaseZ) > 8 &&
+    if (t && t.kind === 'unit' && o.chaseX !== undefined && Math.hypot(t.x - o.chaseX, t.z - o.chaseZ) > (u.type === 'villager' ? 5 : 8) &&
         this.distToEnt(u.x, u.z, t) > this.rangeOf(u) + def.radius + 0.5) {
       // don't get led away chasing a raider: give up and go back to the job
       t = null; o.chaseX = undefined;
@@ -1389,16 +1410,16 @@ export class Sim {
     }
     if (!t || t.hp <= 0 || t.owner === u.owner || !this.canHit(u, t)) {
       if (o.amove || o.auto) {
-        const en = this.findEnemy(u, this.losOfUnit(u), !!o.amove);
-        if (en) { o.target = en.id; u.path = null; return; }
+        const en = this.findEnemy(u, o.resume ? 4 : this.losOfUnit(u), !!o.amove);
+        if (en && (!o.resume || this.isThreat(en))) { o.target = en.id; u.path = null; return; }
       }
       if (o.amove) { u.order = { type: 'move', x: o.mx, z: o.mz, amove: true }; u.path = null; }
-      else if (o.auto && o.ox !== undefined && Math.hypot(u.x - o.ox, u.z - o.oz) > 2) { u.order = { type: 'move', x: o.ox, z: o.oz }; u.path = null; }
-      else u.order = { type: 'idle' };
+      else if (!this.endFight(u)) u.order = { type: 'idle' };
       return;
     }
-    if (o.auto && Math.hypot(u.x - o.ox, u.z - o.oz) > (isAnimal(u) ? 30 : 14)) {
-      u.order = { type: 'move', x: o.ox, z: o.oz }; u.path = null; return;
+    if (o.auto && Math.hypot(u.x - o.ox, u.z - o.oz) > (isAnimal(u) ? 30 : o.resume ? 7 : 14)) {
+      if (!this.endFight(u)) u.order = { type: 'idle' };
+      return;
     }
     const reach = this.rangeOf(u) + def.radius;
     if ((this.tickN + u.id) % 6 === 0 && !def.cls.includes('siege') && (t.kind === 'building' || !this.isThreat(t))) {
