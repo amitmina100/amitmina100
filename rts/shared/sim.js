@@ -88,7 +88,7 @@ export class Sim {
       alive: true, resigned: false, bell: false,
       // coarse explored map (EX-tile cells) used by auto-explore
       seen: new Uint8Array(Math.ceil(S / EX) ** 2), home: this.homes[i],
-      stats: { gathered: 0, trained: 0, killed: 0, lost: 0 },
+      stats: { gathered: 0, trained: 0, killed: 0, lost: 0, killValue: 0, techValue: 0 },
     }));
 
     for (const r of this.map.resources) this.addResource(r.type, r.tx, r.tz);
@@ -250,6 +250,14 @@ export class Sim {
   }
 
   // ---------- stats ----------
+  // The score, after the original game's: economy is a tenth of everything gathered, military a
+  // fifth of the value of the enemy units and buildings destroyed, technology a fifth of what was
+  // spent on research (the ages included).
+  score(p) {
+    const s = p.stats;
+    return Math.floor(s.gathered * 0.1 + (s.killValue || 0) * 0.2 + (s.techValue || 0) * 0.2);
+  }
+
   hasTech(owner, t) { return owner >= 0 && this.players[owner].techs.has(t); }
   speed(u) {
     let s = UNITS[u.type].speed;
@@ -1198,7 +1206,11 @@ export class Sim {
     }
     t.hp -= Math.max(1, atk + extra - armor) * this.elevationFactor(srcId, t);
     if (t.hp <= 0 && owner >= 0 && t.owner >= 0 && t.owner !== owner && !isAnimal(t)) {
-      this.players[owner].stats.killed++;
+      const st = this.players[owner].stats;
+      st.killed++;
+      // what it cost its owner, for the military score
+      const cost = t.kind === 'building' ? BUILDINGS[t.type].cost : unitCost(t.type, (x) => this.hasTech(t.owner, x));
+      st.killValue += Object.values(cost || {}).reduce((a, b) => a + b, 0);
     }
     if (isAnimal(t) && t.hp > 0) {
       const src = this.ents.get(srcId);
@@ -1963,6 +1975,7 @@ export class Sim {
             this.events.push({ e: 'trained', i: b.id, t: item.type });
           } else {
             p.techs.add(item.type);
+            p.stats.techValue += Object.values(TECHS[item.type].cost || {}).reduce((a, b) => a + b, 0);
             p.researching.delete(item.type);
             const up = TECHS[item.type].upgrade;
             if (up) this.upgradeUnits(b.owner, up[0], up[1]);
@@ -2197,7 +2210,7 @@ export class Sim {
       tick: this.tickN,
       players: this.players.map((p) => ({
         n: p.name, c: p.color, r: [p.res.food, p.res.wood, p.res.gold, p.res.stone].map(Math.floor),
-        p: p.pop, m: p.cap, fq: p.farmQueue, a: p.age, al: p.alive, bl: p.bell ? 1 : 0, te: [...p.techs], rs: [...p.researching], st: p.stats, pr: [p.prices.food, p.prices.wood, p.prices.stone],
+        p: p.pop, m: p.cap, fq: p.farmQueue, a: p.age, al: p.alive, bl: p.bell ? 1 : 0, te: [...p.techs], rs: [...p.researching], st: p.stats, sc: this.score(p), pr: [p.prices.food, p.prices.wood, p.prices.stone],
       })),
       ents, rm: this.removed, gi: this.garrisoned, ev: this.events, over: this.over, winner: this.winner,
     };

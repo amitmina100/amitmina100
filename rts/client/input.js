@@ -420,6 +420,7 @@ export class Input {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (this.g.hud.hotkey(k, e)) return;
+    if (k === 'v' || k === 'V') { this.g.hud.toggleReveal(); return; } // show the whole map (vs the computer)
     if (k === 'h' || k === 'H') {
       // town center; press again to cycle through them
       const tcs = [...w.ents.values()].filter((x) => x.t === 'town_center' && x.o === w.you);

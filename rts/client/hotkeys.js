@@ -47,6 +47,7 @@ function sections() {
     ] },
     { title: 'Selection', rows: [
       [k('H'), 'Town center (again to cycle)'],
+      [k('V'), 'Reveal the whole map, or hide it again (games against the computer)'],
       [k('Ctrl') + ' + building key', 'Select that building, again for the next one (' + k('Ctrl', 'B') + ' barracks, ' + k('Ctrl', 'A') + ' archery range, ' + k('Ctrl', 'M') + ' mill, …)'],
       [k('.'), 'Next idle villager'],
       [k(','), 'Next idle military unit'],

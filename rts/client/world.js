@@ -59,7 +59,7 @@ export class World {
     this.lastArrival = now; this.lastArrivalTick = s.tick;
     this.latest = s.tick;
     s.players.forEach((p, i) => {
-      Object.assign(this.players[i], { name: p.n, color: p.c, res: p.r, pop: p.p, cap: p.m, farmQueue: p.fq || 0, age: p.a, alive: p.al, bell: !!p.bl, techs: p.te, researching: p.rs, stats: p.st, prices: p.pr });
+      Object.assign(this.players[i], { name: p.n, color: p.c, res: p.r, pop: p.p, cap: p.m, farmQueue: p.fq || 0, age: p.a, alive: p.al, bell: !!p.bl, techs: p.te, researching: p.rs, stats: p.st, score: p.sc || 0, prices: p.pr });
     });
     for (const o of s.ents) {
       let e = this.ents.get(o.i);
@@ -164,6 +164,15 @@ export class World {
         for (let x = tx; x < tx + size; x++) if (this.fog[z * this.size + x] === 0) return false;
     }
     return true;
+  }
+
+  // Show the whole map (or go back to what this player has explored): the fog as it was is kept
+  // and put back, so a look at the map doesn't leave it all explored.
+  setReveal(on) {
+    if (on === this.revealAll) return;
+    if (on) { this.keptFog = this.fog.slice(); this.revealAll = true; }
+    else { this.revealAll = false; if (this.keptFog) this.fog.set(this.keptFog); this.keptFog = null; }
+    this.updateFog();
   }
 
   // Recompute fog of war from the player's own units and buildings.

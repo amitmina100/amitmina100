@@ -72,6 +72,7 @@ export class HUD {
       this.updateTop();
       this.updateInfo();
       this.updateCommands();
+      this.updateScores();
     }
     if (now - (this.lastMM || 0) > 200) { this.lastMM = now; this.drawMinimap(); }
   }
@@ -115,6 +116,40 @@ export class HUD {
   }
 
   selection() { return this.g.selectedEnts(); }
+
+  // ---------- the score, above the minimap ----------
+  // Every player's live score (best first, yours marked), and a button to show the whole map:
+  // in games against the computer only, since online it would show the opponent's army.
+  updateScores() {
+    const w = this.world, el = $('scores');
+    const local = !!this.g.local;
+    if (!this.scoreRows) {
+      // built once: the rows below are redrawn as the scores change, the button is left alone
+      el.innerHTML = `<div class="sc-head"><span>Score</span><button id="reveal" ${local ? '' : 'disabled'}></button></div><div class="sc-rows"></div>`;
+      this.scoreRows = el.querySelector('.sc-rows');
+      const btn = $('reveal');
+      btn.onclick = () => this.toggleReveal();
+    }
+    const btn = $('reveal');
+    const label = w.revealAll ? '🙈 Hide map' : '👁 Reveal map';
+    if (btn.textContent !== label) {
+      btn.textContent = label;
+      btn.classList.toggle('on', w.revealAll);
+      btn.title = local ? (w.revealAll ? 'Back to your own view of the map (V)' : 'Show the whole map: every unit and building (V)') : 'Only in games against the computer';
+    }
+    const rows = w.players.map((p, i) => ({ p, i })).sort((a, b) => (b.p.score || 0) - (a.p.score || 0));
+    const sig = JSON.stringify(rows.map(({ p, i }) => [i, p.score, p.alive]));
+    if (sig === this.scoreSig) return;
+    this.scoreSig = sig;
+    this.scoreRows.innerHTML = rows.map(({ p, i }) => `<div class="sc-row${i === w.you ? ' you' : ''}${p.alive === false ? ' out' : ''}">
+        <i style="background:${p.color}"></i><span class="nm">${escapeHtml(p.name)}${i === w.you ? ' (you)' : ''}</span><b>${p.score || 0}</b></div>`).join('');
+  }
+
+  toggleReveal() {
+    if (!this.g.local) { this.notify('The whole map can only be shown in games against the computer', 'warn'); return; }
+    this.world.setReveal(!this.world.revealAll);
+    this.updateScores();
+  }
 
   // ---------- info panel ----------
   updateInfo() {
@@ -552,8 +587,8 @@ export class HUD {
       <h1>${won ? 'Victory!' : 'Defeat'}</h1>
       <p>${won ? 'Your realm stands triumphant.' : 'Your realm has fallen.'}</p>
       ${players.filter((p) => p.yielded).map((p) => `<p class="yielded"><span style="color:${p.color}">${escapeHtml(p.name)}</span> resigned${p.yielded.say ? `: “${escapeHtml(p.yielded.say)}”` : '.'}</p>`).join('')}
-      <table><tr><th>Player</th><th>Gathered</th><th>Trained</th><th>Kills</th><th>Losses</th></tr>
-      ${players.map((p) => `<tr><td style="color:${p.color}">${escapeHtml(p.name)}</td><td>${Math.floor(p.stats.gathered || 0)}</td><td>${p.stats.trained || 0}</td><td>${p.stats.killed || 0}</td><td>${p.stats.lost || 0}</td></tr>`).join('')}
+      <table><tr><th>Player</th><th>Score</th><th>Gathered</th><th>Trained</th><th>Kills</th><th>Losses</th></tr>
+      ${players.map((p) => `<tr><td style="color:${p.color}">${escapeHtml(p.name)}</td><td><b>${p.score || 0}</b></td><td>${Math.floor(p.stats.gathered || 0)}</td><td>${p.stats.trained || 0}</td><td>${p.stats.killed || 0}</td><td>${p.stats.lost || 0}</td></tr>`).join('')}
       </table>
       <div class="row"><button id="go-watch">Keep watching</button><button id="go-menu" class="primary">Main menu</button></div>
     </div>`;
