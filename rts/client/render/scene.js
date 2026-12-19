@@ -480,7 +480,10 @@ export class TreeField {
       variants = { pine: [fallbackTree(true)], leaf: [fallbackTree(false)] };
       this.tints = { pine: [0x2f5a2c], leaf: [0x4d7a2a] };
     }
-    const mat = leafy(applyFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 })));
+    this.wind = { uWindTime: { value: 0 } };
+    const mat = windy(leafy(applyFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }))), this.wind);
+    // shadows sway with the trees
+    const depth = windy(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.wind);
     const mk = (geo, m, n) => {
       const im = new THREE.InstancedMesh(geo, m, n);
       im.count = 0; im.castShadow = true; im.receiveShadow = true;
@@ -490,6 +493,7 @@ export class TreeField {
       return im;
     };
     this.meshes = { pine: variants.pine.map((g) => mk(g, mat, max)), leaf: variants.leaf.map((g) => mk(g, mat, max)) };
+    for (const list of Object.values(this.meshes)) for (const im of list) im.customDepthMaterial = depth;
     const stumpGeo = new THREE.CylinderGeometry(0.07, 0.1, 0.1, 7).translate(0, 0.05, 0);
     this.stumps = mk(stumpGeo, applyFog(new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 0.95 })), max);
     this.stumps.castShadow = false;
@@ -561,8 +565,9 @@ export class TreeField {
     if (s.vi >= 0) { s.mesh.setMatrixAt(s.vi, this.m); s.mesh.instanceMatrix.needsUpdate = true; }
   }
 
-  // move the trees that are falling
+  // move the trees that are falling, and the wind
   update(t) {
+    this.wind.uWindTime.value = t;
     for (const s of this.falling) {
       const u = Math.min(1, (t - s.fall.t0) / this.fallTime);
       // gravity: slow to start, fast at the end; then a little bounce off the ground
@@ -623,6 +628,44 @@ export class TreeField {
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
     }
   }
+}
+
+// Wind: each tree bends from its foot, more the higher up (height squared), with its own phase and
+// pace taken from where it stands, under slow gusts that roll across the map; foliage (green vertex
+// colour) flutters a little on top. Fallen trees (their up axis no longer up) keep still. The
+// sway is in the tree's own space, before the instance matrix places it.
+function windy(mat, uniforms) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+        {
+          vec3 base = instanceMatrix[3].xyz;
+          float upright = clamp(normalize(instanceMatrix[1].xyz).y, 0.0, 1.0);
+          upright = upright * upright * upright * upright;
+          float h = max(position.y, 0.0);
+          float bend = h * h * 0.028 * upright;
+          float ph = base.x * 0.37 + base.z * 0.29;
+          float gust = 0.55 + 0.45 * sin(uWindTime * 0.35 + base.x * 0.06 + base.z * 0.045);
+          float sway = (sin(uWindTime * 1.3 + ph) * 0.7 + sin(uWindTime * 2.3 + ph * 1.7) * 0.3) * gust;
+          // the wind blows roughly along +x; the sway is turned into the tree's own (rotated) space
+          vec3 w = vec3(sway, 0.0, sway * 0.35);
+          mat3 toLocal = transpose(mat3(normalize(instanceMatrix[0].xyz), normalize(instanceMatrix[1].xyz), normalize(instanceMatrix[2].xyz)));
+          transformed += toLocal * w * bend;
+          #ifdef USE_COLOR
+          float leaf = smoothstep(0.0, 0.03, color.g - color.r);
+          transformed += leaf * upright * 0.012 * h * vec3(sin(uWindTime * 7.0 + position.x * 9.0 + ph), 0.0, cos(uWindTime * 6.3 + position.z * 8.0 + ph));
+          #endif
+        }
+        #endif`);
+  };
+  const key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.customProgramCacheKey = () => key + '-windy';
+  return mat;
 }
 
 // Break up smooth leaf clumps into a mass of leaves: a 3D noise (cheap value noise in the tree's
