@@ -64,28 +64,28 @@ export const UNITS = {
     cls: ['infantry', 'spear'], bonus: { cavalry: 32 }, desc: 'The halberd: the best answer to knights.',
   },
   archer: {
-    name: 'Archer', icon: '🏹', hp: 30, speed: 0.96, atk: 4, range: 4, cd: 2,
+    name: 'Archer', icon: '🏹', hp: 30, speed: 0.96, atk: 4, range: 4, cd: 2, accuracy: 0.8,
     armor: [0, 0], los: 6, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 35, age: 1,
     cls: ['archer'], ranged: true, bonus: { spear: 3 }, line: 'archer', desc: 'Ranged unit. Strong against spearmen. Upgrade the line at the Archery Range.',
   },
   crossbowman: {
-    name: 'Crossbowman', icon: '🎯', hp: 35, speed: 0.96, atk: 5, range: 5, cd: 2,
+    name: 'Crossbowman', icon: '🎯', hp: 35, speed: 0.96, atk: 5, range: 5, cd: 2, accuracy: 0.85,
     armor: [0, 0], los: 7, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 27, age: 2, line: 'archer',
     cls: ['archer'], ranged: true, bonus: { spear: 3 }, desc: 'Castle Age archer with a crossbow: longer range, harder hitting.',
   },
   arbalester: {
-    name: 'Arbalester', icon: '🎯', hp: 40, speed: 0.96, atk: 6, range: 5, cd: 2,
+    name: 'Arbalester', icon: '🎯', hp: 40, speed: 0.96, atk: 6, range: 5, cd: 2, accuracy: 0.9,
     armor: [0, 0], los: 7, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 27, age: 3, line: 'archer',
     cls: ['archer'], ranged: true, bonus: { spear: 3 }, desc: 'The best foot archer: a steel-bowed arbalest and a pavise.',
   },
   skirmisher: {
-    name: 'Skirmisher', icon: '🪃', hp: 30, speed: 0.96, atk: 2, range: 4, cd: 3,
+    name: 'Skirmisher', icon: '🪃', hp: 30, speed: 0.96, atk: 2, range: 4, cd: 3, accuracy: 0.9,
     armor: [0, 3], los: 6, radius: 0.3, cost: { food: 25, wood: 35 }, time: 22, age: 1,
     cls: ['archer'], ranged: true, bonus: { archer: 3, spear: 3 }, line: 'skirmisher',
     desc: 'Cheap javelin thrower with thick padding against arrows. Counters archers.',
   },
   elite_skirmisher: {
-    name: 'Elite Skirmisher', icon: '🪃', hp: 35, speed: 0.96, atk: 3, range: 5, cd: 3,
+    name: 'Elite Skirmisher', icon: '🪃', hp: 35, speed: 0.96, atk: 3, range: 5, cd: 3, accuracy: 0.9,
     armor: [0, 4], los: 7, radius: 0.3, cost: { food: 25, wood: 35 }, time: 22, age: 2, line: 'skirmisher',
     cls: ['archer'], ranged: true, bonus: { archer: 4, spear: 3 },
     desc: 'Better armoured, longer-ranged skirmisher. Hard counter to archers.',
@@ -488,7 +488,7 @@ export const TECHS = {
   },
   thumb_ring: {
     name: 'Thumb Ring', icon: '💍', cost: { food: 300, wood: 250 }, time: 45, age: 2,
-    desc: 'Archer-line and skirmisher-line units shoot 15% faster.',
+    desc: 'Archer-line and skirmisher-line units shoot 15% faster and never miss.',
   },
   supplies: {
     name: 'Supplies', icon: '🥖', cost: { food: 150, gold: 100 }, time: 35, age: 1,

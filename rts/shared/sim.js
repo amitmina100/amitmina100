@@ -1029,6 +1029,17 @@ export class Sim {
       if (src.kind === 'building') d = this.distToEnt(u.x, u.z, src);
       if (d > radius) return;
       if (UNITS[u.type].cls.includes('villager')) d += 2; // prefer soldiers
+      if (sd && sd.ranged && !sd.splash && this.pending && this.doomed(u)) d += 3;
+      if (sd && sd.splash) {
+        // a mangonel goes for the thickest knot of enemies, and not where our own men are
+        let crowd = 0, own = false;
+        this.unitsNear(u.x, u.z, sd.splash + 1, (v) => {
+          if (v.hp <= 0 || Math.hypot(v.x - u.x, v.z - u.z) > sd.splash) return;
+          if (v.owner === owner) own = true; else if (v.owner >= 0) crowd++;
+        });
+        d -= crowd * 1.2;
+        if (own) d += 8;
+      }
       if (sd && !sd.ranged && this.engaged) {
         // melee: a target already ringed by our fighters is worth less than a free one nearby
         const n = (this.engaged.get(u.id) || 0) - (src.order.target === u.id ? 1 : 0);
@@ -1099,6 +1110,14 @@ export class Sim {
     }
     if (ranged) {
       const d = Math.hypot(t.x - src.x, t.z - src.z);
+      if (src.kind === 'unit' && t.kind === 'unit' && this.roll(src.id, t.id) >= this.accuracyOf(src)) {
+        // a miss: the arrow lands short, long or wide, and may still hit whoever stands there
+        const a = this.roll(t.id, src.id) * Math.PI * 2, r = 0.5 + this.roll(src.id + 1, t.id) * 0.9;
+        const mx = t.x + Math.sin(a) * r, mz = t.z + Math.cos(a) * r;
+        this.projectiles.push({ owner: src.owner, src: src.id, target: t.id, atk, bonus, miss: true, x: mx, z: mz, time: d / 16 + 0.05 });
+        this.events.push({ e: 'shot', a: src.id, b: t.id, x: r2(mx), z: r2(mz) });
+        return;
+      }
       this.projectiles.push({ owner: src.owner, src: src.id, target: t.id, atk, bonus, time: d / 16 + 0.05 });
       this.events.push({ e: 'shot', a: src.id, b: t.id });
     } else {
@@ -1163,7 +1182,7 @@ export class Sim {
       const cls = t.kind === 'building' ? ['building'] : tdef.cls;
       for (const c of cls) extra += bonus[c] || 0;
     }
-    t.hp -= Math.max(1, atk + extra - armor);
+    t.hp -= Math.max(1, atk + extra - armor) * this.elevationFactor(srcId, t);
     if (t.hp <= 0 && owner >= 0 && t.owner >= 0 && t.owner !== owner && !isAnimal(t)) {
       this.players[owner].stats.killed++;
     }
@@ -1196,6 +1215,50 @@ export class Sim {
       }
     }
   }
+
+  // High ground: a unit striking from clearly higher up does 25% more, from below 25% less.
+  elevationFactor(srcId, t) {
+    if (t.kind !== 'unit') return 1;
+    const src = this.ents.get(srcId);
+    if (!src || src.kind !== 'unit') return 1;
+    const dh = this.map.heightAt(src.x, src.z) - this.map.heightAt(t.x, t.z);
+    return dh > 0.3 ? 1.25 : dh < -0.3 ? 0.75 : 1;
+  }
+
+  // Any of pid's units within r of (x, z)?
+  friendsAt(pid, x, z, r) {
+    let any = false;
+    this.unitsNear(x, z, r + 1, (u) => { if (!any && u.owner === pid && u.hp > 0 && Math.hypot(u.x - x, u.z - z) <= r + UNITS[u.type].radius) any = true; });
+    return any;
+  }
+
+  // A deterministic dice roll (the same on every machine) in [0, 1).
+  roll(a, b) {
+    let h = (Math.imul(this.tickN, 73856093) ^ Math.imul(a, 19349663) ^ Math.imul(b, 83492791) ^ Math.imul(this.seed | 0, 2654435761)) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  // Foot archers' aim: 80-90% by type, perfect with Thumb Ring.
+  accuracyOf(u) {
+    const d = UNITS[u.type];
+    if (!d.accuracy) return 1;
+    return this.hasTech(u.owner, 'thumb_ring') ? 1 : d.accuracy;
+  }
+
+  // Damage already flying at each target (so archers don't all waste arrows on a dying man).
+  countPending() {
+    const m = (this.pending = new Map());
+    for (const pr of this.projectiles) {
+      if (pr.splash || pr.miss) continue;
+      const t = this.ents.get(pr.target);
+      if (!t || t.kind !== 'unit') continue;
+      const arm = (defOf(t.type).armor || [0, 0])[1];
+      m.set(t.id, (m.get(t.id) || 0) + Math.max(1, pr.atk - arm));
+    }
+  }
+  doomed(t) { return t.kind === 'unit' && (this.pending.get(t.id) || 0) >= t.hp; }
 
   // Is e a fighting unit that can hurt us (a soldier, or a villager or animal actually attacking)?
   isThreat(e) {
@@ -1543,6 +1606,17 @@ export class Sim {
       u.path = null; u.stuck = 0;
       u.angle = Math.atan2(t.x - u.x, t.z - u.z);
       u.anim = 'a';
+      if (u.cd <= 0 && def.ranged && !def.splash && (o.auto || o.amove) && this.doomed(t)) {
+        // enough arrows are already on their way to finish it: shoot someone else in range
+        const en = this.findEnemy(u, reach, false);
+        if (en && en !== t && !this.doomed(en)) { o.target = en.id; return; }
+      }
+      if (u.cd <= 0 && def.splash && t.kind === 'unit' && this.friendsAt(u.owner, t.x, t.z, def.splash + 0.3)) {
+        // our own men are by the target: find another, or hold the stone
+        const en = this.findEnemy(u, reach, false);
+        if (en && en !== t && !this.friendsAt(u.owner, en.x, en.z, def.splash + 0.3)) { o.target = en.id; return; }
+        if (o.auto || o.amove) return;
+      }
       if (u.cd <= 0) {
         u.cd = def.ranged && def.cls.includes('archer') && this.hasTech(u.owner, 'thumb_ring') ? def.cd / 1.15 : def.cd;
         const arson = t.kind === 'building' && def.cls.includes('infantry') && this.hasTech(u.owner, 'arson') ? 2 : 0;
@@ -1919,6 +1993,7 @@ export class Sim {
     this.recount();
     this.buildHash();
     this.countEngaged();
+    this.countPending();
     if (!this.legacyVillagers) this.vil.beginTick();
     // farmers whose farm was just reseeded go and build it
     for (const [fid, uid] of this.pendingReseed.splice(0)) {
@@ -1939,6 +2014,14 @@ export class Sim {
       if (pr.time <= 0) {
         if (pr.splash) this.blast(pr);
         else if (pr.pierce) this.pierceLine(pr);
+        else if (pr.miss) {
+          // a stray arrow strikes the first enemy (or beast) it lands on, if any
+          let hit = null;
+          this.unitsNear(pr.x, pr.z, 1, (u) => {
+            if (!hit && u.hp > 0 && u.owner !== pr.owner && (u.owner >= 0 || isAnimal(u)) && Math.hypot(u.x - pr.x, u.z - pr.z) <= UNITS[u.type].radius + 0.15) hit = u;
+          });
+          if (hit) this.damage(pr.owner, pr.src, hit, pr.atk, true, pr.bonus);
+        }
         else {
           const t = this.ents.get(pr.target);
           if (t) this.damage(pr.owner, pr.src, t, pr.atk, true, pr.bonus);

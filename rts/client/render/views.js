@@ -276,9 +276,10 @@ export class Views {
       if (!a || !b) return;
       if (!w.isVisible(a) && !w.isVisible(b)) return;
       const ax = a.kind === 'unit' ? a.rx : a.x, az = a.kind === 'unit' ? a.rz : a.z;
-      const bx = b.kind === 'unit' ? b.rx : b.x, bz = b.kind === 'unit' ? b.rz : b.z;
+      // a miss flies to where it lands, not into the target
+      const bx = ev.x ?? (b.kind === 'unit' ? b.rx : b.x), bz = ev.z ?? (b.kind === 'unit' ? b.rz : b.z);
       const ay = this.s3d.heightAt(ax, az) + (a.kind === 'building' ? 2.2 : 0.65);
-      const by = this.s3d.heightAt(bx, bz) + 0.5;
+      const by = this.s3d.heightAt(bx, bz) + (ev.x !== undefined ? 0.05 : 0.5);
       this.fx.arrow({ x: ax, y: ay, z: az }, { x: bx, y: by, z: bz });
     } else if (ev.e === 'hit') {
       const b = w.ents.get(ev.b);
