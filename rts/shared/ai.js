@@ -4,7 +4,7 @@
 import { UNITS, BUILDINGS, TECHS, RESOURCES, canAfford, currentType, unitCost, baseType, ageRequirement } from './defs.js';
 
 const RATIOS = [
-  { food: 0.5, wood: 0.4, gold: 0.1, stone: 0 },        // Dark Age
+  { food: 0.7, wood: 0.3, gold: 0, stone: 0 },          // Dark Age: food for villagers and Feudal, wood for houses
   { food: 0.43, wood: 0.32, gold: 0.22, stone: 0.03 },  // Feudal Age
   { food: 0.4, wood: 0.32, gold: 0.28, stone: 0 },      // Castle Age (siege and farms eat wood)
   { food: 0.38, wood: 0.32, gold: 0.3, stone: 0 },      // Imperial Age
@@ -91,9 +91,16 @@ export class AI {
     if (!this.home) return;
     const res = p.res;
 
-    // --- scout: ride a loop around the home area, then across the map ---
+    // --- opening, as top players play it ---
+    this.opening(p, mine);
+    // --- scout: in the Dark Age look for sheep (a sheep is ours once our unit reaches it), then
+    // ride a loop around the home area and across the map ---
     for (const sc of mine.scouts || []) {
       if (sc.order.type !== 'idle') continue;
+      if (p.age === 0) {
+        const wild = this.nearestOf(s.units.filter((a) => a.type === 'sheep' && a.owner < 0 && a.hp > 0), sc, 34);
+        if (wild) { this.cmd({ c: 'move', ids: [sc.id], x: wild.x, z: wild.z }); continue; }
+      }
       this.scoutStep = (this.scoutStep || 0) + 1;
       const S = s.size, k = this.scoutStep;
       const pts = [[0.2, 0.5], [0.5, 0.2], [0.5, 0.5], [0.8, 0.5], [0.5, 0.8], [0.35, 0.35], [0.65, 0.65]];
@@ -195,7 +202,8 @@ export class AI {
     };
     // Loom before the Feudal Age, as players do: tougher villagers against raids
     if (p.age === 0 && vilN >= 17 && !agingUp) tryTech('town_center', 'loom', 0);
-    if (p.age >= 1 || vilN >= 20) {
+    // economy upgrades once the Feudal Age is on its way: in the Dark Age every food goes to villagers and the age
+    if (p.age >= 1 || agingUp) {
       tryTech('lumber_camp', 'double_axe');
       tryTech('lumber_camp', 'bow_saw', 150);
       tryTech('lumber_camp', 'two_man_saw', 200);
@@ -264,7 +272,7 @@ export class AI {
     for (const b of done('barracks')) {
       if (b.queue.length >= 2) continue;
       let pick;
-      if (p.age === 0) pick = have('militia') < 3 ? 'militia' : null; // a few guards, then save for Feudal
+      if (p.age === 0) pick = this.defending && have('militia') < 3 ? 'militia' : null; // food goes to villagers and Feudal; guards only when attacked
       else pick = enemyKnights > 2 || res.gold < 40 ? 'spearman' : (Math.random() < 0.55 ? 'militia' : 'spearman');
       if (pick && spare(unitCost(currentType(pick, (t) => p.techs.has(t)), (t) => p.techs.has(t)))) this.cmd({ c: 'train', id: b.id, type: pick });
     }
@@ -389,6 +397,52 @@ export class AI {
     return null;
   }
 
+  nearestOf(list, from, maxD = 60) {
+    let b = null, bd = maxD;
+    for (const e of list) { const d = Math.hypot(e.x - from.x, e.z - from.z); if (d < bd) { bd = d; b = e; } }
+    return b;
+  }
+
+  // The opening tricks a strong player uses to keep the Town Center busy: the home sheep pushed
+  // under the Town Center, stray sheep (found by the scout) walked home, and both boars lured to
+  // the Town Center to be killed there, so every load of food is a step from the drop-off.
+  opening(p, mine) {
+    const s = this.sim, tc = (mine.b.town_center || []).find((b) => b.built >= 1);
+    if (!tc || p.age > 0) return;
+    if (!this.pen) {
+      const ax = Math.sign(tc.x - s.size / 2) || 1, az = Math.sign(tc.z - s.size / 2) || 1;
+      this.pen = { x: tc.x + ax * 3, z: tc.z + az * 3 };
+    }
+    const pen = this.pen, d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    const sheep = (mine.sheep || []).filter((a) => a.hp > 0);
+    const strays = sheep.filter((a) => d(a, pen) > 4 && a.order.type === 'idle' && !mine.vils.some((u) => u.order.target === a.id));
+    if (strays.length) this.cmd({ c: 'move', ids: strays.map((a) => a.id), x: pen.x, z: pen.z });
+    // boar lure: once the sheep at the pen are nearly gone
+    const L = this.lure;
+    if (!L || L.phase === 'done') {
+      if (L && L.phase === 'done' && L.count >= 2) return;
+      // lure once the home sheep are eaten: none left near home, and the opening under way
+      if (s.tickN < 20 * 90 || sheep.some((a) => d(a, this.home) < 16 && a.hp > 0) && sheep.filter((a) => d(a, pen) < 6).length > 1) return;
+      if (sheep.filter((a) => d(a, this.home) < 16).length > 1) return;
+      const boar = this.nearestOf(s.units.filter((a) => a.type === 'boar' && a.owner < 0 && a.hp > 0), tc, 30);
+      const lurer = boar && this.nearestOf(mine.vils.filter((v) => v.order.type !== 'build' && (v.order.res === 'food' || v.order.type === 'hunt' || v.order.type === 'idle')), boar);
+      if (boar && lurer && d(boar, tc) > 6) {
+        this.lure = { boar: boar.id, lurer: lurer.id, phase: 'shoot', count: (L ? L.count : 0) + 1 };
+        this.cmd({ c: 'target', ids: [lurer.id], target: boar.id });
+      }
+      return;
+    }
+    const boar = s.ents.get(L.boar), lurer = s.ents.get(L.lurer);
+    if (!boar || boar.hp <= 0 || !lurer || lurer.hp <= 0) { L.phase = 'done'; return; }
+    if (L.phase === 'shoot' && boar.hp < UNITS.boar.hp) { this.cmd({ c: 'move', ids: [lurer.id], x: pen.x, z: pen.z }); L.phase = 'run'; }
+    else if (L.phase === 'run' && d(boar, tc) < 6) {
+      const crew = mine.vils.filter((v) => v !== lurer && v.order.type !== 'build' && (v.order.res === 'food' || v.order.type === 'idle'))
+        .sort((a, b) => d(a, boar) - d(b, boar)).slice(0, 4);
+      this.cmd({ c: 'target', ids: [lurer.id, ...crew.map((v) => v.id)], target: boar.id });
+      L.phase = 'kill';
+    } else if (L.phase === 'run' && boar.order.type !== 'attack') { this.cmd({ c: 'target', ids: [lurer.id], target: boar.id }); L.phase = 'shoot'; }
+  }
+
   nearestRes(res, x, z, maxD = 40) {
     let best = null, bd = maxD;
     for (const r of this.sim.resources.values()) {
@@ -428,17 +482,19 @@ export class AI {
     for (const v of idle) {
       let pick = 'food', worst = -Infinity;
       for (const r in ratio) {
-        if (ratio[r] <= 0 && stock[r] > 200) continue;
+        if (ratio[r] <= 0 && (stock[r] > 200 || p.age === 0)) continue;
         const deficit = ratio[r] * n - counts[r] + (this.prefer === r ? 3 : 0) + lean(r);
         if (deficit > worst) { worst = deficit; pick = r; }
       }
       if (this.prefer === pick) this.prefer = null;
       let t = null;
       if (pick === 'food') {
-        // shepherd first: our sheep near home
-        for (const a of this.sim.units) {
-          if (a.type === 'sheep' && a.owner === this.pid && Math.hypot(a.x - this.home.x, a.z - this.home.z) < 16) { t = a; break; }
-        }
+        // a carcass or a sheep takes about six; the rest go to berries and farms instead of queueing
+        const on = (e) => vils.filter((u) => u.order.target === e.id).length;
+        const home = this.pen || this.home;
+        t = this.nearestOf([...this.sim.resources.values()].filter((r) => r.type === 'carcass' && r.amount > 0 && on(r) < 6), home, 25);
+        if (!t) t = this.nearestOf(this.sim.units.filter((a) => a.type === 'sheep' && a.owner === this.pid && a.hp > 0 && on(a) < 6), home, 16);
+        if (!t) t = this.nearestOf(this.sim.units.filter((a) => a.type === 'boar' && a.owner < 0 && a.hp > 0 && on(a) < 6), home, 8);
         if (!t) t = this.sim.findResource(v, 'food', false, this.home.x, this.home.z, 16);
         if (!t) t = this.sim.findResource(v, 'food', true, this.home.x, this.home.z, 25);
       }
