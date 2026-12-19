@@ -2,7 +2,7 @@
 
 export const TICK_RATE = 20;
 // Default game speed: game seconds per real second (the menu changes it in games against the computer).
-export const GAME_SPEED = 1.25;
+export const GAME_SPEED = 1.5; // the original Age of Conquerors' standard speed
 export const DT = 1 / TICK_RATE;
 export const SNAP_EVERY = 2; // a snapshot every 2 ticks = 10 per second
 export const MAX_POP = 200;
@@ -300,12 +300,12 @@ export const RESOURCES = {
 };
 
 // Gather rates per game second, as in the original Age of Empires II: The Conquerors (food is
-// foraging berries; shepherds butcher sheep, hunters deer and boar). With WORK_SPEED 1.2 at our
-// 1.25x game speed, work goes at the original's real-time pace at its standard 1.5x speed.
+// foraging berries; shepherds butcher sheep, hunters deer and boar). The game clock runs at the
+// original's standard 1.5x speed, so gathering keeps the original's real-time pace too.
 export const GATHER_RATE = { wood: 0.39, food: 0.31, farm: 0.33, shepherd: 0.33, hunt: 0.41, fish: 0.45, gold: 0.38, stone: 0.36 };
 // Every worker gathers, builds and repairs this much faster than the base rates above and the
 // building times (one villager at 1x would take time / WORK_SPEED).
-export const WORK_SPEED = 1.2;
+export const WORK_SPEED = 1;
 export const BUILD_RATE = WORK_SPEED; // seconds of build time contributed per second per villager
 
 export const TECHS = {

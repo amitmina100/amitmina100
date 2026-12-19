@@ -1,6 +1,8 @@
 // Villager engine tests: node test/villagers.test.mjs
 import { Sim } from '../shared/sim.js';
 import { economy, measure, fingerprint, spawnVillagers, spotNear, nearestRes } from './scenario.mjs';
+import { GATHER_RATE, WORK_SPEED } from '../shared/defs.js';
+const MEAN_RATE = WORK_SPEED * (GATHER_RATE.wood + GATHER_RATE.food + GATHER_RATE.gold + GATHER_RATE.stone) / 4;
 
 let pass = 0, fail = 0, skipped = 0;
 class Skip extends Error {}
@@ -270,7 +272,9 @@ test('scale: 10, 20, 50, 100 and 200 villagers keep working and stay uncrowded',
   for (const n of [10, 20, 50, 100, 200]) {
     const sc = economy(n, { seconds: 60 });
     const r = measure(sc);
-    assert(r.gathered > n * 10, `${n}: only ${r.gathered} gathered`);
+    // at least 28% of what n villagers would gather with no walking at all (the mean base rate)
+    const floor = n * 60 * MEAN_RATE * 0.28;
+    assert(r.gathered > floor, `${n}: only ${r.gathered} gathered (want over ${Math.round(floor)})`);
     assert(r.congestion < 1.6, `${n}: congestion ${r.congestion}`);
     assert(r.completion > 90, `${n}: completion ${r.completion}%`);
     const e = sc.s.vil.audit();

@@ -403,13 +403,29 @@ export class AI {
       else if (v.order.type === 'hunt') counts.food++;
       else if (v.order.type === 'idle') idle.push(v);
     }
+    // a hoard of one resource while another runs dry: every 30 s send a few of the hoard's
+    // gatherers back to be reassigned (they go idle and are picked up below next time)
+    const stock = { food: p.res.food, wood: p.res.wood, gold: p.res.gold, stone: p.res.stone };
+    const s = this.sim;
+    if (s.tickN - (this.lastRebalance || 0) > 600) {
+      this.lastRebalance = s.tickN;
+      const rich = Object.keys(stock).filter((r) => stock[r] > 1000).sort((a, b) => stock[b] - stock[a])[0];
+      const poor = ['food', 'wood'].filter((r) => stock[r] < 150);
+      if (rich && poor.length) {
+        const movers = vils.filter((v) => v.order.type === 'gather' && v.order.res === rich).slice(0, 3);
+        if (movers.length) this.cmd({ c: 'stop', ids: movers.map((v) => v.id) });
+      }
+    }
     if (!idle.length) return;
     const ratio = RATIOS[p.age];
     const n = vils.length;
+    // lean towards what is short and away from what is piling up (+2 at none in stock, -6 at 1500)
+    const lean = (r) => (300 - Math.min(stock[r], 1500)) / 150;
     for (const v of idle) {
       let pick = 'food', worst = -Infinity;
       for (const r in ratio) {
-        const deficit = ratio[r] * n - counts[r] + (this.prefer === r ? 3 : 0);
+        if (ratio[r] <= 0 && stock[r] > 200) continue;
+        const deficit = ratio[r] * n - counts[r] + (this.prefer === r ? 3 : 0) + lean(r);
         if (deficit > worst) { worst = deficit; pick = r; }
       }
       if (this.prefer === pick) this.prefer = null;

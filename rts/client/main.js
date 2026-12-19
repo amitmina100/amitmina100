@@ -705,7 +705,7 @@ function initMenu() {
 
   $('im-resume').onclick = () => game.toggleMenu(false);
   $('im-speed').onclick = () => {
-    const speeds = [1.25, 1.5, 2, 0.5, 1];
+    const speeds = [1.5, 2, 1, 1.25];
     conn.speed = speeds[(speeds.indexOf(conn.speed) + 1) % speeds.length];
     $('im-speed').textContent = `Game speed: ${conn.speed}x`;
   };
