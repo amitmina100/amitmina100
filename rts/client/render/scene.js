@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WIND } from './wind.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sampleHeight, WATER_LEVEL } from '../../shared/map.js';
 import { addGround } from './ground.js';
@@ -480,7 +481,7 @@ export class TreeField {
       variants = { pine: [fallbackTree(true)], leaf: [fallbackTree(false)] };
       this.tints = { pine: [0x2f5a2c], leaf: [0x4d7a2a] };
     }
-    this.wind = { uWindTime: { value: 0 } };
+    this.wind = WIND;
     // Textured trees (bark tubes and leaf cards cut out of the foliage atlas) or the old painted ones
     const textured = !!(variants.pine[0] && variants.pine[0].attributes.uv);
     let mat, depth;

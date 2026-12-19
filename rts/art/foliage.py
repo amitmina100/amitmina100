@@ -1,6 +1,6 @@
 """The foliage atlas for the trees: leaf clusters, needle sprays and bark in one image.
 
-    python3 art/foliage.py            -> public/textures/foliage.webp
+    python3 art/foliage.py            -> public/textures/foliage.webp, public/textures/crops.webp
 
 Layout (u right, v up, as Blender's UVs):
     v 0.50-1.00   u 0-0.5 broadleaf (oak/beech) cluster    u 0.5-1 birch cluster
@@ -155,6 +155,57 @@ def bleed(im):
     return out
 
 
+def crops():
+    """A tuft of cereal: thin blades fanning up from the soil, ears of grain on the taller stems.
+    Drawn in light, nearly neutral tones: the game tints it from lush green to straw as the farm
+    is harvested (public/textures/crops.webp, 256 x 256, v up)."""
+    S2 = 512
+    rnd = random.Random(11)
+    im = Image.new('RGBA', (S2, S2), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    blades = []
+    for _ in range(46):
+        x0 = S2 * 0.5 + rnd.uniform(-0.18, 0.18) * S2
+        lean = rnd.uniform(-0.5, 0.5)
+        h = S2 * rnd.uniform(0.55, 0.95)
+        blades.append((rnd.random(), x0, lean, h))
+    blades.sort()
+    for depth, x0, lean, h in blades:
+        pts = []
+        for k in range(16):
+            t = k / 15
+            pts.append((x0 + lean * h * 0.35 * t * t, S2 - t * h))
+        v = int(150 + 90 * depth)
+        for k in range(15):
+            w = max(2, int(7 * (1 - k / 15)))
+            g = int(v * (0.72 + 0.28 * k / 15))
+            d.line([pts[k], pts[k + 1]], fill=(g, g, int(g * 0.9), 255), width=w)
+        if h > S2 * 0.62:
+            # a slim ear of grain: small seeds in two rows up the stem's tip, with fine whiskers
+            tx, ty = pts[-1]
+            for k in range(8):
+                t = k / 8
+                cx, cy = tx - lean * 8 * t, ty + 34 * t
+                g = int(v * 1.08)
+                for sd in (-1, 1):
+                    d.ellipse([cx + sd * 3 - 3, cy - 5, cx + sd * 3 + 3, cy + 5], fill=(min(255, g), min(255, g), int(g * 0.8), 255))
+                    d.line([(cx + sd * 4, cy - 2), (cx + sd * 4 + sd * 10 + lean * 6, cy - 26)], fill=(min(255, g), min(255, g), int(g * 0.8), 200), width=1)
+    # broad leaves curling out and down from low on the stems
+    for _ in range(16):
+        x0 = S2 * 0.5 + rnd.uniform(-0.12, 0.12) * S2
+        y0 = S2 - rnd.uniform(0.05, 0.3) * S2
+        side = rnd.choice((-1, 1))
+        L = S2 * rnd.uniform(0.25, 0.42)
+        pts = [(x0 + side * L * t * 0.9, y0 - L * (0.9 * t - 0.7 * t * t)) for t in (k / 12 for k in range(13))]
+        v = int(rnd.uniform(150, 215))
+        for k in range(12):
+            d.line([pts[k], pts[k + 1]], fill=(v, v, int(v * 0.88), 255), width=max(2, int(9 * (1 - k / 12) + 2)))
+    out = bleed(im.resize((256, 256), Image.LANCZOS))
+    path = os.path.join(ROOT, 'public', 'textures', 'crops.webp')
+    out.save(path, 'WEBP', quality=90, method=6)
+    print('wrote', path, os.path.getsize(path) // 1024, 'KB')
+
+
 def main():
     S = N * SS
     atlas = Image.new('RGBA', (S, S), (0, 0, 0, 0))
@@ -171,6 +222,7 @@ def main():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     atlas.save(OUT, 'WEBP', quality=88, method=6)
     print('wrote', OUT, os.path.getsize(OUT) // 1024, 'KB')
+    crops()
 
 
 if __name__ == '__main__':

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyFog } from './scene.js';
 import { ELEPHANT, hasModel, instantiate, resourceModel } from './assets.js';
+import { WIND } from './wind.js';
 import { BUILDINGS, UNITS } from '../../shared/defs.js';
 
 const C = {
@@ -753,14 +754,15 @@ export function createBuilding(type, teamHex, variant) {
     parts.blades = m;
   }
   if (type === 'farm') {
-    const crops = new Parts();
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 9; j++) {
-      crops.add(G.cone(0.08, 0.3, 4), j % 2 ? 0x8fae3c : 0x9db84a, -1.2 + j * 0.3, 0.15, -1.2 + i * 0.48);
-    }
-    const m = crops.mesh();
-    m.castShadow = false;
+    const m = cropField();
+    m.position.y = 0.05; // standing in the furrows
     group.add(m);
     parts.crops = m;
+    // freshly turned, darker earth rather than the pale yard soil
+    main.traverse((o) => {
+      const mt = o.isMesh && o.material;
+      if (mt && mt.name === 'soil' && !mt.userData.tilled) { mt.userData.tilled = true; mt.color.multiplyScalar(0.62); }
+    });
   }
   // construction scaffolding
   const size = BUILDINGS[type].size;
@@ -824,4 +826,91 @@ export function createGhost(type) {
   group.traverse((o) => { if (o.isMesh) { o.material = mat; o.castShadow = false; } });
   group.userData.ghostMat = mat;
   return group;
+}
+
+// ---------- the crops in a field ----------
+// Rows of cereal along the furrows: each tuft is two crossed cards cut out of a painted texture
+// (art/foliage.py -> crops.webp). setCrops(mesh, f) shows how much food is left (1 = freshly sown):
+// a full field stands tall and lush green; as it is harvested the crop turns olive, then golden and
+// straw-pale, gets shorter and thins out, tuft by tuft, down to the bare soil. The tufts sway with
+// the same wind as the trees.
+let cropTex = null, cropGeo = null;
+function cropGeometry() {
+  if (cropGeo) return cropGeo;
+  const pos = [], uv = [], rnd = [], idx = [];
+  let seed = 7;
+  const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  // two staggered lines of tufts along each of the six furrows
+  for (let i = 0; i < 6; i++) for (let line = 0; line < 2; line++) for (let j = 0; j < 13; j++) {
+    const x = -1.26 + j * 0.21 + line * 0.105 + (r() - 0.5) * 0.06, z = -1.2 + i * 0.48 + (line - 0.5) * 0.17 + (r() - 0.5) * 0.06;
+    const w = 0.38 + r() * 0.1, h = 0.44 + r() * 0.16, keep = r(), turn = r() * Math.PI;
+    for (let c = 0; c < 2; c++) {
+      const a = turn + c * Math.PI / 2, dx = Math.cos(a) * w / 2, dz = Math.sin(a) * w / 2, b = pos.length / 3;
+      pos.push(x - dx, 0, z - dz, x + dx, 0, z + dz, x + dx, h, z + dz, x - dx, h, z - dz);
+      uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+      rnd.push(keep, keep, keep, keep);
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+  }
+  cropGeo = new THREE.BufferGeometry();
+  cropGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  cropGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  cropGeo.setAttribute('aKeep', new THREE.Float32BufferAttribute(rnd, 1));
+  cropGeo.setIndex(idx);
+  cropGeo.computeVertexNormals();
+  // the normals point up, so a field lights like a mass of stalks rather than flat cards
+  const n = cropGeo.attributes.normal;
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  return cropGeo;
+}
+
+function cropField() {
+  if (!cropTex) {
+    cropTex = new THREE.TextureLoader().load('./textures/crops.webp');
+    cropTex.colorSpace = THREE.SRGBColorSpace;
+    cropTex.anisotropy = 4;
+  }
+  const u = { uGrowth: { value: 1 }, ...WIND };
+  const mat = applyFog(new THREE.MeshStandardMaterial({ map: cropTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95, metalness: 0 }));
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, rr) => {
+    if (prev) prev(sh, rr);
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aKeep;\nvarying float vKeep;\nuniform float uWindTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vKeep = aKeep;
+        {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          float top = uv.y * uv.y;
+          float sway = sin(uWindTime * 1.9 + wp.x * 0.8 + wp.z * 0.6) * 0.6 + sin(uWindTime * 3.1 + wp.x * 1.7) * 0.4;
+          transformed.x += sway * 0.035 * top;
+          transformed.z += sway * 0.015 * top;
+        }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vKeep;\nuniform float uGrowth;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          // fewer tufts as the field is harvested
+          if (vKeep > 0.25 + 0.75 * uGrowth) discard;
+          vec3 green = vec3(0.13, 0.5, 0.13), gold = vec3(0.84, 0.72, 0.3), straw = vec3(0.64, 0.5, 0.31);
+          vec3 tint = uGrowth > 0.5 ? mix(gold, green, (uGrowth - 0.5) * 2.0) : mix(straw, gold, uGrowth * 2.0);
+          // a young crop's ears are green and small: hold the bright grain heads back until it ripens
+          float lum = dot(diffuseColor.rgb, vec3(0.333));
+          diffuseColor.rgb *= mix(1.0, 0.55, smoothstep(0.5, 0.75, lum) * smoothstep(0.55, 1.0, uGrowth));
+          diffuseColor.rgb *= tint * 1.15;
+        }`);
+  };
+  mat.customProgramCacheKey = () => 'cropfield';
+  const m = new THREE.Mesh(cropGeometry(), mat);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  m.userData.growth = u.uGrowth;
+  return m;
+}
+
+// f: food left as a share of the field's full yield (0..1); b: how far the field is built (0..1)
+export function setCrops(mesh, f, b) {
+  mesh.userData.growth.value = Math.max(0, Math.min(1, f));
+  mesh.scale.set(1, Math.max(0.05, (0.3 + 0.7 * f) * b), 1);
 }

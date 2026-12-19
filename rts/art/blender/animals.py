@@ -69,8 +69,9 @@ def sheep(r):
     wool meets the head."""
     import anatomy as A
     from rig import loft
-    wool = flat('wool', (0.76, 0.72, 0.63), 1.0)
-    face = flat('face', (0.78, 0.74, 0.68))
+    # a dark-faced breed: cream fleece (shaded into locks and curls in rig.shade), black face and legs
+    wool = flat('fleece', (0.8, 0.74, 0.6), 1.0)
+    face = flat('face', (0.055, 0.046, 0.04), 0.75)
     hoof = flat('hoof', (0.3, 0.27, 0.25))
     team = material('team_cloth', color=(0.85, 0.85, 0.85), rough=0.7)
     eyes = flat('eyes', (0.02, 0.02, 0.02), 0.3)

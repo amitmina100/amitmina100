@@ -2,7 +2,7 @@
 
 import { audio } from '../audio.js';
 import * as THREE from 'three';
-import { createUnit, createBuilding, createResource, createCarcass, createWallLink } from './models.js';
+import { createUnit, createBuilding, createResource, createCarcass, createWallLink, setCrops } from './models.js';
 import { hasSprite, createSprite } from './sprites.js';
 import { ELEPHANT } from './assets.js';
 import { UNITS, BUILDINGS, RESOURCES, HUNT } from '../../shared/defs.js';
@@ -382,8 +382,7 @@ export class Views {
           // technologies make new farms bigger than BUILDINGS.farm.food
           if (b < 1 || !v.fullFood) v.fullFood = Math.max(BUILDINGS.farm.food, e.f);
           v.fullFood = Math.max(v.fullFood, e.f);
-          const f = Math.max(0, e.f / v.fullFood);
-          v.parts.crops.scale.set(1, 0.15 + 0.85 * f * b, 1);
+          setCrops(v.parts.crops, Math.max(0, e.f / v.fullFood), b);
           v.parts.crops.visible = b >= 1 && !e.dd; // an exhausted farm is bare earth
           if (v.parts.dressing) for (const o of v.parts.dressing) o.visible = b >= 1 && !e.dd;
         }

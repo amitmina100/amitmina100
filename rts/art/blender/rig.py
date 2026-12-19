@@ -228,6 +228,7 @@ def shade(mesh, kinds):
             a = 0.35 + 0.65 * min(1.0, ao.data[li].color[0] * 1.08)
             n1 = noise.noise(p * 9.0)
             n2 = noise.noise(p * 31.0 + Vector((2, 5, 1)))
+            tint = (1.0, 1.0, 1.0)
             if kname in CLOTH or kname.startswith('team'):
                 f = 0.93 + 0.06 * n1 + 0.05 * n2
             elif kname in LEATHER:
@@ -239,13 +240,21 @@ def shade(mesh, kinds):
                 f = 0.78 + 0.22 * (noise.noise(Vector((p.x * 140, p.y * 140, p.z * 12))) * 0.5 + 0.5) + 0.06 * n1
             elif kname == 'skin':
                 f = 0.97 + 0.04 * n1
+            elif kname == 'fleece':
+                # a sheep's wool: big locks, curls and the creases between them; cream on the back,
+                # greyer and browner (and dirtier) down the sides to the belly
+                clumps = noise.noise(p * 24.0) * 0.5 + 0.5
+                curls = 1 - abs(noise.noise(p * 64.0 + Vector((3, 1, 2))))
+                up = min(1.0, max(0.0, (p.z - 0.3) / 0.2))
+                f = (0.6 + 0.26 * clumps + 0.2 * curls) * (0.62 + 0.38 * up)
+                tint = (1.0, 0.96 + 0.04 * up, 0.86 + 0.14 * up)
             else:
                 f = 0.95 + 0.05 * n1
             # dust: road dirt on boots and hems
             if p.z < 0.2 and kname not in MAIL:
                 f *= 0.82 + 0.18 * (p.z / 0.2)
             c = col.data[li].color
-            col.data[li].color = (c[0] * f * a, c[1] * f * a, c[2] * f * a, 1.0)
+            col.data[li].color = (c[0] * f * a * tint[0], c[1] * f * a * tint[1], c[2] * f * a * tint[2], 1.0)
     me.color_attributes.remove(ao)
     me.attributes.remove(kind)
     col_b = me.color_attributes.active_color
