@@ -21,6 +21,7 @@ import { MouseLock } from './mouselock.js';
 import { audio } from './audio.js';
 import { VilDebug } from './vildebug.js';
 import { UNITS, BUILDINGS, TECHS, AGES, defOf, GAME_SPEED, PLAYER_COLORS } from '../shared/defs.js';
+import { MAP_STYLES } from '../shared/map.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -496,6 +497,8 @@ function playerName() {
 const pickedLevel = () => document.querySelector('input[name="level"]:checked')?.value || 'medium';
 const picked = (name) => +(document.querySelector(`input[name="${name}"]:checked`)?.value || 2);
 const MAP_LABEL = { 2: '2-player map', 4: '4-player map', 8: '8-player map' };
+const pickedStyle = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value || 'highlands';
+const landName = (st) => MAP_STYLES[st]?.name || MAP_STYLES.highlands.name;
 
 function showGames(list) {
   const el = $('games');
@@ -503,7 +506,7 @@ function showGames(list) {
     el.innerHTML = '<div class="empty">No open games right now. Create one below and it shows up here for everyone.</div>';
     return;
   }
-  el.innerHTML = list.map((g) => `<div class="game"><svg viewBox="0 0 200 200" aria-hidden="true">${miniMap(g.map)}</svg><div><b>${escapeHtml(g.name)}</b><small>Host ${escapeHtml(g.host)} · ${MAP_LABEL[g.map] || ''}</small></div>
+  el.innerHTML = list.map((g) => `<div class="game"><svg viewBox="0 0 200 200" aria-hidden="true">${miniMap(g.map)}</svg><div><b>${escapeHtml(g.name)}</b><small>Host ${escapeHtml(g.host)} · ${MAP_LABEL[g.map] || ''} · ${landName(g.style)}</small></div>
     <span class="count" title="Players in the game / places">${g.players} / ${g.players + g.open}</span>
     <button data-code="${escapeHtml(g.code)}" ${g.open ? '' : 'disabled'}>${g.open ? 'Join' : 'Full'}</button></div>`).join('');
   for (const b of el.querySelectorAll('button[data-code]')) b.onclick = () => conn.raw({ t: 'join', code: b.dataset.code, name: playerName() });
@@ -580,7 +583,7 @@ function showLobby(m) {
   const inGame = m.slots.filter((x) => x.k === 'human' || x.k === 'ai').length;
   const places = m.slots.filter((x) => x.k !== 'closed').length;
   $('lobby-info').textContent = `${inGame} of ${places} lords gathered · ${m.public ? 'open to all comers' : 'private, by invitation'}`;
-  $('lobby-mapname').textContent = MAP_LABEL[m.map].replace(/^./, (c) => c.toUpperCase());
+  $('lobby-mapname').textContent = `${landName(m.style)} · ${MAP_LABEL[m.map]}`;
   $('lobby-code').textContent = m.code;
   const me = m.slots[m.you];
   const pick = (i, k) => `<select data-slot="${i}" aria-label="Place ${i + 1}">${[['open', 'Wait for a player'], ['ai:easy', 'Computer – Easy'], ['ai:medium', 'Computer – Medium'], ['ai:hard', 'Computer – Hard'], ['closed', 'Closed']].map(([v, t]) => `<option value="${v}" ${v === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
@@ -642,6 +645,12 @@ function initMenu() {
   for (const r of document.querySelectorAll('input[name="level"]')) { if (r.value === savedLevel) r.checked = true; r.onchange = () => { store.set('roe-level', r.value); aiNote(); }; }
   const saved = store.get('roe-map');
   for (const r of document.querySelectorAll('input[name="map"], input[name="cmap"]')) if (r.value === saved) r.checked = true;
+  // and the land too
+  const savedStyle = store.get('roe-style');
+  for (const r of document.querySelectorAll('input[name="style"], input[name="cstyle"]')) {
+    if (r.value === savedStyle) r.checked = true;
+    r.addEventListener('change', () => store.set('roe-style', r.value));
+  }
   const aiNote = () => {
     const n = picked('map');
     const lv = { easy: 'an easy', medium: 'a medium', hard: 'a hard' }[pickedLevel()];
@@ -651,7 +660,7 @@ function initMenu() {
   for (const r of document.querySelectorAll('input[name="map"]')) r.onchange = () => { store.set('roe-map', r.value); aiNote(); };
   $('play-ai').onclick = () => {
     const n = picked('map');
-    conn = new LocalConnection(handlers, { name: playerName(), mapPlayers: n, computers: n - 1, level: pickedLevel() });
+    conn = new LocalConnection(handlers, { name: playerName(), mapPlayers: n, mapStyle: pickedStyle('style'), computers: n - 1, level: pickedLevel() });
     conn.start();
   };
   // single player or multiplayer: the right-hand side shows that mode's setup
@@ -673,7 +682,7 @@ function initMenu() {
   });
   $('create').onclick = () => {
     store.set('roe-map', String(picked('cmap')));
-    conn.raw({ t: 'create', name: playerName(), game: $('game-name').value.trim(), map: picked('cmap'), public: !$('game-private').checked });
+    conn.raw({ t: 'create', name: playerName(), game: $('game-name').value.trim(), map: picked('cmap'), style: pickedStyle('cstyle'), public: !$('game-private').checked });
   };
   $('browser-back').onclick = () => history.back();
   $('join').onclick = () => {

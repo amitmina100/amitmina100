@@ -10,10 +10,10 @@ const DELAY = SNAP_EVERY + 0.6; // ticks behind the newest snapshot that we draw
 const TURN = 11; // radians per second a unit can turn on screen
 
 export class World {
-  constructor({ seed, you, players, mapPlayers = 2 }) {
+  constructor({ seed, you, players, mapPlayers = 2, mapStyle = 'highlands' }) {
     this.seed = seed;
     this.you = you;
-    this.map = generateMap(seed, { players: mapPlayers });
+    this.map = generateMap(seed, { players: mapPlayers, style: mapStyle });
     this.homes = playerStarts(this.map, players.length);
     this.size = this.map.size;
     this.grid = new Uint8Array(this.size * this.size);

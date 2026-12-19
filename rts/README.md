@@ -100,8 +100,16 @@ started is listed live. Create a game (name, a 2-, 4- or 8-player map, public or
 and you wait in its staging room: one place per start on the map, which the host can leave open,
 close or give to a computer player. Players press Ready, chat, and the host starts. Every map is
 symmetric (a half turn for 2 players, quarter turns for 4, all eight symmetries of the square for
-8), so each start has the same land and resources; maps are 96, 136 and 192 tiles across.
-Games against the computer use the same map choice, with one computer per other start.
+8), so each start has the same land and resources. Games against the computer use the same map
+choice, with one computer per other start.
+
+Two lands to choose from, for any player count:
+- **Highlands**: rolling green country with a fishing lake beside every base and woods scattered
+  everywhere. 96, 136 and 192 tiles across.
+- **Steppe**: wide, open, dry grassland on gentle hills with no water (no docks or fishing), so
+  armies can go almost anywhere. Each base has three big woodlines; a few large forests stand out
+  on the plain, and the map edges and corners are wooded. Extra gold and stone further out.
+  120, 160 and 200 tiles across.
 
 ## Deploying online
 

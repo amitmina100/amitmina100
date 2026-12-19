@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Sim } from '../shared/sim.js';
-import { MAP_PLAYERS } from '../shared/map.js';
+import { MAP_PLAYERS, MAP_STYLES } from '../shared/map.js';
 import { TICK_RATE, SNAP_EVERY, PLAYER_COLORS, GAME_SPEED } from '../shared/defs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -99,7 +99,7 @@ const canStart = (room) => filled(room).length >= 2 && humans(room).every((s) =>
 
 function gameList() {
   return [...rooms.values()].filter((r) => r.public && !r.started).map((r) => ({
-    code: r.code, name: r.name, map: r.map,
+    code: r.code, name: r.name, map: r.map, style: r.style,
     host: r.slots.find((s) => s.ws === r.host)?.name || '',
     players: filled(r).length, open: r.slots.filter((s) => s.k === 'open').length,
   }));
@@ -126,7 +126,7 @@ function lobbyUpdate(room) {
   });
   for (const s of humans(room)) {
     send(s.ws, {
-      t: 'lobby', code: room.code, name: room.name, map: room.map, public: room.public,
+      t: 'lobby', code: room.code, name: room.name, map: room.map, style: room.style, public: room.public,
       you: room.slots.indexOf(s), host: s.ws === room.host, canStart: canStart(room), slots, chat: room.chat,
     });
   }
@@ -149,11 +149,11 @@ function startRoom(room) {
   let n = 0;
   for (const p of players) if (p.ai) p.name = `${players.filter((q) => q.ai).length > 1 ? `Computer ${++n}` : 'Computer'} (${LEVEL_NAME[p.level]})`;
   const seed = Math.floor(Math.random() * 1e9);
-  room.sim = new Sim({ seed, players, mapPlayers: room.map });
+  room.sim = new Sim({ seed, players, mapPlayers: room.map, mapStyle: room.style });
   room.clients = [];
   seats.forEach((s, pid) => { if (s.k === 'human') room.clients.push({ ws: s.ws, name: s.name, pid }); });
   const info = room.sim.players.map((p) => ({ name: p.name, color: p.color }));
-  room.clients.forEach((c) => send(c.ws, { t: 'start', seed, you: c.pid, mapPlayers: room.map, players: info }));
+  room.clients.forEach((c) => send(c.ws, { t: 'start', seed, you: c.pid, mapPlayers: room.map, mapStyle: room.style, players: info }));
   const first = JSON.stringify({ t: 'snap', s: room.sim.snapshot() });
   room.clients.forEach((c) => send(c.ws, first));
   room.timer = setInterval(() => {
@@ -169,7 +169,7 @@ function startRoom(room) {
     }
   }, 1000 / (TICK_RATE * GAME_SPEED));
   if (room.public) listChanged();
-  console.log(`room ${room.code} started on the ${room.map}-player map: ${players.map((p) => p.name).join(', ')}`);
+  console.log(`room ${room.code} started on the ${room.map}-player ${room.style} map: ${players.map((p) => p.name).join(', ')}`);
 }
 
 function leave(ws) {
@@ -211,8 +211,9 @@ wss.on('connection', (ws) => {
       case 'create': {
         if (room) leave(ws);
         const map = MAPS.includes(+m.map) ? +m.map : 2;
+        const style = MAP_STYLES[m.style] ? m.style : 'highlands';
         const r = {
-          code: makeCode(), name: clean(m.game, 32) || `${name}'s game`, map, public: m.public !== false,
+          code: makeCode(), name: clean(m.game, 32) || `${name}'s game`, map, style, public: m.public !== false,
           slots: Array.from({ length: map }, () => ({ k: 'open' })), chat: [], started: false, host: ws,
         };
         rooms.set(r.code, r);

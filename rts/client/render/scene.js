@@ -181,10 +181,12 @@ export class Scene3D {
       const slope = 1 - nrm.getY(i);
       // dry meadow in broad patches, mostly away from water
       let dry = clamp01((n1 - 0.5) * 2.2) * 0.75 * clamp01((sh - 3) / 5) + clamp01((n2 - 0.78) * 3) * 0.4;
+      // the steppe: dry grass almost everywhere, with green only in the hollows and under the woods
+      if (map.style === 'steppe') dry = clamp01(0.62 + (n1 - 0.5) * 0.9 + (n2 - 0.5) * 0.3 - clamp01((0.9 - h) * 0.8));
       // bare earth: trodden ground round each starting town centre, and the odd patch
       let sd = Infinity;
       for (const st of map.starts) sd = Math.min(sd, Math.hypot(x - st.x, z - st.z));
-      let dirt = clamp01((7.5 - sd) / 4) * (0.55 + n2 * 0.45) + clamp01((n2 - 0.86) * 4) * 0.35;
+      let dirt = clamp01((7.5 - sd) / 4) * (0.55 + n2 * 0.45) + clamp01((n2 - (map.style === 'steppe' ? 0.74 : 0.86)) * 4) * 0.35;
       const fo = forestAt(x, z);
       let forestW = clamp01((fo * 1.9 - 0.08) * (0.75 + n2 * 0.5));
       const rock = clamp01((slope - 0.05) * 6);

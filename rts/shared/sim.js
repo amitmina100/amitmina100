@@ -49,10 +49,11 @@ const VIL_WORK = new Set(['idle', 'gather', 'build', 'repair', 'hunt']);
 
 export class Sim {
   // mapPlayers: the map's layout, for 2, 4 or 8 players; the players fill its starts spread evenly
-  constructor({ seed, players, mapPlayers = 2 }) {
+  constructor({ seed, players, mapPlayers = 2, mapStyle = 'highlands' }) {
     this.seed = seed;
-    this.map = generateMap(seed, { players: mapPlayers });
+    this.map = generateMap(seed, { players: mapPlayers, style: mapStyle });
     this.mapPlayers = this.map.players;
+    this.mapStyle = this.map.style;
     const S = (this.size = this.map.size);
     this.grid = new Uint8Array(S * S);
     this.occ = new Int32Array(S * S);

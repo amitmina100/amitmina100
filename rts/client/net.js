@@ -8,18 +8,19 @@ import { TICK_RATE, SNAP_EVERY, GAME_SPEED } from '../shared/defs.js';
 
 export class LocalConnection {
   // solo: a test game with no opponent at all (nothing to win or lose, just build and try things)
-  constructor(handlers, { name = 'You', seed, solo = false, mapPlayers = 2, computers = 1, level = 'medium' } = {}) {
+  constructor(handlers, { name = 'You', seed, solo = false, mapPlayers = 2, mapStyle = 'highlands', computers = 1, level = 'medium' } = {}) {
     this.h = handlers;
     this.seed = seed ?? Math.floor(Math.random() * 1e9);
     this.mapPlayers = mapPlayers;
+    this.mapStyle = mapStyle;
     this.players = [{ name }];
     if (!solo) for (let i = 0; i < Math.max(1, Math.min(computers, mapPlayers - 1)); i++) this.players.push({ name: `${computers > 1 ? `Computer ${i + 1}` : 'Computer'} (${level[0].toUpperCase() + level.slice(1)})`, ai: true, level });
     this.paused = false;
     this.speed = GAME_SPEED;
   }
   start() {
-    this.sim = new Sim({ seed: this.seed, players: this.players, mapPlayers: this.mapPlayers });
-    this.h.onStart({ seed: this.seed, you: 0, mapPlayers: this.sim.mapPlayers, players: this.sim.players.map((p) => ({ name: p.name, color: p.color })) });
+    this.sim = new Sim({ seed: this.seed, players: this.players, mapPlayers: this.mapPlayers, mapStyle: this.mapStyle });
+    this.h.onStart({ seed: this.seed, you: 0, mapPlayers: this.sim.mapPlayers, mapStyle: this.sim.mapStyle, players: this.sim.players.map((p) => ({ name: p.name, color: p.color })) });
     this.h.onSnap(this.sim.snapshot());
     let last = performance.now(), acc = 0;
     const step = 1000 / TICK_RATE;

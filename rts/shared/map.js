@@ -52,6 +52,13 @@ function smoothstep(a, b, x) {
 // four quarter turns for 4, and all eight symmetries of the square for 8.
 export const MAP_PLAYERS = [2, 4, 8];
 export const MAP_SIZES = { 2: 96, 4: 136, 8: 192 };
+// Map types. Highlands: rolling green country with a fishing lake by every base and woods scattered
+// all over. Steppe: wide, open, dry grassland on low hills with no water; wood comes in big home
+// woodlines, a few large forests and wooded edges and corners, so armies can go almost anywhere.
+export const MAP_STYLES = {
+  highlands: { name: 'Highlands', sizes: MAP_SIZES },
+  steppe: { name: 'Steppe', sizes: { 2: 120, 4: 160, 8: 200 } },
+};
 const ID = (x, z) => [x, z];
 const OPS = {
   2: [ID, (x, z, M) => [M - x, M - z]],
@@ -60,11 +67,12 @@ const OPS = {
     (x, z, M) => [z, x], (x, z, M) => [M - z, M - x], (x, z, M) => [M - x, z], (x, z, M) => [x, M - z]],
 };
 
-export function generateMap(seed, { players = 2 } = {}) {
+export function generateMap(seed, { players = 2, style = 'highlands' } = {}) {
   const n = MAP_PLAYERS.includes(players) ? players : 2;
+  const st = MAP_STYLES[style] ? style : 'highlands';
   for (let attempt = 0; attempt < 40; attempt++) {
-    const m = tryGenerate((seed + attempt * 7919) >>> 0, MAP_SIZES[n], n);
-    if (m) { m.seed = seed; m.players = n; return m; }
+    const m = tryGenerate((seed + attempt * 7919) >>> 0, MAP_STYLES[st].sizes[n], n, st);
+    if (m) { m.seed = seed; m.players = n; m.style = st; return m; }
   }
   throw new Error('map generation failed');
 }
@@ -103,7 +111,8 @@ function heap() {
   };
 }
 
-function tryGenerate(seed, size, n) {
+function tryGenerate(seed, size, n, style = 'highlands') {
+  const steppe = style === 'steppe';
   const rnd = mulberry32(seed);
   const fbm = makeNoise(rnd);
   const ox1 = rnd() * 100, oz1 = rnd() * 100, ox2 = rnd() * 100, oz2 = rnd() * 100;
@@ -131,7 +140,8 @@ function tryGenerate(seed, size, n) {
   // Raw fields at vertex positions, averaged over the symmetries so every start gets the same land.
   const V = S + 1;
   const raw = (x, z) => {
-    const h = (fbm(x / 22 + ox1, z / 22 + oz1, 4) - 0.5) * 4.2 + 1.0;
+    // steppe: broader, gentler swells that never dip below the water line
+    const h = steppe ? (fbm(x / 30 + ox1, z / 30 + oz1, 4) - 0.5) * 3.4 + 1.25 : (fbm(x / 22 + ox1, z / 22 + oz1, 4) - 0.5) * 4.2 + 1.0;
     const lake = fbm(x / 15 + ox2, z / 15 + oz2, 3);
     return { h, lake };
   };
@@ -143,14 +153,14 @@ function tryGenerate(seed, size, n) {
   const la = toC + lside * (Math.PI / 2 + (lr() - 0.5) * 0.8), ld = 15 + lr() * 3, LR = 6.5;
   const clampL = (v) => Math.max(LR + 2, Math.min(S - LR - 2, v));
   const lake0 = { x: clampL(starts[0].x + Math.cos(la) * ld), z: clampL(starts[0].z + Math.sin(la) * ld) };
-  const lakes = orbit(lake0.x, lake0.z, S).map(([x, z]) => ({ x, z }));
+  const lakes = steppe ? [] : orbit(lake0.x, lake0.z, S).map(([x, z]) => ({ x, z }));
   const heights = new Float32Array(V * V);
   for (let z = 0; z < V; z++) {
     for (let x = 0; x < V; x++) {
       let h = 0, lake = 0;
       for (const f of ops) { const [px, pz] = f(x, z, S); const r = raw(px, pz); h += r.h; lake += r.lake; }
       h /= ops.length; lake /= ops.length;
-      if (lake > 0.655) h -= (lake - 0.655) * 24;
+      if (lake > 0.655 && !steppe) h -= (lake - 0.655) * 24;
       // flat, dry land around each start
       let d = Infinity;
       for (const s of starts) d = Math.min(d, Math.hypot(x - s.x, z - s.z));
@@ -163,6 +173,7 @@ function tryGenerate(seed, size, n) {
       // keep the map edge as land
       const edge = Math.min(x, z, S - x, S - z);
       if (edge < 3) h = Math.max(h, 0.4);
+      if (steppe) h = Math.max(h, 0.45); // dry land everywhere
       heights[z * V + x] = h;
     }
   }
@@ -283,9 +294,19 @@ function tryGenerate(seed, size, n) {
   tryCluster('berry', jit(0.6), 6.5 + rnd() * 2.5, 6, 5, 0.2);
   tryCluster('gold', 1.9 + jit(0.6), 8 + rnd() * 3, 7, 6, 0.2);
   tryCluster('stone', 3.2 + jit(0.6), 9 + rnd() * 3, 5, 6, 0.2);
-  tryCluster('tree', 4.4 + jit(0.5), 10 + rnd() * 3, 45, 7, 0.6);
-  tryCluster('tree', 1.0 + jit(0.6), 12 + rnd() * 3, 25, 8, 0.6);
-  tryCluster('gold', anyway(), 17 + rnd() * 5, 4, 10, 0.2);
+  if (steppe) {
+    // three home woodlines: a big one close by, a second across the base and a third further out
+    tryCluster('tree', 4.4 + jit(0.4), 11 + rnd() * 2, 75, 8, 0.75);
+    tryCluster('tree', 0.9 + jit(0.5), 12 + rnd() * 3, 55, 8, 0.75);
+    tryCluster('tree', 2.6 + jit(0.6), 17 + rnd() * 3, 40, 10, 0.7);
+    tryCluster('gold', anyway(), 18 + rnd() * 5, 5, 12, 0.2);
+    tryCluster('gold', anyway(), 24 + rnd() * 6, 4, 14, 0.2);
+    tryCluster('stone', anyway(), 22 + rnd() * 6, 4, 14, 0.2);
+  } else {
+    tryCluster('tree', 4.4 + jit(0.5), 10 + rnd() * 3, 45, 7, 0.6);
+    tryCluster('tree', 1.0 + jit(0.6), 12 + rnd() * 3, 25, 8, 0.6);
+    tryCluster('gold', anyway(), 17 + rnd() * 5, 4, 10, 0.2);
+  }
 
   // Animals, copied to every start like everything else. AoE2-style: 4 sheep at home, more sheep
   // further out for the scout to find, two boars and a small deer herd.
@@ -332,7 +353,7 @@ function tryGenerate(seed, size, n) {
     for (const [px, pz] of pts) { used[pz * S + px] = 1; resources.push({ type: 'fish', tx: px, tz: pz }); }
     return true;
   };
-  {
+  if (!steppe) {
     const cx = Math.floor(lake0.x), cz = Math.floor(lake0.z);
     const cands = [];
     for (let dz = -6; dz <= 6; dz++) for (let dx = -6; dx <= 6; dx++) cands.push([cx + dx, cz + dz, Math.hypot(dx - 0.5, dz - 0.5)]);
@@ -350,18 +371,27 @@ function tryGenerate(seed, size, n) {
   cluster('gold', c - 4, c + 6, 4, 0, 0.2);
   cluster('stone', c + 6, c + 3, 4, 0, 0.2);
 
-  // Forests spread over the rest of the map.
+  // Forests spread over the rest of the map. Steppe: a few big forests well away from the bases,
+  // and woods along the edges and in the corners, leaving the middle open.
   for (let z = 1; z < S - 1; z++) {
     for (let x = 1; x < S - 1; x++) {
-      if (used[z * S + x] || startDist(x, z) <= 14) continue;
+      if (used[z * S + x] || startDist(x, z) <= (steppe ? 20 : 14)) continue;
       let f = 0;
-      for (const fo of ops) { const [px, pz] = fo(x, z, S - 1); f += fbm(px / 9 + 50, pz / 9 + 50, 3); }
-      if (f / ops.length > 0.62) place('tree', x, z);
+      for (const fo of ops) { const [px, pz] = fo(x, z, S - 1); f += steppe ? fbm(px / 15 + 50, pz / 15 + 50, 3) : fbm(px / 9 + 50, pz / 9 + 50, 3); }
+      f /= ops.length;
+      if (steppe) {
+        const edge = Math.min(x, z, S - 1 - x, S - 1 - z);
+        const corner = Math.min(Math.hypot(x, z), Math.hypot(S - 1 - x, z), Math.hypot(x, S - 1 - z), Math.hypot(S - 1 - x, S - 1 - z));
+        // woods thicken towards the rim and into the corners, ragged with the noise, with gaps
+        const edgy = edge < 10 ? (10 - edge) * 0.032 : 0;
+        const nook = corner < 22 ? (22 - corner) * 0.012 : 0;
+        if (f > 0.67 - edgy - nook) place('tree', x, z);
+      } else if (f > 0.62) place('tree', x, z);
     }
   }
   // A few lone trees for scenery, only out in the open where they block nothing.
   const blockedAt = (x, z) => x < 0 || z < 0 || x >= S || z >= S || tiles[z * S + x] || used[z * S + x];
-  for (let i = 0, k = 0; i < 400 && k < 14; i++) {
+  for (let i = 0, k = 0; i < 400 && k < (steppe ? 10 : 14); i++) {
     const x = 2 + Math.floor(rnd() * (S - 4)), z = 2 + Math.floor(rnd() * (S - 4));
     if (startDist(x, z) <= 10) continue;
     let clear = true;
@@ -462,7 +492,7 @@ function tryGenerate(seed, size, n) {
   const variety = new Float32Array(S * S);
   for (let i = 0; i < S * S; i++) variety[i] = rnd();
 
-  return { size: S, heights, tiles, resources, animals, starts, variety, heightAt, lakes };
+  return { size: S, heights, tiles, resources, animals, starts, variety, heightAt, lakes, style };
 }
 
 // Is there a route from the first start to every other one that keeps at least `w` tiles away from blocked tiles?
