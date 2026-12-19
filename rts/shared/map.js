@@ -55,9 +55,18 @@ export const MAP_SIZES = { 2: 96, 4: 136, 8: 192 };
 // Map types. Highlands: rolling green country with a fishing lake by every base and woods scattered
 // all over. Steppe: wide, open, dry grassland on low hills with no water; wood comes in big home
 // woodlines, a few large forests and wooded edges and corners, so armies can go almost anywhere.
+// Each is a mix of traits: terrain (rolling or gentle), water (lakes, a river, none), forest (scattered,
+// open, dense), the home woodlines (small or big), the ground colour, and a gold basin in the middle.
+// Riverlands: a broad winding river splits the map, crossed at shallow fords. Deepwood: forest
+// everywhere but for clearings round the bases and wide cut roads. Gold Basin: open dry plains
+// round a great gold field in the middle, ringed by woods that open towards every base.
+const BIG = { 2: 120, 4: 160, 8: 200 };
 export const MAP_STYLES = {
-  highlands: { name: 'Highlands', sizes: MAP_SIZES },
-  steppe: { name: 'Steppe', sizes: { 2: 120, 4: 160, 8: 200 } },
+  highlands: { name: 'Highlands', sizes: MAP_SIZES, terrain: 'rolling', water: 'lakes', forest: 'scatter', home: 'small', ground: 'green' },
+  steppe: { name: 'Steppe', sizes: BIG, terrain: 'gentle', water: 'none', forest: 'open', home: 'big', ground: 'dry' },
+  riverlands: { name: 'Riverlands', sizes: BIG, terrain: 'gentle', water: 'river', forest: 'open', home: 'big', ground: 'green' },
+  deepwood: { name: 'Deepwood', sizes: { 2: 104, 4: 144, 8: 184 }, terrain: 'rolling', water: 'none', forest: 'dense', home: 'small', ground: 'green' },
+  goldbasin: { name: 'Gold Basin', sizes: BIG, terrain: 'gentle', water: 'none', forest: 'open', home: 'big', ground: 'dry', basin: true },
 };
 const ID = (x, z) => [x, z];
 const OPS = {
@@ -112,7 +121,9 @@ function heap() {
 }
 
 function tryGenerate(seed, size, n, style = 'highlands') {
-  const steppe = style === 'steppe';
+  const T = MAP_STYLES[style];
+  const gentle = T.terrain === 'gentle', lakesOn = T.water === 'lakes', river = T.water === 'river';
+  const openWoods = T.forest === 'open', dense = T.forest === 'dense', bigHome = T.home === 'big';
   const rnd = mulberry32(seed);
   const fbm = makeNoise(rnd);
   const ox1 = rnd() * 100, oz1 = rnd() * 100, ox2 = rnd() * 100, oz2 = rnd() * 100;
@@ -140,10 +151,11 @@ function tryGenerate(seed, size, n, style = 'highlands') {
   // Raw fields at vertex positions, averaged over the symmetries so every start gets the same land.
   const V = S + 1;
   const raw = (x, z) => {
-    // steppe: broader, gentler swells that never dip below the water line
-    const h = steppe ? (fbm(x / 30 + ox1, z / 30 + oz1, 4) - 0.5) * 3.4 + 1.25 : (fbm(x / 22 + ox1, z / 22 + oz1, 4) - 0.5) * 4.2 + 1.0;
+    // gentle: broader, softer swells
+    const h = gentle ? (fbm(x / 30 + ox1, z / 30 + oz1, 4) - 0.5) * 3.4 + 1.25 : (fbm(x / 22 + ox1, z / 22 + oz1, 4) - 0.5) * 4.2 + 1.0;
     const lake = fbm(x / 15 + ox2, z / 15 + oz2, 3);
-    return { h, lake };
+    const wob = river ? fbm(x / 20 + oz2, z / 20 + ox2, 3) : 0.5; // the river's meander
+    return { h, lake, wob };
   };
   // A fishing lake beside each base, off to one side of the way to the centre, so every map has
   // water for a Dock. Its own random stream keeps the rest of the map unchanged.
@@ -153,14 +165,30 @@ function tryGenerate(seed, size, n, style = 'highlands') {
   const la = toC + lside * (Math.PI / 2 + (lr() - 0.5) * 0.8), ld = 15 + lr() * 3, LR = 6.5;
   const clampL = (v) => Math.max(LR + 2, Math.min(S - LR - 2, v));
   const lake0 = { x: clampL(starts[0].x + Math.cos(la) * ld), z: clampL(starts[0].z + Math.sin(la) * ld) };
-  const lakes = steppe ? [] : orbit(lake0.x, lake0.z, S).map(([x, z]) => ({ x, z }));
+  const lakes = lakesOn ? orbit(lake0.x, lake0.z, S).map(([x, z]) => ({ x, z })) : [];
+  // the river: across the map between the two bases for 2 players, a cross through the middle for
+  // more, with shallow fords out along each arm
+  // It winds by an odd curve g (g(-t) = -g(t), a sum of sines), which is what keeps it the same for
+  // every player under the map's turns; mirrored 8-player maps keep their rivers straight.
+  const wr = mulberry32((seed ^ 0x2c1b3c6d) >>> 0);
+  const waves = n === 8 ? [] : [0, 1, 2].map((i) => [(2.2 + wr() * 2) / (i + 1), (Math.PI * 2 / S) * (1.2 + i * 1.3 + wr() * 0.8)]);
+  const g = (t) => waves.reduce((acc, [A, k]) => acc + A * Math.sin(k * t), 0);
+  const riverDist = (x, z) => {
+    const u = x - c, v = z - c;
+    if (n === 2) return Math.abs((u + v) / Math.SQRT2 - g((u - v) / Math.SQRT2));
+    return Math.min(Math.abs(u - g(v)), Math.abs(v + g(u)));
+  };
+  // fords: points on the river at set distances along it (copied by the symmetries)
+  const onRiver = (t) => (n === 2 ? [c + (g(t) + t) / Math.SQRT2, c + (g(t) - t) / Math.SQRT2] : [c + g(t), c + t]);
+  const fords = !river ? [] : (n === 2 ? [0, S * 0.28, -S * 0.28] : [S * 0.2, S * 0.38]).flatMap((t) => orbit(...onRiver(t), S));
+  const RW = 3.2, FR = 6.5;
   const heights = new Float32Array(V * V);
   for (let z = 0; z < V; z++) {
     for (let x = 0; x < V; x++) {
-      let h = 0, lake = 0;
-      for (const f of ops) { const [px, pz] = f(x, z, S); const r = raw(px, pz); h += r.h; lake += r.lake; }
-      h /= ops.length; lake /= ops.length;
-      if (lake > 0.655 && !steppe) h -= (lake - 0.655) * 24;
+      let h = 0, lake = 0, wob = 0;
+      for (const f of ops) { const [px, pz] = f(x, z, S); const r = raw(px, pz); h += r.h; lake += r.lake; wob += r.wob; }
+      h /= ops.length; lake /= ops.length; wob /= ops.length;
+      if (lake > 0.655 && lakesOn) h -= (lake - 0.655) * 24;
       // flat, dry land around each start
       let d = Infinity;
       for (const s of starts) d = Math.min(d, Math.hypot(x - s.x, z - s.z));
@@ -173,7 +201,16 @@ function tryGenerate(seed, size, n, style = 'highlands') {
       // keep the map edge as land
       const edge = Math.min(x, z, S - x, S - z);
       if (edge < 3) h = Math.max(h, 0.4);
-      if (steppe) h = Math.max(h, 0.45); // dry land everywhere
+      if (!lakesOn) h = Math.max(h, 0.45); // dry land everywhere (but for the river)
+      if (river) {
+        const d = riverDist(x, z) + (wob - 0.5) * 3; // a little uneven in width
+        const k = smoothstep(RW * 0.5, RW + 1.8, Math.abs(d));
+        h = h * k + -1.1 * (1 - k);
+        for (const F of fords) {
+          const df = Math.hypot(x - F[0], z - F[1]);
+          if (df < FR) { const kf = smoothstep(FR - 2.2, FR, df); h = Math.max(h, 0.28 * (1 - kf) + h * kf); }
+        }
+      }
       heights[z * V + x] = h;
     }
   }
@@ -294,7 +331,7 @@ function tryGenerate(seed, size, n, style = 'highlands') {
   tryCluster('berry', jit(0.6), 6.5 + rnd() * 2.5, 6, 5, 0.2);
   tryCluster('gold', 1.9 + jit(0.6), 8 + rnd() * 3, 7, 6, 0.2);
   tryCluster('stone', 3.2 + jit(0.6), 9 + rnd() * 3, 5, 6, 0.2);
-  if (steppe) {
+  if (bigHome) {
     // three home woodlines: a big one close by, a second across the base and a third further out
     tryCluster('tree', 4.4 + jit(0.4), 11 + rnd() * 2, 75, 8, 0.75);
     tryCluster('tree', 0.9 + jit(0.5), 12 + rnd() * 3, 55, 8, 0.75);
@@ -353,7 +390,7 @@ function tryGenerate(seed, size, n, style = 'highlands') {
     for (const [px, pz] of pts) { used[pz * S + px] = 1; resources.push({ type: 'fish', tx: px, tz: pz }); }
     return true;
   };
-  if (!steppe) {
+  if (lakesOn) {
     const cx = Math.floor(lake0.x), cz = Math.floor(lake0.z);
     const cands = [];
     for (let dz = -6; dz <= 6; dz++) for (let dx = -6; dx <= 6; dx++) cands.push([cx + dx, cz + dz, Math.hypot(dx - 0.5, dz - 0.5)]);
@@ -366,20 +403,50 @@ function tryGenerate(seed, size, n, style = 'highlands') {
       if (fishOk(x, z) && rnd() < 0.04 && extra < 8 && placeFish(x, z)) extra++;
     }
   }
+  if (river) {
+    // shoals strung along the river, so a dock on its bank has fishing too
+    let k = 0;
+    for (let z = 1; z < S - 1; z++) for (let x = 1; x < S - 1; x++) {
+      if (startDist(x, z) > 18 && fishOk(x, z) && rnd() < 0.06 && k < (n === 2 ? 8 : 5) && placeFish(x, z)) k++;
+    }
+  }
 
   // Contested resources in the middle (one pile per start's share of it).
-  cluster('gold', c - 4, c + 6, 4, 0, 0.2);
-  cluster('stone', c + 6, c + 3, 4, 0, 0.2);
+  if (T.basin) {
+    // the gold basin: a great field of gold in the middle, in a chequer so every pile can be mined
+    // (every other tile counting out from the middle, which every turn and mirror keeps the same)
+    const M = S - 1;
+    for (let z = Math.floor(c - 7); z <= c + 7; z++) for (let x = Math.floor(c - 7); x <= c + 7; x++) {
+      const d = Math.hypot(x + 0.5 - c, z + 0.5 - c);
+      if (d < 6 && Math.floor(Math.abs(x - M / 2)) % 2 === 0 && Math.floor(Math.abs(z - M / 2)) % 2 === 0) place('gold', x, z);
+    }
+    cluster('stone', c + 9, c + 2, 4, 0, 0.2);
+  } else if (!river || n === 2) {
+    cluster('gold', c - 4, c + 6, 4, 0, 0.2);
+    cluster('stone', c + 6, c + 3, 4, 0, 0.2);
+  } else {
+    // the middle is where the rivers meet: the contested mines sit on the banks instead
+    cluster('gold', c - 9, c - 9, 4, 0, 0.2);
+    cluster('stone', c + 9, c - 9, 4, 0, 0.2);
+  }
 
   // Forests spread over the rest of the map. Steppe: a few big forests well away from the bases,
   // and woods along the edges and in the corners, leaving the middle open.
   for (let z = 1; z < S - 1; z++) {
     for (let x = 1; x < S - 1; x++) {
-      if (used[z * S + x] || startDist(x, z) <= (steppe ? 20 : 14)) continue;
+      if (used[z * S + x] || startDist(x, z) <= (openWoods ? 20 : dense ? 15 : 14)) continue;
       let f = 0;
-      for (const fo of ops) { const [px, pz] = fo(x, z, S - 1); f += steppe ? fbm(px / 15 + 50, pz / 15 + 50, 3) : fbm(px / 9 + 50, pz / 9 + 50, 3); }
+      for (const fo of ops) { const [px, pz] = fo(x, z, S - 1); f += openWoods ? fbm(px / 15 + 50, pz / 15 + 50, 3) : fbm(px / 9 + 50, pz / 9 + 50, 3); }
       f /= ops.length;
-      if (steppe) {
+      if (dense) {
+        // deepwood: trees nearly everywhere, with the odd glade
+        if (f > 0.4) place('tree', x, z);
+      } else if (T.basin && Math.abs(Math.hypot(x + 0.5 - c, z + 0.5 - c) - 13 - (f - 0.5) * 6) < 2.2) {
+        // the ring of woods round the basin, open towards each base
+        const a = Math.atan2(z + 0.5 - c, x + 0.5 - c);
+        const gap = starts.some((st) => { let da = Math.abs(a - Math.atan2(st.z - c, st.x - c)); if (da > Math.PI) da = 2 * Math.PI - da; return da < 0.33; });
+        if (!gap) place('tree', x, z);
+      } else if (openWoods) {
         const edge = Math.min(x, z, S - 1 - x, S - 1 - z);
         const corner = Math.min(Math.hypot(x, z), Math.hypot(S - 1 - x, z), Math.hypot(x, S - 1 - z), Math.hypot(S - 1 - x, S - 1 - z));
         // woods thicken towards the rim and into the corners, ragged with the noise, with gaps
@@ -391,7 +458,7 @@ function tryGenerate(seed, size, n, style = 'highlands') {
   }
   // A few lone trees for scenery, only out in the open where they block nothing.
   const blockedAt = (x, z) => x < 0 || z < 0 || x >= S || z >= S || tiles[z * S + x] || used[z * S + x];
-  for (let i = 0, k = 0; i < 400 && k < (steppe ? 10 : 14); i++) {
+  for (let i = 0, k = 0; i < 400 && k < (openWoods ? 10 : dense ? 0 : 14); i++) {
     const x = 2 + Math.floor(rnd() * (S - 4)), z = 2 + Math.floor(rnd() * (S - 4));
     if (startDist(x, z) <= 10) continue;
     let clear = true;
@@ -440,7 +507,7 @@ function tryGenerate(seed, size, n, style = 'highlands') {
           if (nx < 1 || nz < 1 || nx >= S - 1 || nz >= S - 1) continue;
           const j = nz * S + nx;
           if (tiles[j]) continue;
-          const cost = 1 + (isTree[j] ? 4 : used[j] ? 30 : 0) + wet[j] * 2;
+          const cost = 1 + (isTree[j] ? (T.basin ? 25 : 4) : used[j] ? 30 : 0) + wet[j] * 2; // round the basin's ring, not through it
           if (g[cur] + cost < g[j]) {
             g[j] = g[cur] + cost; from[j] = cur;
             open.push(g[j] + Math.abs(nx - bx) + Math.abs(nz - bz), j);
@@ -460,8 +527,10 @@ function tryGenerate(seed, size, n, style = 'highlands') {
   for (const [to, via] of roads) {
     for (const i of route(to, via)) {
       const px = i % S, pz = (i / S) | 0;
-      for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
-        if (dx * dx + dz * dz > 10) continue;
+      // deepwood cuts its roads wider: they are the only way through
+      const rb = dense ? 4 : 3, rr = dense ? 18 : 10;
+      for (let dz = -rb; dz <= rb; dz++) for (let dx = -rb; dx <= rb; dx++) {
+        if (dx * dx + dz * dz > rr) continue;
         for (const [x, z] of orbit(px + dx, pz + dz, S - 1)) {
           if (x >= 0 && z >= 0 && x < S && z < S && isTree[z * S + x] && startDist(x, z) > 15) isTree[z * S + x] = 2;
         }
@@ -481,7 +550,7 @@ function tryGenerate(seed, size, n, style = 'highlands') {
     if (r.type === 'tree' && isTree[r.tz * S + r.tx] === 2) { resources.splice(i, 1); used[r.tz * S + r.tx] = 0; }
   }
   // Water must leave a broad way between the bases too, or this map is rejected.
-  if (!wideLandRoute(tiles, S, starts, 4)) return null;
+  if (!wideLandRoute(tiles, S, starts, river ? 2 : 4)) return null; // a ford is a narrower way, but a way
 
   // Final check: trees, mines and water together must leave a route at least 5 tiles wide.
   const blockedAll = tiles.slice();
@@ -492,7 +561,7 @@ function tryGenerate(seed, size, n, style = 'highlands') {
   const variety = new Float32Array(S * S);
   for (let i = 0; i < S * S; i++) variety[i] = rnd();
 
-  return { size: S, heights, tiles, resources, animals, starts, variety, heightAt, lakes, style };
+  return { size: S, heights, tiles, resources, animals, starts, variety, heightAt, lakes, style, ground: T.ground };
 }
 
 // Is there a route from the first start to every other one that keeps at least `w` tiles away from blocked tiles?

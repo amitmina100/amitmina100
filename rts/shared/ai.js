@@ -536,6 +536,7 @@ export class AI {
   buildDock(vils) {
     const s = this.sim;
     if (!vils.length || !canAfford(s.players[this.pid].res, BUILDINGS.dock.cost)) return false;
+    if (s.tickN < (this.noDockUntil || 0)) return false; // no water near home last time we looked
     let spot = null, bd = 26;
     const hx = Math.floor(this.home.x), hz = Math.floor(this.home.z);
     for (let z = hz - 26; z <= hz + 26; z++)
@@ -543,7 +544,7 @@ export class AI {
         const d = Math.hypot(x + 1.5 - this.home.x, z + 1.5 - this.home.z);
         if (d < bd && s.canPlace('dock', x, z)) { bd = d; spot = [x, z]; }
       }
-    if (!spot) return false;
+    if (!spot) { this.noDockUntil = s.tickN + 1200; return false; }
     let builder = null, best = Infinity;
     for (const v of vils) {
       const d = Math.hypot(v.x - spot[0], v.z - spot[1]) + (v.order.type === 'build' ? 100 : v.order.type === 'idle' ? -30 : 0);

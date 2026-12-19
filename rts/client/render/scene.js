@@ -182,11 +182,11 @@ export class Scene3D {
       // dry meadow in broad patches, mostly away from water
       let dry = clamp01((n1 - 0.5) * 2.2) * 0.75 * clamp01((sh - 3) / 5) + clamp01((n2 - 0.78) * 3) * 0.4;
       // the steppe: dry grass almost everywhere, with green only in the hollows and under the woods
-      if (map.style === 'steppe') dry = clamp01(0.62 + (n1 - 0.5) * 0.9 + (n2 - 0.5) * 0.3 - clamp01((0.9 - h) * 0.8));
+      if (map.ground === 'dry') dry = clamp01(0.62 + (n1 - 0.5) * 0.9 + (n2 - 0.5) * 0.3 - clamp01((0.9 - h) * 0.8));
       // bare earth: trodden ground round each starting town centre, and the odd patch
       let sd = Infinity;
       for (const st of map.starts) sd = Math.min(sd, Math.hypot(x - st.x, z - st.z));
-      let dirt = clamp01((7.5 - sd) / 4) * (0.55 + n2 * 0.45) + clamp01((n2 - (map.style === 'steppe' ? 0.74 : 0.86)) * 4) * 0.35;
+      let dirt = clamp01((7.5 - sd) / 4) * (0.55 + n2 * 0.45) + clamp01((n2 - (map.ground === 'dry' ? 0.74 : 0.86)) * 4) * 0.35;
       const fo = forestAt(x, z);
       let forestW = clamp01((fo * 1.9 - 0.08) * (0.75 + n2 * 0.5));
       const rock = clamp01((slope - 0.05) * 6);
@@ -484,6 +484,7 @@ export class TreeField {
     const mk = (geo, m, n) => {
       const im = new THREE.InstancedMesh(geo, m, n);
       im.count = 0; im.castShadow = true; im.receiveShadow = true;
+      im.frustumCulled = false; // the trees are culled one by one in flush()
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       s3d.scene.add(im);
       return im;
@@ -493,7 +494,11 @@ export class TreeField {
     this.stumps = mk(stumpGeo, applyFog(new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 0.95 })), max);
     this.stumps.castShadow = false;
     this.all = [...this.meshes.pine, ...this.meshes.leaf, this.stumps];
-    this.slots = new Map(); // id -> { mesh, i, x, y, z, sc, rot }
+    this.slots = new Map(); // id -> { mesh, x, y, z, sc, rot, mat (16 floats), col, vi (index while drawn, else -1) }
+    this.frustum = new THREE.Frustum();
+    this.pm = new THREE.Matrix4();
+    this.sphere = new THREE.Sphere(new THREE.Vector3(), 1);
+    this.lastCam = '';
     this.m = new THREE.Matrix4();
     this.q = new THREE.Quaternion();
     this.up = new THREE.Vector3(0, 1, 0);
@@ -512,20 +517,16 @@ export class TreeField {
     const rot = v * 40;
     this.q.setFromAxisAngle(this.up, rot);
     this.m.compose(new THREE.Vector3(x, y, z), this.q, new THREE.Vector3(sc, sc * (0.92 + ((v * 3.3) % 1) * 0.2), sc));
-    const i = mesh.count++;
-    mesh.setMatrixAt(i, this.m);
     const tints = this.tints[kind];
     const col = new THREE.Color(tints[Math.floor(((v * 5.9) % 1) * tints.length)]);
     col.multiplyScalar(0.88 + ((v * 5.3) % 1) * 0.24);
-    mesh.setColorAt(i, col);
-    this.slots.set(e.id, { mesh, i, x, y, z, sc, rot });
+    this.slots.set(e.id, { mesh, x, y, z, sc, rot, mat: this.m.elements.slice(), col, vi: -1 });
     this.dirty = true;
   }
 
   remove(e) {
     const s = this.slots.get(e.id);
     if (!s) return;
-    s.mesh.setMatrixAt(s.i, this.zero);
     const si = this.stumps.count++;
     this.m.compose(new THREE.Vector3(s.x, s.y, s.z), this.q.identity(), new THREE.Vector3(s.sc, s.sc, s.sc));
     this.stumps.setMatrixAt(si, this.m);
@@ -540,17 +541,36 @@ export class TreeField {
     const a = Math.sin(t * 25) * 0.035;
     this.q.setFromEuler(new THREE.Euler(a, s.rot, a * 0.6));
     this.m.compose(new THREE.Vector3(s.x, s.y, s.z), this.q, new THREE.Vector3(s.sc, s.sc, s.sc));
-    s.mesh.setMatrixAt(s.i, this.m);
-    this.dirty = true;
+    if (s.vi >= 0) { s.mesh.setMatrixAt(s.vi, this.m); s.mesh.instanceMatrix.needsUpdate = true; }
   }
 
+  // Only the trees in (or just outside) the camera's view go to the GPU: a big forest map has many
+  // thousands, and every one drawn costs the same whether it is on screen or not. Rebuilt when the
+  // camera moves or trees come and go.
   flush() {
-    if (!this.dirty) return;
+    const cam = this.s3d.camera;
+    const key = cam.matrixWorld.elements.map((v) => v.toFixed(2)).join() + cam.aspect.toFixed(3);
+    if (!this.dirty && key === this.lastCam) return;
     this.dirty = false;
+    this.lastCam = key;
+    this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.pm);
+    for (const list of Object.values(this.meshes)) for (const im of list) im.count = 0;
+    const sp = this.sphere;
+    sp.radius = 3.5; // a margin, so the shadows of trees just off screen still fall
+    for (const s of this.slots.values()) {
+      sp.center.set(s.x, s.y + 0.8, s.z);
+      if (!this.frustum.intersectsSphere(sp)) { s.vi = -1; continue; }
+      const im = s.mesh;
+      if (im.count >= im.instanceMatrix.count) { s.vi = -1; continue; } // full (only when zoomed right out)
+      const i = im.count++;
+      s.vi = i;
+      im.instanceMatrix.array.set(s.mat, i * 16);
+      im.setColorAt(i, s.col);
+    }
     for (const im of this.all) {
       im.instanceMatrix.needsUpdate = true;
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      im.computeBoundingSphere();
     }
   }
 }

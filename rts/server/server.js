@@ -70,7 +70,9 @@ const server = http.createServer(async (req, res) => {
   res.end(req.method === 'HEAD' ? undefined : body);
 });
 
-const wss = new WebSocketServer({ server, path: '/ws' });
+// big messages (the first snapshot lists every tree: about 1 MB on a large forest map) are
+// compressed; the small per-tick updates are not, to spare the CPU
+const wss = new WebSocketServer({ server, path: '/ws', perMessageDeflate: { threshold: 16 * 1024 } });
 
 // ---------- lobby ----------
 // A room is a game being set up or played. It has one slot per start on its map (2, 4 or 8); each

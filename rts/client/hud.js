@@ -463,7 +463,7 @@ export class HUD {
     for (let tz = 0; tz < S; tz++) for (let tx = 0; tx < S; tx++) {
       const i = tz * S + tx;
       const h = map.heightAt(tx + 0.5, tz + 0.5);
-      let col = map.tiles[i] ? [40, 92, 130] : map.style === 'steppe' ? [138 + h * 12, 124 + h * 10, 62] : [72 + h * 8, 118 + h * 10, 52];
+      let col = map.tiles[i] ? [40, 92, 130] : map.ground === 'dry' ? [138 + h * 12, 124 + h * 10, 62] : [72 + h * 8, 118 + h * 10, 52];
       if (!map.tiles[i] && h < 0.45) col = [190, 175, 125];
       const o = this.mmIndex(tx, tz, S) * 4;
       img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;

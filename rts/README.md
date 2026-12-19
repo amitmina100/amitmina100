@@ -103,13 +103,21 @@ symmetric (a half turn for 2 players, quarter turns for 4, all eight symmetries 
 8), so each start has the same land and resources. Games against the computer use the same map
 choice, with one computer per other start.
 
-Two lands to choose from, for any player count:
+Five lands to choose from, for any player count:
 - **Highlands**: rolling green country with a fishing lake beside every base and woods scattered
   everywhere. 96, 136 and 192 tiles across.
 - **Steppe**: wide, open, dry grassland on gentle hills with no water (no docks or fishing), so
   armies can go almost anywhere. Each base has three big woodlines; a few large forests stand out
   on the plain, and the map edges and corners are wooded. Extra gold and stone further out.
   120, 160 and 200 tiles across.
+- **Riverlands**: green country split by a broad winding river (between the two bases, or a cross
+  through the middle with 4 or 8 players), crossed at sandy fords, so armies fight over the
+  crossings. Fish in the river. 120, 160 and 200 tiles.
+- **Deepwood**: forest nearly everywhere, with clearings round the bases, small glades round the
+  mines and wide roads cut between the bases. Endless wood; fights funnel into the roads.
+  104, 144 and 184 tiles.
+- **Gold Basin**: open dry plains like the Steppe round a great field of gold in the middle,
+  ringed by woods that open towards every base. 120, 160 and 200 tiles.
 
 ## Deploying online
 
