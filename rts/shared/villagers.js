@@ -577,7 +577,7 @@ export class VillagerEngine {
     u.path = null; u.stuck = 0; u.anim = 'g'; u.vstate = 'work'; u.vanchor = true;
     u.angle = Math.atan2(t.x - u.x, t.z - u.z);
     u.carry = o.res;
-    let amt = s.gatherRate(u, o.res, o.farm, t.type === 'carcass') * DT;
+    let amt = s.gatherRate(u, o.res, o.farm, t.type === 'carcass' ? (t.an === 'sheep' ? 'sheep' : 'hunt') : false) * DT;
     if (t.type === 'carcass') { t.lastG = s.tickN; o.hunt = true; }
     if (t.kind === 'resource') {
       amt = Math.min(amt, t.amount);

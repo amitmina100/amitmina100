@@ -155,8 +155,8 @@ Object.assign(UNITS, {
   },
   boar: {
     name: 'Wild Boar', icon: '🐗', hp: 60, speed: 2.2, atk: 3, range: 0.4, cd: 2, armor: [0, 0], los: 4, radius: 0.36,
-    cost: {}, time: 0, cls: ['animal'], animal: 'boar', food: 500,
-    desc: 'Fights back when hunted. Hunt it with several villagers, or lure it to your Town Center. 500 food.',
+    cost: {}, time: 0, cls: ['animal'], animal: 'boar', food: 340,
+    desc: 'Fights back when hunted. Hunt it with several villagers, or lure it to your Town Center. 340 food.',
   },
   deer: {
     name: 'Deer', icon: '🦌', hp: 5, speed: 2.6, atk: 0, range: 0, cd: 2, armor: [0, 0], los: 4, radius: 0.3,
@@ -296,10 +296,13 @@ export const RESOURCES = {
   gold: { name: 'Gold Mine', icon: '<span class="gold-ic">🪙</span>', res: 'gold', amount: 800 },
   stone: { name: 'Stone Mine', icon: '🪨', res: 'stone', amount: 350 },
   carcass: { name: 'Carcass', icon: '🍖', res: 'food', amount: 100 },
-  fish: { name: 'Fish', icon: '🐟', res: 'food', amount: 225, water: true },
+  fish: { name: 'Fish', icon: '🐟', res: 'food', amount: 200, water: true },
 };
 
-export const GATHER_RATE = { wood: 0.65, food: 0.7, farm: 0.6, hunt: 0.9, fish: 0.45, gold: 0.55, stone: 0.55 };
+// Gather rates per game second, as in the original Age of Empires II: The Conquerors (food is
+// foraging berries; shepherds butcher sheep, hunters deer and boar). With WORK_SPEED 1.2 at our
+// 1.25x game speed, work goes at the original's real-time pace at its standard 1.5x speed.
+export const GATHER_RATE = { wood: 0.39, food: 0.31, farm: 0.33, shepherd: 0.33, hunt: 0.41, fish: 0.45, gold: 0.38, stone: 0.36 };
 // Every worker gathers, builds and repairs this much faster than the base rates above and the
 // building times (one villager at 1x would take time / WORK_SPEED).
 export const WORK_SPEED = 1.2;

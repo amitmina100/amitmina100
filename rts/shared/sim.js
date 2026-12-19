@@ -338,8 +338,9 @@ export class Sim {
     return (cls.includes('infantry') && this.hasTech(t.owner, 'chain_mail') ? 1 : 0) +
       (cls.includes('cavalry') && this.hasTech(t.owner, 'barding') ? 1 : 0);
   }
+  // hunt: false, or 'sheep' (shepherding) or 'hunt' (deer and boar)
   gatherRate(u, res, farm, hunt) {
-    let r = WORK_SPEED * (farm ? GATHER_RATE.farm : hunt ? GATHER_RATE.hunt : isNaval(u) ? GATHER_RATE.fish : GATHER_RATE[res]);
+    let r = WORK_SPEED * (farm ? GATHER_RATE.farm : hunt === 'sheep' ? GATHER_RATE.shepherd : hunt ? GATHER_RATE.hunt : isNaval(u) ? GATHER_RATE.fish : GATHER_RATE[res]);
     // Lumber Camp and Mining Camp technologies: each multiplies its resource's rate
     if (u.owner >= 0) for (const t of this.players[u.owner].techs) r *= 1 + (TECHS[t].rate?.[res] || 0);
     return r;
@@ -1389,7 +1390,7 @@ export class Sim {
       u.path = null; u.stuck = 0; u.anim = 'g';
       u.angle = Math.atan2(t.x - u.x, t.z - u.z);
       u.carry = o.res;
-      let amt = this.gatherRate(u, o.res, o.farm, t.type === 'carcass') * DT;
+      let amt = this.gatherRate(u, o.res, o.farm, t.type === 'carcass' ? (t.an === 'sheep' ? 'sheep' : 'hunt') : false) * DT;
       if (t.type === 'carcass') { t.lastG = this.tickN; o.hunt = true; }
       if (t.kind === 'resource') {
         amt = Math.min(amt, t.amount);
