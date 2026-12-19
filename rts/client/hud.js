@@ -13,10 +13,13 @@ export function lacking(res, cost) {
 
 // A rendered picture for a unit (icons/units), a unit-line upgrade (icons/up) or a building
 // (icons), falling back to the emoji if the file is missing.
-const PICS = { unit: './icons/units/', up: './icons/up/', building: './icons/' };
+const PICS = { unit: './icons/units/', up: './icons/up/', building: './icons/', tech: './icons/tech/' };
+const EXT = { tech: 'svg' };
+// a research's picture: the unit portrait for a line upgrade, else its drawn icon
+const techPic = (t, emoji) => picture(TECHS[t]?.upgrade ? 'up' : 'tech', t, emoji);
 function picture(kind, name, emoji) {
   if (!PICS[kind]) return emoji || '';
-  return `<img class="pic" src="${PICS[kind]}${name}.png" alt="${emoji || ''}" draggable="false" onerror="this.replaceWith(this.alt)">`;
+  return `<img class="pic" src="${PICS[kind]}${name}.${EXT[kind] || 'png'}" alt="${emoji || ''}" draggable="false" onerror="this.replaceWith(this.alt)">`;
 }
 
 export class HUD {
@@ -146,8 +149,13 @@ export class HUD {
         if (e.b < 100) extra = `<div class="prog"><div style="width:${e.b}%"></div><span>Building ${e.b}%</span></div>`;
         else if (e.q && e.q.length) {
           const has = (x) => this.world.players[e.o]?.techs?.includes(x);
-          const items = e.q.map((t, i) => `<div class="qitem" data-idx="${i}" title="Click to cancel">${UNITS[t] ? picture('unit', currentType(t, has), UNITS[currentType(t, has)].icon) : picture(TECHS[t]?.upgrade ? 'up' : '', t, TECHS[t]?.icon)}${i === 0 ? `<i style="height:${e.p}%"></i>` : ''}</div>`).join('');
-          extra = `<div class="queue">${items}</div>${e.hs ? '<div class="warn-text">Need more houses!</div>' : ''}`;
+          const items = e.q.map((t, i) => `<div class="qitem" data-idx="${i}" title="Click to cancel">${UNITS[t] ? picture('unit', currentType(t, has), UNITS[currentType(t, has)].icon) : techPic(t, TECHS[t]?.icon)}${i === 0 ? `<i style="height:${e.p}%"></i>` : ''}</div>`).join('');
+          // what is being made now, as a labelled bar: the research or unit, its icon and how far along
+          const cur = e.q[0], isTech = !UNITS[cur];
+          const curName = isTech ? TECHS[cur]?.name : UNITS[currentType(cur, has)].name;
+          const curPic = isTech ? techPic(cur, TECHS[cur]?.icon) : picture('unit', currentType(cur, has), UNITS[currentType(cur, has)].icon);
+          const work = `<div class="working"><span class="wpic">${curPic}</span><div class="prog"><div style="width:${e.p}%"></div><span>${isTech ? 'Researching' : 'Training'} ${curName} · ${Math.floor(e.p)}%</span></div></div>`;
+          extra = `${work}<div class="queue">${items}</div>${e.hs ? '<div class="warn-text">Need more houses!</div>' : ''}`;
         }
         if (BUILDINGS[e.t].farm && e.b >= 100) {
           extra += e.dd
@@ -277,7 +285,7 @@ export class HUD {
       const need = td.advance ? ageRequirement(td.advance, (bt) => this.finishedOwn(bt)) : null;
       const blocked = need && !need.ok;
       const needWhy = blocked ? `Needs 2 finished ${AGES[me.age]} buildings (${need.list.map((bt) => BUILDINGS[bt].name).join(', ')}${td.advance === 3 ? ', or one Castle' : ''}): you have ${need.have}` : '';
-      btns.push({ icon: td.icon, img: td.upgrade ? `./icons/up/${t}.png` : undefined, upgrade: !!td.upgrade, key: TECH_KEYS[t], label: td.name, cost: td.cost, disabled: busy || blocked || !canAfford(res, td.cost), why: busy ? `${td.name} is already being researched` : blocked ? needWhy : lacking(res, td.cost), tip: td.name + (busy ? ' (researching)' : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
+      btns.push({ icon: td.icon, img: td.upgrade ? `./icons/up/${t}.png` : `./icons/tech/${t}.svg`, upgrade: !!td.upgrade, key: TECH_KEYS[t], label: td.name, cost: td.cost, disabled: busy || blocked || !canAfford(res, td.cost), why: busy ? `${td.name} is already being researched` : blocked ? needWhy : lacking(res, td.cost), tip: td.name + (busy ? ' (researching)' : ''), desc: td.desc, run: () => this.g.send({ c: 'research', id: b.id, tech: t }), slot: 5 + ri++ });
     }
     if (d.farmQueue) {
       // AoE2 farm queue: each reseed is paid now; an exhausted farm is replanted by its farmer
