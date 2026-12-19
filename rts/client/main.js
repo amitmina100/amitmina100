@@ -444,6 +444,9 @@ async function startGame(info) {
   $('menu-msg').textContent = 'Loading models…';
   await Promise.all([loadAssets(), loadGround(), loadSprites()]);
   $('screens').classList.add('hidden');
+  // in a match, Back opens the game menu instead of leaving: keep an extra entry to come back to
+  history.replaceState(null, '', '#play');
+  history.pushState(null, '', '#play');
   game = new Game(conn, info);
   window.__game = game;
   for (const s of pendingSnaps) game.world.apply(s);
@@ -455,16 +458,26 @@ const handlers = {
   onSnap: (s) => (game ? game.world.apply(s) : pendingSnaps.push(s)),
   onLobby: (m) => showLobby(m),
   onGames: (list) => showGames(list),
-  onKicked: (msg) => { showScreen('browser'); $('browser-msg').textContent = msg; conn?.raw({ t: 'browse' }); },
+  onKicked: (msg) => { showScreen('browser', { route: 'replace' }); $('browser-msg').textContent = msg; conn?.raw({ t: 'browse' }); },
   onError: (msg) => {
     if (game) { game.hud.notify(msg, 'warn'); return; }
-    if (msg.startsWith('Disconnected')) { conn = null; showScreen('menu'); $('menu-msg').textContent = msg; return; }
+    if (msg.startsWith('Disconnected')) { conn = null; showScreen('menu', { route: 'replace' }); $('menu-msg').textContent = msg; return; }
     const where = !$('lobby').classList.contains('hidden') ? 'lobby-msg' : !$('browser').classList.contains('hidden') ? 'browser-msg' : 'menu-msg';
     $(where).textContent = msg;
   },
 };
 
-function showScreen(id) {
+// Each screen has an address, so the browser's Back and Forward buttons move between them and a
+// waiting room's address is an invite link: #games is the multiplayer list, #hall-ABCD a game's hall.
+const routeOf = (id, code) => (id === 'browser' ? '#games' : id === 'lobby' && code ? `#hall-${code}` : '');
+function setRoute(hash, replace = false) {
+  if ((location.hash || '') === hash) return;
+  const url = hash || location.pathname + location.search;
+  if (replace) history.replaceState(null, '', url); else history.pushState(null, '', url);
+}
+
+function showScreen(id, { route = 'push', code } = {}) {
+  if (route !== 'none') setRoute(routeOf(id, code), route === 'replace');
   for (const s of ['menu', 'browser', 'lobby']) $(s).classList.toggle('hidden', s !== id);
   for (const m of ['menu-msg', 'browser-msg', 'lobby-msg']) $(m).textContent = '';
 }
@@ -491,6 +504,7 @@ function showGames(list) {
 }
 
 let lobbyState = null;
+let hallFromList = false; // the hall was opened from the games list, so leaving it is a step Back
 
 // Heraldry for the waiting room: a shield in the player's colour with a charge on it
 // (a crown for the host, a fleur for other players, a tower for computer players).
@@ -551,7 +565,10 @@ function drawLobbyMap(m) {
 }
 
 function showLobby(m) {
-  if ($('lobby').classList.contains('hidden')) showScreen('lobby');
+  if ($('lobby').classList.contains('hidden')) {
+    hallFromList = !$('browser').classList.contains('hidden') && location.hash === '#games';
+    showScreen('lobby', { code: m.code, route: location.hash === `#hall-${m.code}` ? 'none' : 'push' });
+  }
   lobbyState = m;
   $('lobby-name').textContent = m.name;
   const inGame = m.slots.filter((x) => x.k === 'human' || x.k === 'ai').length;
@@ -649,7 +666,7 @@ function initMenu() {
     store.set('roe-map', String(picked('cmap')));
     conn.raw({ t: 'create', name: playerName(), game: $('game-name').value.trim(), map: picked('cmap'), public: !$('game-private').checked });
   };
-  $('browser-back').onclick = () => { conn?.close(); conn = null; showScreen('menu'); };
+  $('browser-back').onclick = () => history.back();
   $('join').onclick = () => {
     const code = $('code').value.trim().toUpperCase();
     if (code.length !== 4) { $('menu-msg').textContent = 'Enter the 4-letter game code.'; return; }
@@ -664,7 +681,16 @@ function initMenu() {
   $('code2').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join2').click(); });
   $('lobby-start').onclick = () => conn.raw({ t: 'start' });
   $('lobby-ready').onclick = () => conn.raw({ t: 'ready', v: !lobbyState?.slots[lobbyState.you]?.ready });
-  $('lobby-leave').onclick = () => { showScreen('browser'); conn.raw({ t: 'browse' }); };
+  $('lobby-leave').onclick = () => {
+    if (hallFromList) { history.back(); return; } // back to #games: openRoute leaves the room and lists games
+    showScreen('browser', { route: 'replace' });
+    conn.raw({ t: 'browse' });
+  };
+  $('lobby-invite').onclick = async () => {
+    const link = `${location.origin}${location.pathname}#hall-${lobbyState.code}`;
+    try { await navigator.clipboard.writeText(link); $('lobby-msg').textContent = `Invite link copied: ${link}`; }
+    catch { $('lobby-msg').textContent = `Send your friends this link: ${link}`; }
+  };
   $('chat-form').onsubmit = (e) => {
     e.preventDefault();
     const text = $('chat-in').value.trim();
@@ -702,7 +728,7 @@ function initMenu() {
     conn.send({ c: 'resign' });
     game.toggleMenu(false);
   };
-  $('im-quit').onclick = () => location.reload();
+  $('im-quit').onclick = () => { history.replaceState(null, '', location.pathname + location.search); location.reload(); };
   $('im-hotkeys').onclick = () => showHotkeys();
   $('menu-hotkeys').onclick = () => showHotkeys();
   $('hotkeys-close').onclick = () => hideHotkeys();
@@ -749,4 +775,36 @@ loadGround();
     for (const id of ['host', 'join', 'code']) $(id).disabled = true;
     $('online-note').textContent = 'Online multiplayer needs the game server (see the README). Playing against the computer works right here.';
   }
+  online_ok = ok;
+  openRoute(true);
 })();
+
+// ---------- addresses: Back, Forward and invite links ----------
+let online_ok = false;
+function openRoute(first = false) {
+  const h = location.hash;
+  if (game) { // Back during a match: stay in the game and open its menu
+    history.pushState(null, '', '#play');
+    if (!game.menuOpen) game.toggleMenu(true);
+    return;
+  }
+  const hall = /^#hall-([A-Za-z]{4})$/.exec(h);
+  if (hall) {
+    const code = hall[1].toUpperCase();
+    if (lobbyState && lobbyState.code === code && !$('lobby').classList.contains('hidden')) return;
+    if (!online_ok) { showScreen('menu', { route: 'replace' }); $('menu-msg').textContent = 'The game server could not be reached, so this invite cannot be opened.'; return; }
+    online((c) => c.raw({ t: 'join', code, name: playerName() }));
+    return;
+  }
+  if (h === '#games') {
+    if (!online_ok) { showScreen('menu', { route: 'replace' }); return; }
+    online((c) => { showScreen('browser', { route: 'none' }); $('game-name').placeholder = `${playerName()}'s game`; c.raw({ t: 'browse' }); });
+    return;
+  }
+  if (first) { if (h) setRoute('', true); return; } // '#play' or anything stale from an earlier visit
+  // the title page: leave any room or list we were in
+  if (conn && conn.ws) { conn.close(); conn = null; }
+  lobbyState = null;
+  showScreen('menu', { route: 'none' });
+}
+addEventListener('popstate', () => openRoute());

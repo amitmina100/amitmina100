@@ -380,3 +380,4 @@ body.mlock, body.mlock * { cursor: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { #screens .embers { animation: none; display: none; } }
 #screens .landing-right h3, #screens .landing-right h3:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+#screens .panel button.invite { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0 0; padding: 9px; font-size: 14px; }
