@@ -363,7 +363,7 @@ export class Sim {
     // any fresh order drops a unit's queued waypoints, except a queued (Shift) move
     const own = (ids, keepWp) => (Array.isArray(ids) ? ids : [])
       .map((id) => this.ents.get(id)).filter((e) => e && e.owner === pid && e.kind === 'unit')
-      .map((e) => { if (!keepWp) e.wp = null; return e; });
+      .map((e) => { if (!keepWp) e.wp = null; if (e.fled) { e.fled = false; e.before = null; } return e; });
     switch (c.c) {
       case 'move': {
         const us = own(c.ids, !!c.queue);
@@ -620,7 +620,7 @@ export class Sim {
 
   resume(u) {
     const o = u.before;
-    u.before = null; u.path = null; u.stuck = 0;
+    u.before = null; u.path = null; u.stuck = 0; u.fled = false;
     u.order = o && o.type !== 'garrison' ? o : { type: 'idle' };
     if (u.order.type === 'gather') { u.order.phase = null; u.order.drop = 0; }
   }
@@ -647,7 +647,7 @@ export class Sim {
       this.players[u.owner].stats.gathered += amt;
       u.carryAmt = 0; u.carry = '';
     }
-    if (!u.order.bell) u.before = null;
+    if (!u.order.bell && !u.order.flee) u.before = null;
     u.order = { type: 'idle' };
     u.path = null; u.anim = 'i';
     u.inside = b.id;
@@ -1188,7 +1188,10 @@ export class Sim {
       const src = this.ents.get(srcId);
       if (src && src.kind === 'unit' && src.hp > 0 && src.owner >= 0 && src.owner !== t.owner && !isAnimal(src)) {
         t.hitAt = this.tickN;
-        if (this.canHit(t, src) && this.shouldTurn(t, src)) this.turnOn(t, src);
+        if (this.canHit(t, src) && this.shouldTurn(t, src)) {
+          if (t.type === 'villager' && this.outmatched(t, src)) this.flee(t, src);
+          else this.turnOn(t, src);
+        }
         if (this.tickN - (t.helpAt ?? -99) > 10) { t.helpAt = this.tickN; this.callForHelp(t, src); }
       }
     }
@@ -1244,6 +1247,68 @@ export class Sim {
     u.path = null; u.stuck = 0;
   }
 
+  // Would the villagers here lose to the raiders? Archers can't be caught, and anything else is
+  // weighed side against side (damage per second times hit points, Lanchester-style).
+  outmatched(t, src) {
+    const foes = [], friends = [];
+    this.unitsNear(t.x, t.z, 7, (e) => {
+      if (e.hp <= 0 || isNaval(e) || Math.hypot(e.x - t.x, e.z - t.z) > 7) return;
+      if (e.owner >= 0 && e.owner !== t.owner && (e === src || this.isThreat(e))) foes.push(e);
+      else if (e.owner === t.owner && UNITS[e.type].atk && !UNITS[e.type].passive && !e.fled &&
+        (e.type !== 'villager' || (Math.hypot(e.x - t.x, e.z - t.z) <= 4 && (VIL_WORK.has(e.order.type) || e.order.type === 'attack')))) friends.push(e);
+    });
+    if (!foes.includes(src)) foes.push(src);
+    if (foes.some((e) => UNITS[e.type].ranged && e.type !== 'villager')) return true;
+    const dps = (a, d) => Math.max(1, this.attackOf(a) - ((defOf(d.type).armor || [0])[0] + this.armorBonus(d, false))) / UNITS[a.type].cd;
+    const side = (us, them) => {
+      let hp = 0, dmg = 0;
+      for (const u of us) { hp += u.hp; let k = 0; for (const e of them) k += dps(u, e); dmg += k / them.length; }
+      return hp * dmg;
+    };
+    return side(friends, foes) < side(foes, friends);
+  }
+
+  // Run for the nearest Town Center, tower or castle (or just away) and get back to work once the
+  // raiders are gone.
+  flee(u, src, alarm = true) {
+    if (!u.before) u.before = u.order.type === 'idle' ? null : { ...u.order };
+    u.fled = true; u.path = null; u.stuck = 0;
+    // the villagers working alongside run too, rather than wait their turn
+    if (alarm) this.unitsNear(u.x, u.z, 6, (v) => {
+      if (v !== u && v.owner === u.owner && v.type === 'villager' && v.hp > 0 && !v.fled &&
+        VIL_WORK.has(v.order.type) && Math.hypot(v.x - u.x, v.z - u.z) <= 6) this.flee(v, src, false);
+    });
+    const b = this.shelterFor(u);
+    if (b && this.distToEnt(u.x, u.z, b) < 30) { u.order = { type: 'garrison', target: b.id, flee: true }; return; }
+    const dx = u.x - src.x, dz = u.z - src.z, d = Math.hypot(dx, dz) || 1;
+    const [x, z] = this.nearestFree(Math.max(1, Math.min(this.size - 2, u.x + dx / d * 9)), Math.max(1, Math.min(this.size - 2, u.z + dz / d * 9)));
+    u.order = { type: 'move', x, z };
+  }
+
+  // Is the coast clear round (x, z)?
+  clearOfRaiders(pid, x, z, r = 10) {
+    let clear = true;
+    this.unitsNear(x, z, r, (e) => { if (clear && e.owner >= 0 && e.owner !== pid && this.isThreat(e) && Math.hypot(e.x - x, e.z - z) <= r) clear = false; });
+    return clear;
+  }
+
+  // Villagers who fled: back out and to work once the raiders have gone.
+  fledCheck() {
+    for (const b of this.buildings) {
+      if (!b.garrison?.length || this.players[b.owner]?.bell) continue;
+      const out = b.garrison.filter((u) => u.fled && this.clearOfRaiders(b.owner, b.x, b.z, 12) &&
+        (!u.before || u.before.lx === undefined || this.clearOfRaiders(b.owner, u.before.lx, u.before.lz)));
+      if (out.length) { for (const u of out) u.fled = false; this.eject(b, out); }
+    }
+    for (const u of this.units) {
+      if (!u.fled || u.order.type !== 'idle') continue;
+      if (this.clearOfRaiders(u.owner, u.x, u.z) && (!u.before || u.before.lx === undefined || this.clearOfRaiders(u.owner, u.before.lx, u.before.lz))) {
+        u.fled = false;
+        this.resume(u);
+      }
+    }
+  }
+
   // An auto fight is over: a villager goes back to its job, a soldier back to its post.
   endFight(u) {
     const o = u.order;
@@ -1261,7 +1326,7 @@ export class Sim {
     this.unitsNear(t.x, t.z, 6, (a) => {
       if (a === t || a.owner !== t.owner || a.hp <= 0 || isNaval(a)) return;
       // idle villagers close by help a villager; soldiers help anyone
-      if (a.type === 'villager' && (t.type !== 'villager' || Math.hypot(a.x - t.x, a.z - t.z) > 4)) return;
+      if (a.type === 'villager' && (t.type !== 'villager' || t.fled || Math.hypot(a.x - t.x, a.z - t.z) > 4)) return;
       const d = UNITS[a.type];
       if (d.passive || d.monk || !d.atk || !this.canHit(a, src)) return;
       if (a.order.type !== 'idle' && !(a.order.type === 'move' && a.order.amove)) return;
@@ -1833,6 +1898,7 @@ export class Sim {
     }
     for (const ai of this.ais) if ((this.tickN + ai.pid * 5) % 10 === 0) ai.update();
     if (this.tickN % 10 === 0) this.markSeen();
+    if (this.tickN % 20 === 7) this.fledCheck();
 
     for (const b of this.buildings) this.updateBuilding(b);
     for (const u of this.units) this.updateUnit(u);
