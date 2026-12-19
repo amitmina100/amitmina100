@@ -1,4 +1,5 @@
-import '@fontsource/unifrakturmaguntia/400.css';
+import '@fontsource/cinzel-decorative/700.css';
+import '@fontsource/cinzel-decorative/900.css';
 import '@fontsource/cinzel/400.css';
 import '@fontsource/cinzel/600.css';
 import '@fontsource/im-fell-english/400.css';
