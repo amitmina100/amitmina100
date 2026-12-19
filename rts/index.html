@@ -118,20 +118,40 @@
       <p id="browser-msg" class="msg"></p>
       <button id="browser-back" class="link">Back to the main menu</button>
     </div>
-    <div id="lobby" class="panel roomy hidden">
+    <div id="lobby" class="panel muster hidden">
       <div class="leaf-border" aria-hidden="true"></div>
-      <h2 id="lobby-name">Game</h2>
-      <p id="lobby-info" class="lead"></p>
-      <ul id="lobby-slots" class="slots"></ul>
-      <p id="lobby-wait" class="note"></p>
-      <button id="lobby-ready" class="big">I'm ready</button>
-      <button id="lobby-start" class="primary big">Start game</button>
-      <div class="chat">
-        <div id="lobby-chat" class="chatlog" aria-live="polite"></div>
-        <form id="chat-form" class="chatrow"><input id="chat-in" maxlength="200" placeholder="Say something" autocomplete="off" aria-label="Chat message" /><button type="submit">Send</button></form>
+      <header class="muster-head">
+        <svg class="banner-ico" viewBox="0 0 64 64" aria-hidden="true"><path class="pole" d="M14 4v58"/><path class="flag" d="M15 8h38l-8 11 8 11H15z"/><circle class="knob" cx="14" cy="5" r="3"/></svg>
+        <div>
+          <h2 id="lobby-name">Game</h2>
+          <p id="lobby-info" class="lead"></p>
+        </div>
+      </header>
+      <svg class="fleuron" viewBox="0 0 300 18" aria-hidden="true"><path d="M0 9h118M182 9h118"/><path class="fl" d="M150 1c4 4 4 6 0 8-4-2-4-4 0-8zM150 17c4-4 4-6 0-8-4 2-4 4 0 8zM132 9c4-4 8-4 12 0-4 4-8 4-12 0zM168 9c-4-4-8-4-12 0 4 4 8 4 12 0z"/><circle class="fl" cx="122" cy="9" r="2"/><circle class="fl" cx="178" cy="9" r="2"/></svg>
+      <div class="muster-body">
+        <section class="muster-lords" aria-label="Players">
+          <h3>The lords assembled</h3>
+          <ul id="lobby-slots" class="lords"></ul>
+          <p id="lobby-wait" class="herald"></p>
+          <div class="muster-actions">
+            <button id="lobby-ready" class="big"><svg class="bico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/><path class="tick" d="M8 12l3 3 5-6"/></svg><span>I'm ready</span></button>
+            <button id="lobby-start" class="primary big"><svg class="bico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l10 10M3 4l1-1M14 13l-2 2 4 1zM20 3L10 13M21 4l-1-1M10 13l2 2-4 1M6 17l-3 3M18 17l3 3"/></svg><span>Start game</span></button>
+          </div>
+        </section>
+        <aside class="muster-side">
+          <div class="mapcard">
+            <svg id="lobby-map" viewBox="0 0 200 200" role="img" aria-label="Map and starting positions"></svg>
+            <div class="mapcap"><span id="lobby-mapname"></span><span class="seal-code" title="Friends can join with this code"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="wax" d="M20 2c3 0 4 2 7 3s5-1 7 2 0 4 1 7 4 3 3 6-3 4-3 7 1 5-1 7-5 0-7 2-3 4-6 4-4-2-6-3-5 1-7-1 0-5-2-7-4-3-4-6 3-3 3-6-2-5 0-7 5 0 7-2 2-4 5-4z"/></svg><b id="lobby-code"></b></span></div>
+          </div>
+          <div class="scroll-chat">
+            <h3><svg class="hico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 012 2v10H7a2 2 0 01-2-2zM7 16v2a2 2 0 002 2h10a2 2 0 002-2v-2"/><path d="M8 8h8M8 11h6"/></svg>Words of the herald</h3>
+            <div id="lobby-chat" class="chatlog" aria-live="polite"></div>
+            <form id="chat-form" class="chatrow"><input id="chat-in" maxlength="200" placeholder="Speak to the hall" autocomplete="off" aria-label="Chat message" /><button type="submit">Send</button></form>
+          </div>
+        </aside>
       </div>
       <p id="lobby-msg" class="msg"></p>
-      <button id="lobby-leave">Leave game</button>
+      <button id="lobby-leave" class="link leave"><svg class="hico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>Leave the hall</button>
     </div>
   </div>
 

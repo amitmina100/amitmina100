@@ -268,6 +268,67 @@ body.mlock, body.mlock * { cursor: none !important; }
 #screens .chatrow { display: flex; gap: 8px; align-items: center; }
 #screens .chatrow input { flex: 1; min-width: 0; }
 #screens .chatrow button { width: auto; margin: 0; padding: 8px 14px; }
+/* waiting room ("the muster"): a wide leaf, the lords as heraldic shields, the map and the herald's scroll */
+#screens .panel.muster { width: min(1120px, 100%); padding: 34px 44px 28px; }
+#screens .muster-head { display: flex; align-items: center; gap: 16px; }
+#screens .muster-head h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.05; margin: 0; }
+#screens .muster-head .lead { margin: 4px 0 0; font-size: 17px; }
+#screens .banner-ico { width: 54px; height: 54px; flex: none; }
+#screens .banner-ico .pole { stroke: var(--ink-2); stroke-width: 3; stroke-linecap: round; }
+#screens .banner-ico .flag { fill: var(--verm); stroke: var(--verm-2); stroke-width: 1.5; transform-origin: 15px 19px; animation: flutter 3.2s ease-in-out infinite; }
+#screens .banner-ico .knob { fill: var(--leafgold); }
+@keyframes flutter { 0%, 100% { transform: skewY(0deg); } 50% { transform: skewY(-4deg) scaleX(.97); } }
+#screens .muster .fleuron { margin: 12px 0 14px; }
+#screens .muster-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 30px; align-items: start; }
+#screens .muster h3 { font-family: 'Cinzel', Georgia, serif; font-size: 16px; color: var(--ink-2); margin: 0 0 10px; padding: 0; border: 0; display: flex; align-items: center; gap: 8px; letter-spacing: .04em; }
+#screens .lords { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+#screens .lords li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 66px; padding: 6px 12px 6px 8px;
+  background: linear-gradient(90deg, rgba(120,80,30,.16), rgba(120,80,30,.05)); border: 1px solid rgba(138,106,58,.45); border-radius: 2px; }
+#screens .lords li.waiting { background: repeating-linear-gradient(-45deg, rgba(120,80,30,.05) 0 10px, rgba(120,80,30,.09) 10px 20px); border-style: dashed; }
+#screens .lords li.closed { opacity: .6; }
+#screens .lords .shield { width: 46px; height: 54px; display: block; filter: drop-shadow(0 2px 2px rgba(60,35,10,.35)); }
+#screens .lords .nm { font-family: 'Cinzel', Georgia, serif; font-weight: 600; font-size: 19px; color: var(--ink); overflow-wrap: anywhere; line-height: 1.15; }
+#screens .lords .sub { display: block; font-family: 'IM Fell English', Georgia, serif; font-weight: 400; font-size: 15px; color: var(--ink-2); font-style: italic; }
+#screens .lords li.waiting .nm { color: var(--ink-2); font-weight: 400; font-style: italic; font-family: 'IM Fell English', Georgia, serif; font-size: 18px; }
+#screens .lords .right { display: flex; align-items: center; gap: 8px; }
+#screens .badge { display: inline-flex; align-items: center; gap: 5px; font-family: 'Cinzel', Georgia, serif; font-size: 12px; font-weight: 600; letter-spacing: .05em; padding: 4px 9px; border-radius: 999px; white-space: nowrap; }
+#screens .badge svg { width: 14px; height: 14px; }
+#screens .badge.ready { background: #2f5d2a; color: #f2ead2; }
+#screens .badge.notready { background: rgba(163,39,26,.12); color: var(--verm-2); border: 1px solid rgba(163,39,26,.35); }
+#screens .badge.host { background: var(--leafgold); color: #2b1b0f; }
+#screens .lords select { font: 15px 'IM Fell English', Georgia, serif; color: var(--ink); background: rgba(255,250,235,.7); border: 1px solid #8a6a3a; border-radius: 2px; padding: 6px 8px; min-height: 38px; }
+#screens .lords button { width: auto; margin: 0; padding: 7px 12px; font-size: 12px; }
+#screens .lords.dense { gap: 5px; }
+#screens .lords.dense li { min-height: 50px; grid-template-columns: 40px minmax(0, 1fr) auto; padding: 3px 10px 3px 6px; }
+#screens .lords.dense .shield { width: 34px; height: 40px; }
+#screens .lords.dense .nm { font-size: 17px; }
+#screens .lords.dense .sub { display: none; }
+#screens .lords.dense select { min-height: 34px; padding: 4px 6px; }
+#screens .hourglass { width: 30px; height: 30px; animation: turn 2.6s ease-in-out infinite; }
+#screens .hourglass path { fill: none; stroke: var(--ink-2); stroke-width: 1.6; stroke-linejoin: round; }
+#screens .hourglass .sand { fill: var(--leafgold); stroke: none; }
+@keyframes turn { 0%, 70% { transform: rotate(0deg); } 85%, 100% { transform: rotate(180deg); } }
+#screens .herald { margin: 12px 0 4px; font-size: 16px; color: var(--ink-2); font-style: italic; }
+#screens .muster-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+#screens .muster-actions button { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; font-size: 18px; padding: 14px 10px; }
+#screens .bico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#screens #lobby-ready.on { background: linear-gradient(#3d6f37, #2a4f25); color: #f2ead2; border-color: #1f3a1b; }
+#screens .hico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+#screens .mapcard { background: rgba(120,80,30,.1); border: 1px solid rgba(138,106,58,.5); padding: 12px; }
+#screens #lobby-map { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: 260px; margin: 0 auto; }
+#screens .mapcap { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; font-family: 'Cinzel', Georgia, serif; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+#screens .seal-code { display: inline-flex; align-items: center; gap: 8px; }
+#screens .seal-code svg { width: 30px; height: 30px; }
+#screens .seal-code .wax { fill: #9e1f14; }
+#screens .seal-code b { font-size: 22px; letter-spacing: .18em; color: var(--ink); user-select: all; }
+#screens .scroll-chat { margin-top: 16px; padding: 12px 14px; background: linear-gradient(rgba(255,250,235,.45), rgba(255,250,235,.25)); border-top: 3px double rgba(91,65,39,.5); border-bottom: 3px double rgba(91,65,39,.5); }
+#screens .scroll-chat .chatlog { height: 150px; }
+#screens .panel button.leave { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; }
+@media (max-width: 860px) {
+  #screens .muster-body { grid-template-columns: minmax(0, 1fr); }
+  #screens .panel.muster { padding: 28px 22px 24px; }
+}
+@media (prefers-reduced-motion: reduce) { #screens .hourglass, #screens .banner-ico .flag { animation: none; } }
 @media (max-width: 720px) {
   #screens { place-items: start center; padding: 34vh 16px 28px; background-position: 70% 0; background-size: auto 46vh; background-color: #1a120b; }
   #screens::before { background: linear-gradient(180deg, transparent 20vh, #1a120b 46vh); }

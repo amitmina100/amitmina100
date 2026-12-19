@@ -491,39 +491,95 @@ function showGames(list) {
 }
 
 let lobbyState = null;
+
+// Heraldry for the waiting room: a shield in the player's colour with a charge on it
+// (a crown for the host, a fleur for other players, a tower for computer players).
+const CHARGE = {
+  crown: '<path d="M14 30l-2-12 6 5 6-9 6 9 6-5-2 12z" fill="#f3d27a" stroke="#6b4a12" stroke-width="1.2"/><rect x="14" y="31" width="20" height="3.5" fill="#f3d27a" stroke="#6b4a12" stroke-width="1"/>',
+  fleur: '<path d="M24 12c4 4 4 9 0 13-4-4-4-9 0-13zM24 25c-2-5-8-6-10-2 3 0 5 2 6 5zM24 25c2-5 8-6 10-2-3 0-5 2-6 5zM18 29h12v3H18zM22 32h4v6h-4z" fill="#f3e6c4" stroke="rgba(40,25,10,.55)" stroke-width="1"/>',
+  tower: '<path d="M16 38V20h3v3h3v-3h4v3h3v-3h3v18z" fill="#e9dcc0" stroke="#3a2a18" stroke-width="1.2"/><path d="M22 38v-6a2 2 0 014 0v6" fill="#3a2a18"/>',
+};
+const shieldSvg = (color, charge) => `<svg class="shield" viewBox="0 0 48 56" aria-hidden="true">
+  <path d="M4 4h40v20c0 15-10 24-20 29C14 48 4 39 4 24z" fill="${color}" stroke="#c79a3c" stroke-width="3"/>
+  <path d="M4 4h40v20c0 15-10 24-20 29C14 48 4 39 4 24z" fill="url(#shine)" opacity=".35"/>${CHARGE[charge] || ''}
+  <defs><linearGradient id="shine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient></defs></svg>`;
+const HOURGLASS = '<svg class="hourglass" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12M6 21h12M7 3c0 5 10 6 10 9s-10 4-10 9M17 3c0 5-10 6-10 9s10 4 10 9"/><path class="sand" d="M9 19.5c1-2 5-2 6 0zM10 7h4l-2 3z"/></svg>';
+const LOCK = '<svg class="shield" viewBox="0 0 48 56" aria-hidden="true"><path d="M4 4h40v20c0 15-10 24-20 29C14 48 4 39 4 24z" fill="none" stroke="#8a7a62" stroke-width="2" stroke-dasharray="4 3"/><rect x="16" y="24" width="16" height="12" rx="2" fill="#8a7a62"/><path d="M19 24v-4a5 5 0 0110 0v4" fill="none" stroke="#8a7a62" stroke-width="2.5"/></svg>';
+const EMPTY_SHIELD = `<svg class="shield" viewBox="0 0 48 56" aria-hidden="true"><path d="M4 4h40v20c0 15-10 24-20 29C14 48 4 39 4 24z" fill="rgba(255,250,235,.35)" stroke="#8a6a3a" stroke-width="2" stroke-dasharray="4 3"/><g transform="translate(12 13)">${HOURGLASS.replace('<svg class="hourglass" viewBox="0 0 24 24" aria-hidden="true">', '').replace('</svg>', '')}</g></svg>`;
+const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+// Where the starts lie on the map (as in shared/map.js), for the little map in the waiting room.
+function startSpots(n) {
+  const step = (2 * Math.PI) / n;
+  const a0 = n === 8 ? Math.PI * 1.25 + Math.PI / 8 : Math.PI * 1.25;
+  const r = n === 8 ? 0.44 : n === 4 ? 0.53 : 0.457;
+  return Array.from({ length: n }, (_, k) => [0.5 + Math.cos(a0 + k * step) * r, 0.5 + Math.sin(a0 + k * step) * r]);
+}
+
+function drawLobbyMap(m) {
+  const n = m.map, spots = startSpots(n), P = (v) => 14 + v * 172;
+  const players = m.slots.filter((x) => x.k === 'human' || x.k === 'ai');
+  const taken = new Map(); // start index -> player
+  players.forEach((pl, i) => taken.set(Math.round((i * n) / players.length) % n, pl));
+  let g = `<defs><radialGradient id="land" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="#d9c99a"/><stop offset="1" stop-color="#b9a46e"/></radialGradient>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v6" stroke="rgba(70,50,20,.12)" stroke-width="2"/></pattern></defs>
+    <rect x="6" y="6" width="188" height="188" rx="6" fill="url(#land)" stroke="#6b4a24" stroke-width="2"/>
+    <rect x="6" y="6" width="188" height="188" rx="6" fill="url(#hatch)"/>
+    <rect x="11" y="11" width="178" height="178" rx="4" fill="none" stroke="rgba(107,74,36,.5)" stroke-width="1" stroke-dasharray="2 3"/>`;
+  for (const [x, z] of spots) g += `<path d="M${P(x)} ${P(z)}L100 100" stroke="rgba(107,74,36,.45)" stroke-width="2" stroke-dasharray="5 4"/>`;
+  g += '<g transform="translate(100 100)"><path d="M-9-9L9 9M9-9L-9 9" stroke="#6b4a24" stroke-width="2.6" stroke-linecap="round"/><circle r="3" fill="#c79a3c"/></g>';
+  spots.forEach(([x, z], i) => {
+    const pl = taken.get(i);
+    if (pl) {
+      g += `<g transform="translate(${P(x)} ${P(z)})"><path d="M-11-12h22v9c0 8-6 12-11 15-5-3-11-7-11-15z" fill="${pl.color}" stroke="#2b1b0f" stroke-width="1.5"/>`
+        + `<text y="-.5" text-anchor="middle" dominant-baseline="middle" font-family="Cinzel,serif" font-weight="700" font-size="11" fill="#fff6e0">${escapeHtml((pl.k === 'ai' ? 'C' : pl.name || '?').slice(0, 1).toUpperCase())}</text></g>`;
+    } else {
+      g += `<circle cx="${P(x)}" cy="${P(z)}" r="9" fill="rgba(255,250,235,.5)" stroke="#6b4a24" stroke-width="1.5" stroke-dasharray="3 2"/>`;
+    }
+  });
+  $('lobby-map').innerHTML = g;
+}
+
 function showLobby(m) {
   if ($('lobby').classList.contains('hidden')) showScreen('lobby');
   lobbyState = m;
   $('lobby-name').textContent = m.name;
-  $('lobby-info').textContent = `${MAP_LABEL[m.map]} · ${m.public ? 'listed for everyone' : 'private'} · code ${m.code}`;
+  const inGame = m.slots.filter((x) => x.k === 'human' || x.k === 'ai').length;
+  const places = m.slots.filter((x) => x.k !== 'closed').length;
+  $('lobby-info').textContent = `${inGame} of ${places} lords gathered · ${m.public ? 'open to all comers' : 'private, by invitation'}`;
+  $('lobby-mapname').textContent = MAP_LABEL[m.map].replace(/^./, (c) => c.toUpperCase());
+  $('lobby-code').textContent = m.code;
   const me = m.slots[m.you];
+  const pick = (i, k) => `<select data-slot="${i}" aria-label="Place ${i + 1}">${[['open', 'Wait for a player'], ['ai', 'Computer'], ['closed', 'Closed']].map(([v, t]) => `<option value="${v}" ${v === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   $('lobby-slots').innerHTML = m.slots.map((sl, i) => {
-    const dot = sl.color ? `<span class="dot" style="background:${sl.color}"></span>` : '<span class="dot none"></span>';
-    let who, tags = '', ctl = '';
     if (sl.k === 'human') {
-      who = escapeHtml(sl.name) + (i === m.you ? ' <span class="tag">(you)</span>' : '');
-      tags = sl.host ? '<span class="tag">Host</span>' : `<span class="tag ${sl.ready ? 'ok' : ''}">${sl.ready ? 'Ready' : 'Not ready'}</span>`;
-      if (m.host && i !== m.you) ctl = `<button data-kick="${i}">Remove</button>`;
-    } else {
-      who = sl.k === 'ai' ? 'Computer' : sl.k === 'open' ? 'Open' : 'Closed';
-      if (m.host) ctl = `<select data-slot="${i}" aria-label="Place ${i + 1}">${['open', 'ai', 'closed'].map((k) => `<option value="${k}" ${k === sl.k ? 'selected' : ''}>${{ open: 'Open', ai: 'Computer', closed: 'Closed' }[k]}</option>`).join('')}</select>`;
+      const you = i === m.you ? ' <span class="sub">that is you</span>' : '';
+      const badge = sl.host ? `<span class="badge host">Host</span>` : sl.ready ? `<span class="badge ready">${TICK}Ready</span>` : '<span class="badge notready">Not ready</span>';
+      const kick = m.host && i !== m.you ? `<button data-kick="${i}" title="Remove ${escapeHtml(sl.name)} from the game">Remove</button>` : '';
+      return `<li>${shieldSvg(sl.color, sl.host ? 'crown' : 'fleur')}<span class="nm">${escapeHtml(sl.name)}${you}</span><span class="right">${badge}${kick}</span></li>`;
     }
-    return `<li class="${sl.k === 'human' || sl.k === 'ai' ? '' : 'free'}">${dot}<span class="who">${who}</span>${tags}${ctl}</li>`;
+    if (sl.k === 'ai') {
+      return `<li>${shieldSvg(sl.color, 'tower')}<span class="nm">Computer<span class="sub">a lord of the machine, always ready</span></span><span class="right">${m.host ? pick(i, 'ai') : '<span class="badge ready">' + TICK + 'Ready</span>'}</span></li>`;
+    }
+    if (sl.k === 'closed') return `<li class="closed">${LOCK}<span class="nm">Closed</span><span class="right">${m.host ? pick(i, 'closed') : ''}</span></li>`;
+    return `<li class="waiting">${EMPTY_SHIELD}<span class="nm">Waiting for a player…</span><span class="right">${m.host ? pick(i, 'open') : ''}</span></li>`;
   }).join('');
+  $('lobby-slots').classList.toggle('dense', m.slots.length > 4); // eight places: tighter rows keep Start on screen
   for (const sel of $('lobby-slots').querySelectorAll('select[data-slot]')) sel.onchange = () => conn.raw({ t: 'slot', i: +sel.dataset.slot, k: sel.value });
   for (const b of $('lobby-slots').querySelectorAll('button[data-kick]')) b.onclick = () => conn.raw({ t: 'kick', i: +b.dataset.kick });
-  const inGame = m.slots.filter((x) => x.k === 'human' || x.k === 'ai').length;
+  drawLobbyMap(m);
   $('lobby-start').classList.toggle('hidden', !m.host);
   $('lobby-start').disabled = !m.canStart;
   $('lobby-ready').classList.toggle('hidden', m.host);
-  $('lobby-ready').textContent = me?.ready ? 'Not ready after all' : "I'm ready";
+  $('lobby-ready').classList.toggle('on', !!me?.ready);
+  $('lobby-ready').querySelector('span').textContent = me?.ready ? 'Ready! (click to wait)' : "I'm ready";
   $('lobby-wait').textContent = m.host
-    ? inGame < 2 ? `Waiting for players. ${m.public ? 'Your game is in everyone\'s list; ' : ''}friends can also join with the code ${m.code}. Or set a place to Computer.`
-      : m.canStart ? 'Everyone is ready. Start when you like.' : 'Waiting for every player to press Ready.'
-    : 'Press Ready when you are set. The host starts the game.';
+    ? inGame < 2 ? `Waiting for players to answer the call. ${m.public ? 'Your game is in everyone\'s list, and friends' : 'Friends'} can join with the code ${m.code}. Or give a place to the Computer.`
+      : m.canStart ? 'All lords are ready. Sound the horn when you will.' : 'Waiting for every lord to declare themselves ready.'
+    : me?.ready ? 'You are ready. The host will sound the horn.' : 'Declare yourself ready when you are set. The host starts the game.';
   const log = $('lobby-chat');
   const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
-  log.innerHTML = m.chat.map((c) => c.from ? `<p><b>${escapeHtml(c.from)}:</b> ${escapeHtml(c.text)}</p>` : `<p class="sys">${escapeHtml(c.text)}</p>`).join('');
+  log.innerHTML = m.chat.length ? m.chat.map((c) => c.from ? `<p><b>${escapeHtml(c.from)}:</b> ${escapeHtml(c.text)}</p>` : `<p class="sys">${escapeHtml(c.text)}</p>`).join('') : '<p class="sys">The hall is quiet.</p>';
   if (atEnd) log.scrollTop = log.scrollHeight;
 }
 
