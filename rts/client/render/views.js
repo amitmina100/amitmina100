@@ -8,6 +8,11 @@ import { ELEPHANT } from './assets.js';
 import { UNITS, BUILDINGS, RESOURCES, HUNT } from '../../shared/defs.js';
 import { WATER_LEVEL } from '../../shared/map.js';
 
+// The villager's clip for each kind of work (by what the sim says it is gathering), and when in
+// each clip the tool lands (as a fraction of the clip), for the chips and the sound.
+const JOB_CLIP = { wood: 'chop', gold: 'mine', stone: 'mine', farm: 'farm', berry: 'forage', meat: 'butcher', fish: 'forage' };
+const IMPACT = { chop: 0.69, mine: 0.78, build: 0.72, farm: 0.56, forage: 0.5, butcher: 0.5 };
+
 const WATER_Y = WATER_LEVEL + 0.06; // the drawn water surface
 
 const ringGeo = new THREE.RingGeometry(0.88, 1, 32).rotateX(-Math.PI / 2);
@@ -460,7 +465,7 @@ export class Views {
         const fx = x + Math.sin(e.ra) * 0.45, fz = z + Math.cos(e.ra) * 0.45;
         const col = s === 'b' ? 0xc8b896 : e.c === 'wood' ? 0xb08050 : e.c === 'gold' ? 0xf2c440 : e.c === 'stone' ? 0xbbbbbb : 0x7dbb4a;
         this.fx.burst(fx, this.s3d.heightAt(fx, fz) + 0.35, fz, { count: 3, color: col, size: 0.07, speed: 1, up: 1.2, gravity: 4, life: 0.5, alpha: 1, grow: 0 });
-        if ((e.w || e.c) === 'wood' && s === 'g') this.wobbleTreeNear(fx, fz, t);
+        if ((e.w || e.c) === 'wood' && s === 'g') this.wobbleTreeNear(fx, fz, t, x, z);
         this.workSound(e, s, fx, fz);
       }
       if (k < 0.5) v.chip = false;
@@ -548,9 +553,12 @@ export class Views {
   animateModel(v, e, p, x, z, s, t, dt) {
     if (p.elephant) { this.animateElephant(v, e, p, s, t, dt); return; }
     let want = s === 'w' ? 'walk' : s === 'g' || s === 'b' ? 'work' : s === 'a' ? 'attack' : s === 'h' ? 'shoot' : 'idle';
+    // villagers have a clip for each kind of work (a level swing at a tree, a pick, a hammer, a hoe...)
+    const job = want === 'work' ? (s === 'b' ? 'build' : JOB_CLIP[e.w || e.c]) : null;
+    if (job && p.actions[job]) want = job;
     if (p.tools) {
       if (p.tools.bow) p.tools.bow.visible = s === 'h';
-      if (p.tools.axe) p.tools.axe.visible = s !== 'h';
+      if (p.tools.axe) p.tools.axe.visible = s !== 'h' && want !== 'forage';
     }
     if (!p.actions[want]) want = want === 'work' ? 'attack' : 'idle';
     if (p.current !== want && p.actions[want]) {
@@ -569,18 +577,23 @@ export class Views {
     p.mixer.update(dt);
     if (p.carry) for (const r in p.carry) p.carry[r].visible = e.c === r && e.n > 0;
     // chips when the tool lands
-    if (want === 'work') {
-      const a = p.actions.work;
+    if (want === 'work' || IMPACT[want] !== undefined) {
+      const a = p.actions[want];
       const k = (a.time / a.getClip().duration) % 1;
-      if (k > 0.88 && !v.chip) {
+      const hit = IMPACT[want] ?? 0.88;
+      // did the clip pass the moment the tool lands since the last frame (even in one long frame)?
+      const prev = v.lastK ?? k;
+      v.lastK = k;
+      const crossed = prev <= k ? prev < hit && k >= hit : prev < hit || k >= hit;
+      if (crossed && !v.chip) {
         v.chip = true;
         const fx = x + Math.sin(e.ra) * 0.45, fz = z + Math.cos(e.ra) * 0.45;
         const col = s === 'b' ? 0xc8b896 : e.c === 'wood' ? 0xb08050 : e.c === 'gold' ? 0xf2c440 : e.c === 'stone' ? 0xbbbbbb : 0x7dbb4a;
         this.fx.burst(fx, this.s3d.heightAt(fx, fz) + 0.35, fz, { count: 3, color: col, size: 0.07, speed: 1, up: 1.2, gravity: 4, life: 0.5, alpha: 1, grow: 0 });
-        if ((e.w || e.c) === 'wood' && s === 'g') this.wobbleTreeNear(fx, fz, t);
+        if ((e.w || e.c) === 'wood' && s === 'g') this.wobbleTreeNear(fx, fz, t, x, z);
         this.workSound(e, s, fx, fz);
       }
-      if (k < 0.5) v.chip = false;
+      else v.chip = false;
     }
   }
 
@@ -591,12 +604,16 @@ export class Views {
     if (kind) audio.play(kind, { x, z, vol: kind === 'forage' ? 0.8 : 1 });
   }
 
-  wobbleTreeNear(x, z, t) {
+  // The axe has landed near (x, z), swung by a villager standing at (vx, vz): the first blow fells
+  // the tree, the rest cut the fallen trunk down.
+  wobbleTreeNear(x, z, t, vx = x, vz = z) {
     let best = null, bd = 1.3;
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const e = this.treeTiles.get((Math.floor(z) + dz) * this.world.size + Math.floor(x) + dx);
       if (e) { const d = Math.hypot(e.x - x, e.z - z); if (d < bd) { bd = d; best = e; } }
     }
-    if (best) best.wob = t;
+    if (!best) return;
+    best.wob = t;
+    this.s3d.trees.chop(best, vx, vz, t, (best.m ?? RESOURCES.tree.amount) / RESOURCES.tree.amount);
   }
 }

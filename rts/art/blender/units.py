@@ -170,7 +170,81 @@ def villager_f(r, M):
     return villager_actions()
 
 
+def ease_in(t):
+    return t * t
+
+
 def villager_actions():
+    """One clip per kind of work, each timed so the tool lands at a known moment (VILLAGER_IMPACT in
+    the game, where the chips fly and the sound plays). The arm is one bone from shoulder to hand,
+    so swings come from the body: the hips and spine turn and bend, the legs brace."""
+    def chop(k):
+        # a level, two-handed swing at the trunk: wind back to the right, whip through, follow
+        # through past the tree, recover. The axe is held flat (weapon bone turned against the arm).
+        # Both hands meet on the haft (arms turned in); the turn of the body swings the axe.
+        if k < 0.55:
+            t = 0.5 - 0.5 * math.cos(k / 0.55 * math.pi)       # wind up, slowing at the top
+            tw, lean, raise_, dip = 75 * t, -6 * t, 18 * t, 0
+        elif k < 0.72:
+            t = ease_in((k - 0.55) / 0.17)                       # the strike speeds up into the trunk
+            tw, lean, raise_, dip = 75 - 105 * t, -6 + 18 * t, 18 - 22 * t, -0.02 * t
+        elif k < 0.8:
+            t = (k - 0.72) / 0.08                                 # stopped by the wood: a small kick back
+            tw, lean, raise_, dip = -30 + 10 * math.sin(t * math.pi), 12, -4, -0.02
+        else:
+            t = 0.5 - 0.5 * math.cos((k - 0.8) / 0.2 * math.pi)  # back to the ready stance
+            tw, lean, raise_, dip = -30 * (1 - t), 12 * (1 - t), -4 * (1 - t), -0.02 * (1 - t)
+        return {'hips': (0, tw * 0.35, 0), 'spine': (lean + 6, tw * 0.65, 0), 'head': (-6, -tw * 0.45, 0),
+                'arm.R': (70 + raise_, -12, 0), 'arm.L': (66 + raise_, 17, 0), 'weapon': (-60 - raise_, 0, 0),
+                'leg.L': (16, 0, 6), 'leg.R': (-12, 0, 6), 'lift': (0, 0, dip)}
+
+    def mine(k):
+        # a pick swung over the head and driven down, with the whole back behind it
+        lift = 0.5 - 0.5 * math.cos(k / 0.68 * math.pi) if k < 0.68 else 0
+        strike = ease_in((k - 0.68) / 0.12) if 0.68 <= k < 0.8 else (1 if k >= 0.8 else 0)
+        back = (k - 0.8) / 0.2 if k >= 0.8 else 0
+        a = 155 * lift if k < 0.68 else 155 * (1 - strike) + 20 * strike - 20 * back
+        lean = -10 * lift if k < 0.68 else -10 + 32 * strike - 22 * back
+        return {'arm.R': (a, 0, -4), 'arm.L': (a * 0.92, 0, -10), 'spine': (lean, 0, 0), 'head': (lean * -0.3, 0, 0),
+                'weapon': (-10, 0, 0), 'leg.L': (16, 0, 5), 'leg.R': (-12, 0, 5), 'lift': (0, 0, -0.02 * strike * (1 - back))}
+
+    def build(k):
+        # short hammer strokes at chest height, the other hand steadying the work
+        up = 0.5 - 0.5 * math.cos(k / 0.62 * math.pi) if k < 0.62 else 0
+        hit = ease_in((k - 0.62) / 0.13) if 0.62 <= k < 0.75 else (1 if k >= 0.75 else 0)
+        rest = (k - 0.75) / 0.25 if k >= 0.75 else 0
+        a = 40 + 70 * up if k < 0.62 else 110 - 75 * hit + 5 * rest
+        return {'arm.R': (a, 0, 4), 'arm.L': (48, 0, -14), 'spine': (20 + 4 * hit, 0, 0), 'head': (12, 0, 0),
+                'weapon': (-35, 0, 0), 'leg.L': (14, 0, 0), 'leg.R': (-6, 0, 0)}
+
+    def farm(k):
+        # the hoe: lift, chop into the soil, drag it back towards the feet
+        if k < 0.45:
+            t = 0.5 - 0.5 * math.cos(k / 0.45 * math.pi)
+            a, lean = 25 + 70 * t, 12 - 6 * t
+        elif k < 0.58:
+            t = ease_in((k - 0.45) / 0.13)
+            a, lean = 95 - 75 * t, 6 + 20 * t
+        else:
+            t = (k - 0.58) / 0.42
+            a, lean = 20 + 5 * t, 26 - 14 * t
+        return {'arm.R': (a, 0, -6), 'arm.L': (a * 0.95, 0, -16), 'spine': (lean, 0, 0), 'head': (10, 0, 0),
+                'weapon': (-20, 0, 0), 'leg.L': (14, 0, 0), 'leg.R': (-10, 0, 0)}
+
+    def forage(k):
+        # bent over a bush, picking with both hands in turn
+        s1, s2 = S(k * TAU), S(k * TAU + math.pi)
+        return {'spine': (36, 4 * s1, 0), 'head': (14, 6 * s1, 0), 'hips': (8, 0, 0),
+                'arm.R': (58 + 22 * s1, 0, -6), 'arm.L': (58 + 22 * s2, 0, -6),
+                'leg.L': (18, 0, 4), 'leg.R': (-4, 0, 4), 'lift': (0, 0, -0.03)}
+
+    def butcher(k):
+        # knelt over the carcass, working a knife back and forth
+        s1 = S(k * TAU * 2)
+        return {'spine': (40, 0, 0), 'head': (16, 0, 0), 'hips': (10, 0, 0),
+                'arm.R': (52 + 14 * s1, 0, 4), 'arm.L': (44, 0, -10), 'weapon': (-30, 0, 0),
+                'leg.L': (30, 0, 4), 'leg.R': (-6, 0, 4), 'lift': (0, 0, -0.05)}
+
     def work(k):
         lift = 0.5 - 0.5 * math.cos(k / 0.7 * math.pi) if k < 0.7 else 0
         strike = (k - 0.7) / 0.3 if k >= 0.7 else 0
@@ -194,7 +268,9 @@ def villager_actions():
         return {'arm.L': (al, 0, 6), 'offhand': (-al, 0, 0), 'arm.R': (ar, 0, ao), 'spine': (0, -12, 0), 'head': (0, 10, 0),
                 'leg.L': (14, 0, 0), 'leg.R': (-12, 0, 0)}
     return {'walk': (18, 8, walk_base), 'work': (22, 11, work), 'attack': (16, 8, work), 'shoot': (24, 12, shoot),
-            'idle': (72, 4, idle_base)}
+            'idle': (72, 4, idle_base),
+            'chop': (24, 24, chop), 'mine': (24, 24, mine), 'build': (14, 14, build), 'farm': (28, 28, farm),
+            'forage': (32, 16, forage), 'butcher': (20, 20, butcher)}
 
 
 def shield_plate(name, outline, thick, mat):

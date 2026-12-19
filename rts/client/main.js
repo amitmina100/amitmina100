@@ -306,6 +306,7 @@ class Game {
     if (this.fogT <= 0) { this.fogT = 0.1; this.world.updateFog(); this.s3d.updateFog(); }
     if (!this.menuOpen) this.input.update(dt);
     this.views.update(t, dt);
+    this.s3d.trees.update(t);
     this.s3d.trees.flush();
     // well-used routes (villagers to and from their work) wear into dirt paths
     this.wearT = (this.wearT || 0) - dt;

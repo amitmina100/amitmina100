@@ -499,6 +499,8 @@ export class TreeField {
     this.pm = new THREE.Matrix4();
     this.sphere = new THREE.Sphere(new THREE.Vector3(), 1);
     this.lastCam = '';
+    this.falling = new Set();
+    this.fallTime = 1.15; // seconds from the first blow to lying on the ground
     this.m = new THREE.Matrix4();
     this.q = new THREE.Quaternion();
     this.up = new THREE.Vector3(0, 1, 0);
@@ -524,9 +526,57 @@ export class TreeField {
     this.dirty = true;
   }
 
+  // Fell a tree, away from the villager at (fx, fz): it tips slowly, then faster, hits the ground
+  // with a small bounce and lies there, leaving a stump. Afterwards each chop shrinks the fallen
+  // tree with the wood left in it (frac, 1 = untouched).
+  chop(e, fx, fz, t, frac) {
+    const s = this.slots.get(e.id);
+    if (!s) return;
+    if (!s.fall) {
+      let dx = s.x - fx, dz = s.z - fz;
+      const l = Math.hypot(dx, dz) || 1;
+      dx /= l; dz /= l;
+      s.fall = { t0: t, dx, dz, k: 0 };
+      s.stump = true;
+      const si = this.stumps.count++;
+      this.m.compose(new THREE.Vector3(s.x, s.y, s.z), this.q.identity(), new THREE.Vector3(s.sc, s.sc, s.sc));
+      this.stumps.setMatrixAt(si, this.m);
+      this.falling.add(s);
+      this.dirty = true;
+    }
+    s.size = 0.45 + 0.55 * Math.max(0, Math.min(1, frac));
+    if (!this.falling.has(s)) { this.pose(s, 1); this.dirty = true; }
+  }
+
+  // the fallen tree's matrix at fall progress k (0 standing .. 1 lying)
+  pose(s, k) {
+    const f = s.fall;
+    // turn about the horizontal axis across the fall direction, at the base of the trunk
+    const ax = new THREE.Vector3(f.dz, 0, -f.dx);
+    const tilt = new THREE.Quaternion().setFromAxisAngle(ax, k * (Math.PI / 2 - 0.08));
+    this.q.setFromAxisAngle(this.up, s.rot).premultiply(tilt);
+    const sz = s.size ?? 1;
+    this.m.compose(new THREE.Vector3(s.x, s.y + 0.05 * k, s.z), this.q, new THREE.Vector3(s.sc * sz, s.sc * sz, s.sc * sz));
+    s.mat = this.m.elements.slice();
+    if (s.vi >= 0) { s.mesh.setMatrixAt(s.vi, this.m); s.mesh.instanceMatrix.needsUpdate = true; }
+  }
+
+  // move the trees that are falling
+  update(t) {
+    for (const s of this.falling) {
+      const u = Math.min(1, (t - s.fall.t0) / this.fallTime);
+      // gravity: slow to start, fast at the end; then a little bounce off the ground
+      let k = u < 0.82 ? (u / 0.82) ** 2.2 : 1 - Math.sin(((u - 0.82) / 0.18) * Math.PI) * 0.035;
+      if (u >= 1) { k = 1; this.falling.delete(s); }
+      this.pose(s, k);
+    }
+  }
+
   remove(e) {
     const s = this.slots.get(e.id);
     if (!s) return;
+    this.falling.delete(s);
+    if (s.stump) { this.slots.delete(e.id); this.dirty = true; return; } // felled: its stump is already there
     const si = this.stumps.count++;
     this.m.compose(new THREE.Vector3(s.x, s.y, s.z), this.q.identity(), new THREE.Vector3(s.sc, s.sc, s.sc));
     this.stumps.setMatrixAt(si, this.m);
@@ -537,7 +587,7 @@ export class TreeField {
   // shake a tree being chopped
   wobble(e, t) {
     const s = this.slots.get(e.id);
-    if (!s) return;
+    if (!s || s.fall) return;
     const a = Math.sin(t * 25) * 0.035;
     this.q.setFromEuler(new THREE.Euler(a, s.rot, a * 0.6));
     this.m.compose(new THREE.Vector3(s.x, s.y, s.z), this.q, new THREE.Vector3(s.sc, s.sc, s.sc));
