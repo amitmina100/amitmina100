@@ -66,17 +66,17 @@ export const UNITS = {
   archer: {
     name: 'Archer', icon: '🏹', hp: 30, speed: 0.96, atk: 4, range: 4, cd: 2,
     armor: [0, 0], los: 6, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 35, age: 1,
-    cls: ['archer'], ranged: true, bonus: { infantry: 1 }, line: 'archer', desc: 'Ranged unit. Strong against infantry. Upgrade the line at the Archery Range.',
+    cls: ['archer'], ranged: true, bonus: { spear: 3 }, line: 'archer', desc: 'Ranged unit. Strong against spearmen. Upgrade the line at the Archery Range.',
   },
   crossbowman: {
     name: 'Crossbowman', icon: '🎯', hp: 35, speed: 0.96, atk: 5, range: 5, cd: 2,
     armor: [0, 0], los: 7, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 27, age: 2, line: 'archer',
-    cls: ['archer'], ranged: true, bonus: { infantry: 1, spear: 2 }, desc: 'Castle Age archer with a crossbow: longer range, harder hitting.',
+    cls: ['archer'], ranged: true, bonus: { spear: 3 }, desc: 'Castle Age archer with a crossbow: longer range, harder hitting.',
   },
   arbalester: {
     name: 'Arbalester', icon: '🎯', hp: 40, speed: 0.96, atk: 6, range: 5, cd: 2,
     armor: [0, 0], los: 7, radius: 0.3, cost: { wood: 25, gold: 45 }, time: 27, age: 3, line: 'archer',
-    cls: ['archer'], ranged: true, bonus: { infantry: 1, spear: 3 }, desc: 'The best foot archer: a steel-bowed arbalest and a pavise.',
+    cls: ['archer'], ranged: true, bonus: { spear: 3 }, desc: 'The best foot archer: a steel-bowed arbalest and a pavise.',
   },
   skirmisher: {
     name: 'Skirmisher', icon: '🪃', hp: 30, speed: 0.96, atk: 2, range: 4, cd: 3,
@@ -99,7 +99,7 @@ export const UNITS = {
   knight: {
     name: 'Knight', icon: '🐎', hp: 100, speed: 1.35, atk: 10, range: 0.5, cd: 1.8,
     armor: [2, 2], los: 4, radius: 0.48, cost: { food: 60, gold: 75 }, time: 30, age: 2,
-    cls: ['cavalry'], bonus: { archer: 4 }, desc: 'Fast, heavy cavalry. Hunts archers.',
+    cls: ['cavalry'], desc: 'Fast, heavy cavalry. Hunts archers.',
   },
   war_elephant: {
     name: 'War Elephant', icon: '🐘', hp: 450, speed: 0.8, atk: 15, range: 0.7, cd: 2,
