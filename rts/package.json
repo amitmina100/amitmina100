@@ -6,7 +6,7 @@
   "description": "A browser real-time strategy game with 3D graphics and online multiplayer.",
   "scripts": {
     "dev": "concurrently -k -n server,client \"node server/server.js\" \"vite\"",
-    "build": "vite build",
+    "build": "vite build && node tools/precompress.mjs",
     "start": "node server/server.js",
     "serve": "npm run build && npm start",
     "test": "node shared/selftest.js",
