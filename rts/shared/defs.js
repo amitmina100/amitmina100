@@ -155,8 +155,8 @@ Object.assign(UNITS, {
   },
   boar: {
     name: 'Wild Boar', icon: '🐗', hp: 60, speed: 2.2, atk: 3, range: 0.4, cd: 2, armor: [0, 0], los: 4, radius: 0.36,
-    cost: {}, time: 0, cls: ['animal'], animal: 'boar', food: 300,
-    desc: 'Fights back when hunted. Hunt it with several villagers, or lure it to your Town Center. 300 food.',
+    cost: {}, time: 0, cls: ['animal'], animal: 'boar', food: 500,
+    desc: 'Fights back when hunted. Hunt it with several villagers, or lure it to your Town Center. 500 food.',
   },
   deer: {
     name: 'Deer', icon: '🦌', hp: 5, speed: 2.6, atk: 0, range: 0, cd: 2, armor: [0, 0], los: 4, radius: 0.3,
