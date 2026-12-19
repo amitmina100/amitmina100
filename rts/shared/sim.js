@@ -4,7 +4,7 @@
 
 import {
   UNITS, BUILDINGS, RESOURCES, TECHS, DT, START_RES, PLAYER_COLORS, MAX_POP, MAX_QUEUE,
-  GATHER_RATE, WORK_SPEED, BUILD_RATE, HUNT, losOf, ageRequirement, canAfford, defOf, currentType, baseType, unitCost,
+  GATHER_RATE, WORK_SPEED, BUILD_RATE, HUNT, losOf, ageRequirement, marketCommission, canAfford, defOf, currentType, baseType, unitCost,
 } from './defs.js';
 import { generateMap, playerStarts } from './map.js';
 import { PathFinder } from './path.js';
@@ -472,19 +472,19 @@ export class Sim {
         break;
       }
       case 'trade': {
-        // the Market: 100 food, wood or stone for gold. Buying costs the price plus 30%, selling
-        // pays the price less 30%, and every trade moves that resource's price by 5.
+        // the Market: 100 food, wood or stone for gold. Buying costs the price plus the commission (30%,
+        // 15% with Guilds), selling pays the price less it, and every trade moves that resource's price by 5.
         const b = this.ents.get(c.id);
         if (!b || b.owner !== pid || b.built < 1 || !BUILDINGS[b.type].market || !(c.res in p.prices)) break;
-        const price = p.prices[c.res];
+        const price = p.prices[c.res], fee = marketCommission((t) => p.techs.has(t));
         if (c.buy) {
-          const g = Math.round(price * 1.3);
+          const g = Math.round(price * (1 + fee));
           if (p.res.gold < g) break;
           p.res.gold -= g; p.res[c.res] += 100;
           p.prices[c.res] = Math.min(1000, price + 5);
         } else {
           if (p.res[c.res] < 100) break;
-          p.res[c.res] -= 100; p.res.gold += Math.round(price * 0.7);
+          p.res[c.res] -= 100; p.res.gold += Math.round(price * (1 - fee));
           p.prices[c.res] = Math.max(25, price - 5);
         }
         break;
@@ -740,7 +740,7 @@ export class Sim {
     for (const e of [...this.units, ...this.buildings]) {
       if (e.owner < 0) continue;
       const seen = this.players[e.owner].seen;
-      const r = losOf(e.type, this.players[e.owner].age) + EX * 0.5;
+      const r = losOf(e.type, this.players[e.owner].age, (t) => this.hasTech(e.owner, t)) + EX * 0.5;
       const x0 = Math.max(0, Math.floor((e.x - r) / EX)), x1 = Math.min(C - 1, Math.floor((e.x + r) / EX));
       const z0 = Math.max(0, Math.floor((e.z - r) / EX)), z1 = Math.min(C - 1, Math.floor((e.z + r) / EX));
       for (let cz = z0; cz <= z1; cz++)

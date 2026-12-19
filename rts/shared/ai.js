@@ -221,6 +221,7 @@ export class AI {
       tryTech('town_center', 'wheelbarrow', 100);
       tryTech('town_center', 'hand_cart', 200);
       tryTech('dock', 'gillnets', 150);
+      tryTech('town_center', 'town_watch', 150);
       tryTech('mill', 'horse_collar', 100);
       tryTech('mill', 'heavy_plow', 150);
       tryTech('mill', 'crop_rotation', 200);

@@ -174,7 +174,7 @@ export class World {
     for (const e of this.ents.values()) {
       if (e.o !== this.you || e.kind === 'resource') continue;
       const def = defOf(e.t);
-      let r = losOf(e.t, this.players[e.o]?.age || 0);
+      let r = losOf(e.t, this.players[e.o]?.age || 0, (t) => !!this.players[e.o]?.techs?.includes(t));
       if (e.kind === 'building' && e.b < 100) r = 2;
       const cx = e.kind === 'unit' ? e.rx : e.x, cz = e.kind === 'unit' ? e.rz : e.z;
       const rr = r + (e.size ? e.size / 2 : 0);

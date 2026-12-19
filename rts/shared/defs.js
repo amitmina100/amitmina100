@@ -171,7 +171,7 @@ export const BUILDINGS = {
   town_center: {
     name: 'Town Center', icon: '🏰', size: 4, hp: 2400, armor: [3, 8], los: 8, pop: 5,
     cost: { wood: 275, stone: 100 }, time: 150, drop: ['food', 'wood', 'gold', 'stone'],
-    trains: ['villager'], research: ['feudal_age', 'castle_age', 'imperial_age', 'loom', 'wheelbarrow', 'hand_cart'],
+    trains: ['villager'], research: ['feudal_age', 'castle_age', 'imperial_age', 'loom', 'wheelbarrow', 'hand_cart', 'town_watch', 'town_patrol'],
     attack: { atk: 5, range: 7, cd: 2 }, garrison: 15, age: 2,
     desc: 'Trains villagers, accepts all resources and advances your age. Ring the Town Bell (B) to shelter villagers inside: each one adds an arrow.',
   },
@@ -231,7 +231,7 @@ export const BUILDINGS = {
   },
   market: {
     name: 'Market', icon: '⚖️', size: 4, hp: 2100, armor: [1, 7], los: 6, age: 1, market: true,
-    cost: { wood: 175 }, time: 60,
+    cost: { wood: 175 }, time: 60, research: ['guilds'],
     desc: 'Buy and sell food, wood and stone for gold, 100 at a time. Every trade moves the price.',
   },
   university: {
@@ -281,7 +281,7 @@ export const BUILD_LIST = [...BUILD_MENU.eco, ...BUILD_MENU.mil];
 // Train hotkeys: C for a building's first unit, S for its second (shift = 5 at once).
 export const TRAIN_KEYS = ['C', 'S', 'V', 'X'];
 export const TECH_KEYS = {
-  feudal_age: 'A', castle_age: 'A', imperial_age: 'A', loom: 'L', wheelbarrow: 'W', hand_cart: 'R', gillnets: 'G', double_axe: 'D', bow_saw: 'B', two_man_saw: 'T', horse_collar: 'C', heavy_plow: 'P', crop_rotation: 'R', gold_mining: 'G', gold_shaft_mining: 'G', stone_mining: 'S', stone_shaft_mining: 'S',
+  feudal_age: 'A', castle_age: 'A', imperial_age: 'A', loom: 'L', wheelbarrow: 'W', hand_cart: 'R', gillnets: 'G', town_watch: 'T', town_patrol: 'T', guilds: 'U', double_axe: 'D', bow_saw: 'B', two_man_saw: 'T', horse_collar: 'C', heavy_plow: 'P', crop_rotation: 'R', gold_mining: 'G', gold_shaft_mining: 'G', stone_mining: 'S', stone_shaft_mining: 'S',
   forging: 'F', fletching: 'T', chain_mail: 'C', bodkin_arrow: 'B', barding: 'R', blast_furnace: 'U', bracer: 'E',
   masonry: 'M', treadmill_crane: 'T', chemistry: 'C',
   men_at_arms_up: 'E', long_swordsman_up: 'E', two_handed_up: 'E', champion_up: 'E', pikeman_up: 'P', halberdier_up: 'P',
@@ -290,13 +290,18 @@ export const TECH_KEYS = {
   elite_war_elephant_up: 'E',
 };
 
-// Line of sight of a unit or building type for an owner in a given age. Scout Cavalry, as in the
-// original, sees 2 tiles farther in the Feudal Age and 2 more in the Castle Age.
-export function losOf(type, age = 0) {
+// Line of sight of a unit or building type for an owner in a given age, with the owner's
+// technologies (has(tech)). Scout Cavalry, as in the original, sees 2 tiles farther in the Feudal
+// Age and 2 more in the Castle Age; Town Watch and Town Patrol give every building +4 each.
+export function losOf(type, age = 0, has = () => false) {
   const d = UNITS[type] || BUILDINGS[type];
   if (!d) return 4;
-  return (d.los || 4) + (d.losPerAge ? d.losPerAge * Math.min(age, 2) : 0);
+  let r = (d.los || 4) + (d.losPerAge ? d.losPerAge * Math.min(age, 2) : 0);
+  if (BUILDINGS[type]) r += (has('town_watch') ? 4 : 0) + (has('town_patrol') ? 4 : 0);
+  return r;
 }
+// The Market's commission on each trade: 30%, or 15% with Guilds
+export const marketCommission = (has) => (has('guilds') ? 0.15 : 0.3);
 
 // Advancing an age, as in the original: two finished buildings of the age you are in (houses,
 // farms, walls and towers do not count), or for the Imperial Age a Castle on its own.
@@ -347,6 +352,18 @@ export const TECHS = {
   loom: {
     name: 'Loom', icon: '🧶', cost: { gold: 50 }, time: 25,
     desc: 'Villagers +15 HP, +1 melee armour and +2 pierce armour.',
+  },
+  town_watch: {
+    name: 'Town Watch', icon: '🔭', cost: { food: 75 }, time: 25, age: 1,
+    desc: 'All your buildings see 4 tiles farther.',
+  },
+  town_patrol: {
+    name: 'Town Patrol', icon: '🏮', cost: { food: 300, gold: 100 }, time: 40, age: 2, req: 'town_watch',
+    desc: 'All your buildings see a further 4 tiles.',
+  },
+  guilds: {
+    name: 'Guilds', icon: '📜', cost: { food: 300, gold: 200 }, time: 50, age: 2,
+    desc: 'The Market takes half the commission: buying costs the price plus 15% and selling pays the price less 15% (was 30%).',
   },
   hand_cart: {
     name: 'Hand Cart', icon: '🛞', cost: { food: 300, wood: 200 }, time: 55, age: 2, req: 'wheelbarrow',

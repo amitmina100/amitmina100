@@ -1,6 +1,6 @@
 // HTML interface: resources, selection details, command buttons, minimap.
 
-import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_KEY, BUILD_LIST, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf, currentType, unitCost, ageRequirement } from '../shared/defs.js';
+import { UNITS, BUILDINGS, RESOURCES, TECHS, AGES, BUILD_MENU, BUILD_KEY, BUILD_LIST, TRAIN_KEYS, TECH_KEYS, MAX_QUEUE, canAfford, costText, defOf, currentType, unitCost, ageRequirement, marketCommission } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 const RES_KEYS = ['food', 'wood', 'gold', 'stone'];
@@ -296,7 +296,8 @@ export class HUD {
       const RES = [['food', '🍖', 0, 'F'], ['wood', '🪵', 1, 'W'], ['stone', '🪨', 3, 'S']];
       RES.forEach(([r, icon, ri, key], i) => {
         const price = me.prices[i];
-        const buy = Math.round(price * 1.3), sell = Math.round(price * 0.7);
+        const fee = marketCommission((t) => me.techs.includes(t));
+        const buy = Math.round(price * (1 + fee)), sell = Math.round(price * (1 - fee));
         btns.push({ icon, key, label: `Buy ${r}`, cost: { gold: buy }, disabled: res.gold < buy, why: lacking(res, { gold: buy }), tip: `Buy 100 ${r} for ${buy} gold`, desc: 'Each purchase raises the price.', run: () => this.g.send({ c: 'trade', id: b.id, res: r, buy: true }), slot: 5 + i });
         btns.push({ icon, key: 'Shift+' + key, label: `Sell ${r}`, disabled: me.res[ri] < 100, why: `You need 100 ${r} to sell`, tip: `Sell 100 ${r} for ${sell} gold`, desc: 'Shift + key. Each sale lowers the price.', run: () => this.g.send({ c: 'trade', id: b.id, res: r, buy: false }), slot: 10 + i, sell: true });
       });
