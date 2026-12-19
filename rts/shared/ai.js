@@ -11,6 +11,10 @@ const RATIOS = [
 ];
 // Easy and Medium computers keep the old Dark Age split: some gold, more wood
 const DARK_RELAXED = { food: 0.5, wood: 0.4, gold: 0.1, stone: 0 };
+// Hard in the Castle Age and after: a little stone for more Town Centers (and a Castle)
+const HARD_LATE = { food: 0.38, wood: 0.3, gold: 0.26, stone: 0.06 };
+// Hard in the Feudal Age: a fast Castle mix, farms and buildings want wood, the age little gold
+const HARD_FEUDAL = { food: 0.45, wood: 0.4, gold: 0.12, stone: 0.03 };
 // next age: the tech and how many villagers first (the buildings it needs: ageRequirement)
 const NEXT_AGE = [['feudal_age', 18], ['castle_age', 26], ['imperial_age', 30]]; // tech, villagers first
 
@@ -117,15 +121,25 @@ export class AI {
     const queued = (t) => s.buildings.filter((b) => b.owner === this.pid).reduce((n, b) => n + b.queue.filter((q) => q.type === t).length, 0);
 
     // --- villagers ---
-    const vilTarget = [[18, 26], [20, 32], [22, 40]][this.skill][p.age === 0 ? 0 : 1];
-    if (tc && tc.built >= 1 && tc.queue.length < 2 && mine.vils.length + queued('villager') < vilTarget && canAfford(res, UNITS.villager.cost)) {
-      this.cmd({ c: 'train', id: tc.id, type: 'villager' });
+    // Hard booms like a good player: villagers all game long, from every Town Center
+    const vilTarget = [[18, 26, 26, 26], [20, 32, 36, 40], [22, 34, 72, 95]][this.skill][p.age];
+    // Hard: when its army falls well behind the enemy's, soldiers come before more villagers
+    let vilFrom = this.skill === 2 ? done('town_center') : tc && tc.built >= 1 ? [tc] : [];
+    if (this.skill === 2 && mine.vils.length >= 40) {
+      const st = standing(s);
+      const rival = Math.max(0, ...s.players.filter((q) => q.alive && q.id !== this.pid).map((q) => st[q.id].army));
+      if (st[this.pid].army < rival * 0.8) vilFrom = mine.vils.length >= 55 ? [] : vilFrom.slice(0, 1);
+    }
+    for (const t of vilFrom) {
+      if (t.queue.length < 2 && mine.vils.length + queued('villager') < vilTarget && canAfford(res, UNITS.villager.cost)) {
+        this.cmd({ c: 'train', id: t.id, type: 'villager' });
+      }
     }
 
     // --- houses ---
     const housesBuilding = all('house').filter((b) => b.built < 1).length;
     const prodBuildings = ['barracks', 'archery_range', 'stable', 'dock', 'monastery', 'siege_workshop'].reduce((n, t) => n + done(t).length, 1);
-    if (p.cap < 200 && p.cap - p.pop <= 2 + prodBuildings * 1.5 && housesBuilding < (p.pop > 30 ? 2 : 1) && res.wood >= 25) {
+    if (p.cap < 200 && p.cap - p.pop <= 2 + prodBuildings * 1.5 && housesBuilding < (p.pop > 60 && this.skill === 2 ? 3 : p.pop > 30 ? 2 : 1) && res.wood >= 25) {
       this.build('house', this.home.x, this.home.z, 5, mine.vils);
     }
 
@@ -160,8 +174,8 @@ export class AI {
     // a dock on the home lake once the economy is going, for a few fishing ships
     if (vilN >= 10 && !all('dock').length && res.wood >= 150) this.buildDock(mine.vils);
     if (p.age >= 1) {
-      if (!all('blacksmith').length && all('archery_range').length && res.wood >= 200) this.build('blacksmith', this.home.x, this.home.z, 9, mine.vils);
-      else if (!all('market').length && vilN >= 24 && all('blacksmith').length && res.wood >= 225) this.build('market', this.home.x, this.home.z, 10, mine.vils);
+      if (!all('blacksmith').length && all('archery_range').length && res.wood >= (this.skill === 2 ? 150 : 200)) this.build('blacksmith', this.home.x, this.home.z, 9, mine.vils);
+      else if (!all('market').length && vilN >= 24 && all('blacksmith').length && res.wood >= 225 && (this.skill < 2 || p.age >= 2)) this.build('market', this.home.x, this.home.z, 10, mine.vils);
     }
     if (p.age >= 2) {
       if (!all('castle').length && res.stone >= 650) this.build('castle', this.home.x, this.home.z, 9, mine.vils);
@@ -172,10 +186,12 @@ export class AI {
     if (p.age >= 1) {
       if (!all('archery_range').length && res.wood >= 175) this.build('archery_range', this.home.x, this.home.z, 8, mine.vils);
       else if (!all('stable').length && res.wood >= 175 && all('archery_range').length && p.age >= 2) this.build('stable', this.home.x, this.home.z, 8, mine.vils);
-      else if (all('barracks').length < 2 && vilN >= 26 && res.wood >= 250) this.build('barracks', this.home.x, this.home.z, 9, mine.vils);
+      else if (all('barracks').length < 2 && vilN >= 26 && res.wood >= 250 && this.skill < 2) this.build('barracks', this.home.x, this.home.z, 9, mine.vils);
       // Hard: more production once it floats resources
-      else if (this.skill === 2 && all('archery_range').length < 2 && vilN >= 30 && res.wood >= 300 && res.gold >= 200) this.build('archery_range', this.home.x, this.home.z, 9, mine.vils);
+      // (Hard adds its production in expand(), once in the Castle Age)
     }
+
+    if (this.skill === 2) this.expand(p, mine, all, done, vilN);
 
     // --- farms when berries run low ---
     const berries = this.nearestRes('food', this.home.x, this.home.z, 14);
@@ -190,8 +206,17 @@ export class AI {
     const mill = done('mill')[0];
     if (mill && farms >= 4 && p.farmQueue < Math.min(farms, 8) && res.wood >= 160) this.cmd({ c: 'farmq', id: mill.id, n: 1 });
     const foodVils = mine.vils.filter((v) => v.order.type === 'gather' && v.order.res === 'food').length;
-    const wantFarms = berries ? 0 : Math.max(foodVils, Math.ceil(vilN * RATIOS[p.age].food));
-    if (farms < wantFarms && res.wood >= 60 + (farms > 4 ? 40 : 0)) {
+    let wantFarms = berries ? 0 : Math.max(foodVils, Math.ceil(vilN * RATIOS[p.age].food));
+    if (this.skill === 2) {
+      // Hard farms as the hunt runs out, as good players do: berries take at most seven, the
+      // other food villagers get a farm each
+      const onBerries = mine.vils.filter((v) => v.order.type === 'gather' && v.order.res === 'food' && this.sim.ents.get(v.order.target)?.type === 'berry').length;
+      const hunting = this.huntLeft();
+      if (!hunting || p.age >= 1) wantFarms = Math.max(0, foodVils - Math.min(onBerries, 7)) + 1;
+    }
+    // Hard in the Feudal Age: the Archery Range and Blacksmith (the way to the Castle Age) come first
+    const keepWood = this.skill === 2 && p.age === 1 ? (!all('archery_range').length ? 175 : !all('blacksmith').length ? 150 : 0) : 0;
+    if (farms < wantFarms && res.wood >= 60 + keepWood + (farms > 4 ? 40 : 0)) {
       const near = done('mill')[0] || tc;
       if (near) this.build('farm', near.x, near.z, 3, mine.vils, true);
     }
@@ -225,41 +250,43 @@ export class AI {
       tryTech('mill', 'horse_collar', 100);
       tryTech('mill', 'heavy_plow', 150);
       tryTech('mill', 'crop_rotation', 200);
-      tryTech('blacksmith', 'forging', 100);
-      tryTech('blacksmith', 'scale_mail', 150);
-      tryTech('blacksmith', 'padded_archer_armor', 150);
-      tryTech('blacksmith', 'scale_barding', 200);
+      const milTech = this.skill < 2 || p.age >= 2 || this.defending;
+      const mil = (bt, tech, buffer) => { if (milTech) tryTech(bt, tech, buffer); };
+      mil('blacksmith', 'forging', 100);
+      mil('blacksmith', 'scale_mail', 150);
+      mil('blacksmith', 'padded_archer_armor', 150);
+      mil('blacksmith', 'scale_barding', 200);
       // barracks lines: keep the swordsmen and spearmen up to date with the age
-      tryTech('barracks', 'men_at_arms_up', 100);
-      tryTech('barracks', 'pikeman_up', 150);
-      tryTech('barracks', 'long_swordsman_up', 150);
-      tryTech('barracks', 'supplies', 200);
-      tryTech('barracks', 'squires', 250);
-      tryTech('barracks', 'halberdier_up', 200);
-      tryTech('barracks', 'two_handed_up', 200);
-      tryTech('barracks', 'champion_up', 300);
-      tryTech('castle', 'elite_war_elephant_up', 300);
-      tryTech('archery_range', 'crossbowman_up', 150);
-      tryTech('archery_range', 'elite_skirmisher_up', 200);
-      tryTech('archery_range', 'thumb_ring', 250);
-      tryTech('archery_range', 'arbalester_up', 250);
-      tryTech('blacksmith', 'fletching', 100);
+      mil('barracks', 'men_at_arms_up', 100);
+      mil('barracks', 'pikeman_up', 150);
+      mil('barracks', 'long_swordsman_up', 150);
+      mil('barracks', 'supplies', 200);
+      mil('barracks', 'squires', 250);
+      mil('barracks', 'halberdier_up', 200);
+      mil('barracks', 'two_handed_up', 200);
+      mil('barracks', 'champion_up', 300);
+      mil('castle', 'elite_war_elephant_up', 300);
+      mil('archery_range', 'crossbowman_up', 150);
+      mil('archery_range', 'elite_skirmisher_up', 200);
+      mil('archery_range', 'thumb_ring', 250);
+      mil('archery_range', 'arbalester_up', 250);
+      mil('blacksmith', 'fletching', 100);
       tryTech('mining_camp', 'gold_mining', 150);
       tryTech('mining_camp', 'stone_mining', 250);
       tryTech('mining_camp', 'gold_shaft_mining', 200);
       tryTech('mining_camp', 'stone_shaft_mining', 300);
-      tryTech('blacksmith', 'iron_casting', 150);
-      tryTech('blacksmith', 'chain_mail', 150);
-      tryTech('blacksmith', 'leather_archer_armor', 200);
-      tryTech('blacksmith', 'bodkin_arrow', 150);
-      tryTech('blacksmith', 'barding', 150);
+      mil('blacksmith', 'iron_casting', 150);
+      mil('blacksmith', 'chain_mail', 150);
+      mil('blacksmith', 'leather_archer_armor', 200);
+      mil('blacksmith', 'bodkin_arrow', 150);
+      mil('blacksmith', 'barding', 150);
       tryTech('university', 'treadmill_crane', 200);
       tryTech('university', 'masonry', 150);
-      tryTech('blacksmith', 'blast_furnace', 200);
-      tryTech('blacksmith', 'bracer', 200);
-      tryTech('blacksmith', 'plate_mail', 250);
-      tryTech('blacksmith', 'plate_barding', 250);
-      tryTech('blacksmith', 'ring_archer_armor', 300);
+      mil('blacksmith', 'blast_furnace', 200);
+      mil('blacksmith', 'bracer', 200);
+      mil('blacksmith', 'plate_mail', 250);
+      mil('blacksmith', 'plate_barding', 250);
+      mil('blacksmith', 'ring_archer_armor', 300);
       tryTech('university', 'chemistry', 250);
     }
 
@@ -286,25 +313,42 @@ export class AI {
     // --- military production ---
     // save for the next age once its buildings stand and the villagers are nearly there
     const ageReady = next && ageRequirement(TECHS[next[0]].advance, (t) => done(t).length).ok;
-    const reserve = next && !agingUp && vilN >= next[1] - 2 && ageReady ? TECHS[next[0]].cost : {};
+    let reserve = next && !agingUp && vilN >= next[1] - 2 && ageReady ? TECHS[next[0]].cost : {};
+    if (this.skill === 2 && p.age >= 2) {
+      // Hard saves for the Imperial Age only with a strong economy and an army that holds its own
+      const st = standing(s);
+      const rival = Math.max(0, ...s.players.filter((q) => q.alive && q.id !== this.pid).map((q) => st[q.id].army));
+      if (vilN < 60 || st[this.pid].army < rival) reserve = {};
+    }
     const spare = (cost) => canAfford(res, Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, v + (reserve[k] || 0)])));
     const enemy = (t) => s.units.filter((u) => u.owner !== this.pid && u.owner >= 0 && baseType(u.type) === t).length;
     const have = (t) => mine.army.filter((u) => baseType(u.type) === t).length + queued(t);
     const enemyKnights = enemy('knight') + enemy('scout');
+    const foe = this.skill === 2 ? this.enemyMix() : null;
+    // Hard in the Feudal Age: a modest defence while it saves for the Castle Age
+    const feudalCap = this.skill === 2 && p.age === 1 && !this.defending && mine.army.length >= 14;
     for (const b of done('barracks')) {
       if (b.queue.length >= (this.skill === 0 ? 1 : 2)) continue;
       let pick;
       // Hard: food goes to villagers and Feudal, guards only when attacked; Medium keeps 2 guards, Easy 3
       if (p.age === 0) pick = (this.skill === 2 ? this.defending : true) && have('militia') < [3, 2, 3][this.skill] ? 'militia' : null;
+      else if (foe) pick = feudalCap ? null : foe.cav >= 3 || res.gold < 40 ? 'spearman' : foe.arch > foe.inf + 3 ? null : (have('militia') < have('spearman') ? 'militia' : 'spearman');
       else pick = enemyKnights > 2 || res.gold < 40 ? 'spearman' : (Math.random() < 0.55 ? 'militia' : 'spearman');
       if (pick && spare(unitCost(currentType(pick, (t) => p.techs.has(t)), (t) => p.techs.has(t)))) this.cmd({ c: 'train', id: b.id, type: pick });
     }
     for (const b of done('archery_range')) {
       if (b.queue.length >= (this.skill === 0 ? 1 : 2)) continue;
-      const pick = enemy('archer') > have('skirmisher') + 2 || res.gold < 60 ? 'skirmisher' : 'archer';
-      if (spare(unitCost(currentType(pick, (t) => p.techs.has(t)), (t) => p.techs.has(t)))) this.cmd({ c: 'train', id: b.id, type: pick });
+      let pick = enemy('archer') > have('skirmisher') + 2 || res.gold < 60 ? 'skirmisher' : 'archer';
+      // Hard: skirmishers against archers, archers against infantry, little of either against cavalry
+      if (foe) pick = feudalCap ? null : foe.arch >= Math.max(3, foe.inf) || res.gold < 60 ? 'skirmisher' : foe.cav > foe.inf + foe.arch + 4 && have('archer') > 6 ? null : 'archer';
+      if (pick && spare(unitCost(currentType(pick, (t) => p.techs.has(t)), (t) => p.techs.has(t)))) this.cmd({ c: 'train', id: b.id, type: pick });
     }
-    for (const b of done('stable')) if (p.age >= 2 && b.queue.length < (this.skill === 0 ? 1 : 2) && spare(UNITS.knight.cost)) this.cmd({ c: 'train', id: b.id, type: 'knight' });
+    for (const b of done('stable')) {
+      if (p.age < 2 || b.queue.length >= (this.skill === 0 ? 1 : 2)) continue;
+      // Hard holds off knights while the enemy masses pikes (unless archers or siege want killing)
+      if (foe && foe.spear > Math.max(6, have('knight') * 1.5) && foe.arch + foe.siege < 4) continue;
+      if (spare(UNITS.knight.cost)) this.cmd({ c: 'train', id: b.id, type: 'knight' });
+    }
     for (const b of done('castle')) {
       const el = currentType('war_elephant', (t) => p.techs.has(t));
       if (b.queue.length < 1 && have('war_elephant') + have('elite_war_elephant') < 6 && spare(UNITS[el].cost)) this.cmd({ c: 'train', id: b.id, type: 'war_elephant' });
@@ -351,6 +395,8 @@ export class AI {
       return;
     }
     this.defending = false;
+
+    if (this.skill === 2) { this.campaign(p, mine, idleArmy); return; }
 
     // --- attack waves ---
     const waveSize = this.skill === 0 ? 8 + this.wave * 4 : 6 + this.wave * 3;
@@ -407,6 +453,180 @@ export class AI {
     if (this.despair < RESIGN_AFTER) return false;
     this.cmd({ c: 'resign', say: YIELD[(Math.floor(s.tickN / 200) + this.pid) % YIELD.length] });
     return true;
+  }
+
+  // Is there still meat near home (our sheep, a carcass, a boar to lure)?
+  huntLeft() {
+    const s = this.sim, h = this.pen || this.home;
+    for (const r of s.resources.values()) if (r.type === 'carcass' && r.amount > 0 && Math.hypot(r.x - h.x, r.z - h.z) < 25) return true;
+    return s.units.some((a) => a.hp > 0 && ((a.type === 'sheep' && a.owner === this.pid) || a.type === 'boar' || a.type === 'deer') && Math.hypot(a.x - h.x, a.z - h.z) < 20);
+  }
+
+  // What the enemy fields, by kind: infantry, spearmen, archers, cavalry, siege.
+  enemyMix() {
+    const m = { inf: 0, spear: 0, arch: 0, cav: 0, siege: 0, n: 0 };
+    for (const u of this.sim.units) {
+      if (u.owner === this.pid || u.owner < 0 || u.hp <= 0) continue;
+      const d = UNITS[u.type];
+      if (!d || d.animal || u.type === 'villager' || d.naval || !d.atk) continue;
+      m.n++;
+      if (d.cls.includes('spear')) { m.spear++; m.inf++; } else if (d.cls.includes('infantry')) m.inf++;
+      else if (d.cls.includes('archer')) m.arch++;
+      else if (d.cls.includes('cavalry')) m.cav++;
+      else if (d.cls.includes('siege')) m.siege++;
+    }
+    return m;
+  }
+
+  // Hard: more Town Centers in the Castle Age, by the gold and the woods, and production to match
+  // the economy (the barracks and first range come from the common build order above).
+  expand(p, mine, all, done, vilN) {
+    const s = this.sim, res = p.res;
+    const tcs = all('town_center').length;
+    if (p.age >= 2 && tcs < 3 && vilN >= 30 && res.wood >= 275 && res.stone >= 100 && all('town_center').every((b) => b.built >= 1)) {
+      // a spot 12-20 tiles out, by the nearest gold or wood that no Town Center covers yet
+      const cover = (x, z) => all('town_center').some((b) => Math.hypot(b.x - x, b.z - z) < 11);
+      let spot = null;
+      for (const kind of ['gold', 'wood']) {
+        let best = null, bd = 26;
+        for (const r of s.resources.values()) {
+          if (RESOURCES[r.type].res !== kind || cover(r.x, r.z)) continue;
+          const d = Math.hypot(r.x - this.home.x, r.z - this.home.z);
+          if (d > 10 && d < bd) { bd = d; best = r; }
+        }
+        if (best) { spot = best; break; }
+      }
+      if (spot) this.build('town_center', spot.x, spot.z, 4, mine.vils);
+    }
+    // production grows with the economy: about one building per twelve villagers
+    const v = vilN;
+    const want = p.age >= 3
+      ? { archery_range: 2 + (v >= 70), stable: 2 + (v >= 75), barracks: 1 + (v >= 60), siege_workshop: 1 }
+      : p.age >= 2 ? { stable: 1 + (v >= 48), archery_range: 1 + (v >= 42), barracks: 1, siege_workshop: v >= 45 ? 1 : 0 } : {};
+    for (const [t, n] of Object.entries(want)) {
+      if (all(t).length < n && res.wood >= BUILDINGS[t].cost.wood + 50) {
+        this.build(t, this.home.x, this.home.z, 9, mine.vils);
+        break;
+      }
+    }
+  }
+
+  // Hard's campaign: attack only with the upper hand, at the enemy's economy; raid the woodcutters
+  // and miners with a few knights; pull back and regroup when a fight turns.
+  campaign(p, mine, idleArmy) {
+    const s = this.sim;
+    const st = standing(s);
+    const rivals = s.players.filter((q) => q.alive && q.id !== this.pid);
+    if (!rivals.length) return;
+    const foeId = rivals.reduce((a, q) => (Math.hypot(this.homes(q.id).x - this.home.x, this.homes(q.id).z - this.home.z) <
+      Math.hypot(this.homes(a.id).x - this.home.x, this.homes(a.id).z - this.home.z) ? q : a)).id;
+    const val = (list) => list.reduce((n, u) => n + worth(UNITS[u.type].cost) * Math.max(0.2, u.hp / UNITS[u.type].hp), 0);
+    const raiders = new Set(this.raiders || []);
+    const field = mine.army.filter((u) => !raiders.has(u.id) && !UNITS[u.type].monk);
+
+    // pull back: our fighters out there are losing (enemies close by worth far more than we are)
+    const out = field.filter((u) => Math.hypot(u.x - this.home.x, u.z - this.home.z) > 22);
+    if (out.length >= 3 && s.tickN % 20 === 0) {
+      const cx = out.reduce((n, u) => n + u.x, 0) / out.length, cz = out.reduce((n, u) => n + u.z, 0) / out.length;
+      const near = s.units.filter((u) => u.owner >= 0 && u.owner !== this.pid && UNITS[u.type].atk && u.type !== 'villager' && Math.hypot(u.x - cx, u.z - cz) < 12);
+      if (val(near) > val(out) * 1.6) {
+        this.cmd({ c: 'move', ids: out.map((u) => u.id), x: this.home.x, z: this.home.z });
+        this.lastAttackTick = s.tickN;
+        this.regroupUntil = s.tickN + 20 * 40;
+      }
+    }
+
+    // raids: from the Castle Age, up to five knights after the enemy's villagers away from towers
+    if (p.age >= 2) {
+      const knights = mine.army.filter((u) => baseType(u.type) === 'knight');
+      let band = knights.filter((u) => raiders.has(u.id));
+      const worn = band.length && band.reduce((n, u) => n + u.hp / UNITS[u.type].hp, 0) / band.length < 0.45;
+      if (worn || band.length < 2 && this.raidOut) {
+        if (band.length) this.cmd({ c: 'move', ids: band.map((u) => u.id), x: this.home.x, z: this.home.z });
+        this.raiders = [];
+        this.raidOut = false;
+        this.raidRest = s.tickN + 20 * 45;
+      } else if (!this.raidOut && knights.length >= 8 && s.tickN > (this.raidRest || 0)) {
+        band = knights.filter((u) => u.hp > UNITS[u.type].hp * 0.8).slice(0, 5);
+        const prey = this.softTarget(foeId);
+        if (band.length >= 4 && prey) {
+          this.raiders = band.map((u) => u.id);
+          this.raidOut = true;
+          this.cmd({ c: 'move', ids: this.raiders, x: prey.x, z: prey.z, amove: true });
+        }
+      } else if (this.raidOut && band.some((u) => u.order.type === 'idle')) {
+        const prey = this.softTarget(foeId);
+        if (prey) this.cmd({ c: 'move', ids: band.filter((u) => u.order.type === 'idle').map((u) => u.id), x: prey.x, z: prey.z, amove: true });
+      }
+    }
+
+    // the main army: out when it clearly outweighs the enemy's, at its economy first
+    const minSize = [0, 8, 14, 20][p.age] || 8;
+    const ticksSince = s.tickN - (this.lastAttackTick || 0);
+    const mineVal = val(field), theirs = st[foeId].army;
+    const strong = field.length >= minSize && mineVal >= theirs * 1.3;
+    const maxed = p.pop >= Math.min(p.cap, 190) - 5 && field.length >= minSize;
+    // the enemy's army is nearly gone: go for its Town Center with everything, rams included
+    const finish = field.length >= minSize && theirs < mineVal * 0.33;
+    if ((strong || maxed) && ticksSince > 20 * 50 && s.tickN > (this.regroupUntil || 0)) {
+      const target = (finish && this.enemyBase(foeId)) || this.softTarget(foeId, true) || this.enemyTarget();
+      if (target) {
+        this.wave++;
+        this.lastAttackTick = s.tickN;
+        this.cmd({ c: 'move', ids: field.map((u) => u.id), x: target.x, z: target.z, amove: true });
+      }
+    } else if (idleArmy.length && ticksSince > 20 * 30) {
+      // gather idle troops in front of the base, towards the enemy
+      const h = this.homes(foeId);
+      const dx = h.x - this.home.x, dz = h.z - this.home.z, d = Math.hypot(dx, dz) || 1;
+      const rx = this.home.x + (dx / d) * 8, rz = this.home.z + (dz / d) * 8;
+      const far = idleArmy.filter((u) => !raiders.has(u.id) && Math.hypot(u.x - rx, u.z - rz) > 4);
+      if (far.length) this.cmd({ c: 'move', ids: far.map((u) => u.id), x: rx, z: rz });
+    }
+    // an attack under way: soldiers left idle out there push on to the next target
+    if (this.wave > 0 && ticksSince < 20 * 120) {
+      const lost = field.filter((u) => u.order.type === 'idle' && Math.hypot(u.x - this.home.x, u.z - this.home.z) > 25);
+      const target = (finish && this.enemyBase(foeId)) || this.softTarget(foeId, true) || this.enemyTarget();
+      if (lost.length && target) this.cmd({ c: 'move', ids: lost.map((u) => u.id), x: target.x, z: target.z, amove: true });
+    }
+  }
+
+  // the enemy's nearest Town Center (or castle, or any building)
+  enemyBase(pid) {
+    let best = null, bd = Infinity;
+    for (const b of this.sim.buildings) {
+      if (b.owner !== pid || b.hp <= 0) continue;
+      const d = Math.hypot(b.x - this.home.x, b.z - this.home.z) - (b.type === 'town_center' ? 30 : b.type === 'castle' ? 20 : 0);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+
+  // where player pid's base is: its first Town Center, else its start
+  homes(pid) {
+    const tc = this.sim.buildings.find((b) => b.owner === pid && b.type === 'town_center');
+    return tc || this.sim.homes?.[pid] || { x: this.sim.size / 2, z: this.sim.size / 2 };
+  }
+
+  // The enemy's soft spot: villagers working away from its Town Centers and towers (wood, gold,
+  // stone), else (army) its economic buildings, else nothing.
+  softTarget(pid, army = false) {
+    const s = this.sim;
+    const guards = s.buildings.filter((b) => b.owner === pid && BUILDINGS[b.type].attack && b.built >= 1);
+    let best = null, bd = Infinity;
+    for (const u of s.units) {
+      if (u.owner !== pid || u.type !== 'villager' || u.hp <= 0) continue;
+      if (guards.some((b) => Math.hypot(b.x - u.x, b.z - u.z) < BUILDINGS[b.type].attack.range + 3)) continue;
+      const d = Math.hypot(u.x - this.home.x, u.z - this.home.z);
+      if (d < bd) { bd = d; best = u; }
+    }
+    if (best || !army) return best;
+    for (const b of s.buildings) {
+      if (b.owner !== pid || !['lumber_camp', 'mining_camp', 'mill', 'town_center'].includes(b.type)) continue;
+      const d = Math.hypot(b.x - this.home.x, b.z - this.home.z) + (b.type === 'town_center' ? 12 : 0);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
   }
 
   enemyTarget() {
@@ -500,7 +720,7 @@ export class AI {
       }
     }
     if (!idle.length) return;
-    const ratio = p.age === 0 && this.skill < 2 ? DARK_RELAXED : RATIOS[p.age];
+    const ratio = p.age === 0 && this.skill < 2 ? DARK_RELAXED : this.skill === 2 && p.age >= 2 ? HARD_LATE : this.skill === 2 && p.age === 1 ? HARD_FEUDAL : RATIOS[p.age];
     const n = vils.length;
     // lean towards what is short and away from what is piling up (+2 at none in stock, -6 at 1500)
     const lean = (r) => (300 - Math.min(stock[r], 1500)) / 150;
@@ -520,7 +740,9 @@ export class AI {
         t = this.nearestOf([...this.sim.resources.values()].filter((r) => r.type === 'carcass' && r.amount > 0 && on(r) < 6), home, 25);
         if (!t) t = this.nearestOf(this.sim.units.filter((a) => a.type === 'sheep' && a.owner === this.pid && a.hp > 0 && on(a) < 6), home, 16);
         if (!t) t = this.nearestOf(this.sim.units.filter((a) => a.type === 'boar' && a.owner < 0 && a.hp > 0 && on(a) < 6), home, 8);
-        if (!t) t = this.sim.findResource(v, 'food', false, this.home.x, this.home.z, 16);
+        // Hard keeps at most seven on the berries: the rest farm
+        const berryCrowd = this.skill === 2 && vils.filter((u) => u.order.type === 'gather' && this.sim.ents.get(u.order.target)?.type === 'berry').length >= 7;
+        if (!t && !berryCrowd) t = this.sim.findResource(v, 'food', false, this.home.x, this.home.z, 16);
         if (!t) t = this.sim.findResource(v, 'food', true, this.home.x, this.home.z, 25);
       }
       if (!t) t = this.nearestRes(pick, v.x, v.z, 45);
