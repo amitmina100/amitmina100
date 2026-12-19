@@ -145,7 +145,8 @@ Models are made with [Blender](https://www.blender.org) (free and open source), 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install bpy pillow numpy   # Blender as a Python module
 .venv/bin/python art/blender/textures.py     # bake seamless textures: building materials -> art/textures/, ground -> public/textures/
-.venv/bin/python art/blender/trees.py        # pines, oaks, birch with baked ambient occlusion -> public/models/trees.json
+.venv/bin/python art/foliage.py               # the trees' texture atlas (leaf clusters, needle sprays, bark) -> public/textures/foliage.webp
+.venv/bin/python art/blender/trees.py        # pines, spruces, oaks, beech, birch: bark tubes and leaf cards, baked AO -> public/models/trees.json
 .venv/bin/python art/blender/resources.py    # stone and gold mines, berry bushes -> public/models/resources.json
 .venv/bin/python art/blender/props.py        # prop library: crates, barrels, carts, logs, rocks, bushes, ferns, reeds... -> public/models/props.json
 .venv/bin/python art/blender/catalog.py public/models/props.json props.png   # labelled catalogue sheet of a library

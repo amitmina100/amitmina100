@@ -481,9 +481,23 @@ export class TreeField {
       this.tints = { pine: [0x2f5a2c], leaf: [0x4d7a2a] };
     }
     this.wind = { uWindTime: { value: 0 } };
-    const mat = windy(leafy(applyFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }))), this.wind);
-    // shadows sway with the trees
-    const depth = windy(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.wind);
+    // Textured trees (bark tubes and leaf cards cut out of the foliage atlas) or the old painted ones
+    const textured = !!(variants.pine[0] && variants.pine[0].attributes.uv);
+    let mat, depth;
+    if (textured) {
+      const atlas = new THREE.TextureLoader().load('./textures/foliage.webp');
+      atlas.flipY = false; // as glTF's UVs
+      atlas.colorSpace = THREE.SRGBColorSpace;
+      atlas.anisotropy = 4;
+      mat = windy(twoSidedLight(applyFog(new THREE.MeshStandardMaterial({
+        vertexColors: true, map: atlas, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9, metalness: 0,
+      }))), this.wind);
+      // shadows sway with the trees, and fall through the gaps between the leaves
+      depth = windy(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: atlas, alphaTest: 0.5, side: THREE.DoubleSide }), this.wind);
+    } else {
+      mat = windy(leafy(applyFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }))), this.wind);
+      depth = windy(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.wind);
+    }
     const mk = (geo, m, n) => {
       const im = new THREE.InstancedMesh(geo, m, n);
       im.count = 0; im.castShadow = true; im.receiveShadow = true;
@@ -656,15 +670,36 @@ function windy(mat, uniforms) {
           vec3 w = vec3(sway, 0.0, sway * 0.35);
           mat3 toLocal = transpose(mat3(normalize(instanceMatrix[0].xyz), normalize(instanceMatrix[1].xyz), normalize(instanceMatrix[2].xyz)));
           transformed += toLocal * w * bend;
-          #ifdef USE_COLOR
-          float leaf = smoothstep(0.0, 0.03, color.g - color.r);
-          transformed += leaf * upright * 0.012 * h * vec3(sin(uWindTime * 7.0 + position.x * 9.0 + ph), 0.0, cos(uWindTime * 6.3 + position.z * 8.0 + ph));
+          // foliage: the leaf part of the atlas (its upper three quarters; glTF's v runs down)
+          // or, on the old painted trees, green vertex colour
+          float leaf = 0.0;
+          #ifdef USE_MAP
+          leaf = 1.0 - step(0.75, uv.y);
+          #elif defined(USE_COLOR)
+          leaf = smoothstep(0.0, 0.03, color.g - color.r);
           #endif
+          transformed += leaf * upright * 0.012 * h * vec3(sin(uWindTime * 7.0 + position.x * 9.0 + ph), 0.0, cos(uWindTime * 6.3 + position.z * 8.0 + ph));
         }
         #endif`);
   };
   const key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   mat.customProgramCacheKey = () => key + '-windy';
+  return mat;
+}
+
+// Leaf cards are seen from both sides, but their (bent, outward) normals should light them the same
+// from behind as from in front: one mass of leaves, not a card flipping dark as you pass it.
+function twoSidedLight(mat) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      #ifndef FLAT_SHADED
+      normal = normalize( vNormal );
+      #endif`);
+  };
+  const key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.customProgramCacheKey = () => key + '-twosided';
   return mat;
 }
 
