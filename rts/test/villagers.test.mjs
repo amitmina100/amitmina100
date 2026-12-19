@@ -1,7 +1,7 @@
 // Villager engine tests: node test/villagers.test.mjs
 import { Sim } from '../shared/sim.js';
 import { economy, measure, fingerprint, spawnVillagers, spotNear, nearestRes } from './scenario.mjs';
-import { GATHER_RATE, WORK_SPEED } from '../shared/defs.js';
+import { GATHER_RATE, WORK_SPEED, UNITS } from '../shared/defs.js';
 const MEAN_RATE = WORK_SPEED * (GATHER_RATE.wood + GATHER_RATE.food + GATHER_RATE.gold + GATHER_RATE.stone) / 4;
 
 let pass = 0, fail = 0, skipped = 0;
@@ -269,8 +269,10 @@ test('deterministic: the same game twice gives the same state', () => {
 });
 
 test('scale: 10, 20, 50, 100 and 200 villagers keep working and stay uncrowded', () => {
+  // as many trips as a minute took at the old 2.4 walking speed (the original's 0.8 takes three)
+  const secs = Math.round(60 * 2.4 / UNITS.villager.speed);
   for (const n of [10, 20, 50, 100, 200]) {
-    const sc = economy(n, { seconds: 60 });
+    const sc = economy(n, { seconds: secs });
     const r = measure(sc);
     // at least 28% of what n villagers would gather with no walking at all (the mean base rate)
     const floor = n * 60 * MEAN_RATE * 0.28;
