@@ -393,16 +393,39 @@ class Game {
     }
   }
 
-  // If the machine can't keep up with the full lighting (below ~25 fps for a few seconds once
-  // the game has settled), turn the post-processing off for this session so scrolling stays
-  // smooth. The menu can turn it back on.
+  // Build every shader the opening view needs before the game is shown: the terrain, water, trees,
+  // units, shadows and the post-processing passes. compileAsync lets the browser compile them in
+  // parallel where it can; one hidden frame catches the rest.
+  async warmUp() {
+    const t = performance.now() / 1000;
+    this.views.update(t, 0);
+    this.s3d.trees.flush();
+    const r = this.s3d.renderer;
+    try { if (r.compileAsync) await r.compileAsync(this.s3d.scene, this.s3d.camera); } catch { /* compiled on first draw instead */ }
+    this.s3d.render(t);
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+  }
+
+  // If the machine can't keep up with the full lighting (a typical frame slower than 1/25 s for
+  // five seconds once the game has settled), turn the post-processing off for this session so
+  // scrolling stays smooth. The menu can turn it back on. It looks at the median frame of the last
+  // two seconds, so one-off stalls (a new kind of unit drawn for the first time, a big fight
+  // starting) don't count as a slow machine.
   watchFrameRate(dt) {
     const post = this.s3d.post;
-    this.fpsAge = (this.fpsAge || 0) + dt;
-    this.avgDt = this.avgDt === undefined ? dt : this.avgDt + (dt - this.avgDt) * 0.05;
-    if (!post.enabled || this.autoLowered || this.fpsAge < 6 || document.hidden) { this.slowFor = 0; return; }
-    this.slowFor = this.avgDt > 0.04 ? (this.slowFor || 0) + dt : 0;
-    if (this.slowFor > 4) {
+    const settled = this.revealedAt && performance.now() - this.revealedAt > 8000;
+    if (!post.enabled || this.autoLowered || !settled || document.hidden) { this.slowFor = 0; this.frameTimes = []; return; }
+    const ft = (this.frameTimes ||= []);
+    ft.push(dt);
+    if (ft.length > 120) ft.shift();
+    this.medianT = (this.medianT || 0) - dt;
+    if (this.medianT <= 0 && ft.length >= 20) {
+      this.medianT = 0.5;
+      const sorted = [...ft].sort((a, b) => a - b);
+      this.typicalDt = sorted[sorted.length >> 1];
+    }
+    this.slowFor = this.typicalDt > 0.04 ? (this.slowFor || 0) + dt : 0;
+    if (this.slowFor > 5) {
       post.enabled = false;
       this.autoLowered = true;
       this.hud.notify('Graphics lowered for smoother play (Menu > Graphics to change)', 'warn');
@@ -449,7 +472,6 @@ let pendingSnaps = [];
 async function startGame(info) {
   $('menu-msg').textContent = 'Loading models…';
   await Promise.all([loadAssets(), loadGround(), loadSprites()]);
-  $('screens').classList.add('hidden');
   // in a match, Back opens the game menu instead of leaving: keep an extra entry to come back to
   history.replaceState(null, '', '#play');
   history.pushState(null, '', '#play');
@@ -457,6 +479,16 @@ async function startGame(info) {
   window.__game = game;
   for (const s of pendingSnaps) game.world.apply(s);
   pendingSnaps = [];
+  // Compile the graphics while the title page still shows: done on the first frames instead, it
+  // stalls the opening seconds of play (and used to make the frame-rate watch lower the graphics).
+  $('menu-msg').textContent = 'Preparing the land…';
+  const local = conn instanceof LocalConnection;
+  if (local) conn.paused = true; // the clock waits for the warm-up
+  await game.warmUp();
+  if (local) conn.paused = false;
+  $('screens').classList.add('hidden');
+  $('menu-msg').textContent = '';
+  game.revealedAt = performance.now();
 }
 
 const handlers = {
