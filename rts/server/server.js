@@ -5,8 +5,6 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
-import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Sim } from '../shared/sim.js';
@@ -24,25 +22,24 @@ const MIME = {
 };
 const COMPRESS = new Set(['.html', '.js', '.css', '.json', '.svg']);
 
-// Files are read once and kept in memory with a gzip copy: the models are large JSON that shrinks
-// several-fold, and every player of every match asks for the same files.
+// Files are read once and kept in memory, with the .gz copy the build wrote beside each text file
+// (tools/precompress.mjs). Reads are asynchronous and nothing is compressed here, so a player's first
+// load of the 45 MB of models never stalls the server: /health and the game sockets keep answering.
 const files = new Map();
-function load(file) {
-  const st = fs.statSync(file);
+async function load(file) {
+  const st = await fs.promises.stat(file);
+  if (!st.isFile()) throw new Error('not a file');
   const hit = files.get(file);
   if (hit && hit.mtime === st.mtimeMs) return hit;
-  const data = fs.readFileSync(file);
   const ext = path.extname(file);
-  const f = {
-    mtime: st.mtimeMs, data, ext,
-    gz: COMPRESS.has(ext) ? zlib.gzipSync(data, { level: 9 }) : null,
-    etag: `"${crypto.createHash('sha1').update(data).digest('base64url').slice(0, 16)}"`,
-  };
+  const data = await fs.promises.readFile(file);
+  const gz = COMPRESS.has(ext) ? await fs.promises.readFile(file + '.gz').catch(() => null) : null;
+  const f = { mtime: st.mtimeMs, data, ext, gz, etag: `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"` };
   files.set(file, f);
   return f;
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/health') { res.writeHead(200); res.end('ok'); return; }
   let p = path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
@@ -51,8 +48,7 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(DIST)) { res.writeHead(403); res.end(); return; }
   let f;
   try {
-    if (!fs.statSync(file).isFile()) throw new Error('not a file');
-    f = load(file);
+    f = await load(file);
   } catch {
     if (!fs.existsSync(DIST)) { res.writeHead(500); res.end('Run "npm run build" first.'); return; }
     res.writeHead(404); res.end('Not found'); return;

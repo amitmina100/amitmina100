@@ -588,7 +588,7 @@ loadGround();
   let ok = false;
   try {
     const ctl = new AbortController();
-    setTimeout(() => ctl.abort(), 2500);
+    setTimeout(() => ctl.abort(), 10000); // a sleeping free-tier server can take a while to answer
     const r = await fetch('./health', { signal: ctl.signal });
     ok = r.ok && (await r.text()).trim() === 'ok';
   } catch { ok = false; }
