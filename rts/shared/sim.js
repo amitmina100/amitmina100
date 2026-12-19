@@ -216,7 +216,7 @@ export class Sim {
   spawnUnit(owner, type, x, z) {
     const def = UNITS[type];
     const e = {
-      id: this.nextId++, kind: 'unit', type, owner, x, z, hp: def.hp, maxHp: def.hp,
+      id: this.nextId++, kind: 'unit', type, owner, x, z, hp: this.unitHp(owner, type), maxHp: this.unitHp(owner, type),
       angle: Math.PI * 0.25, order: { type: 'idle' }, path: null, pi: 0, cd: 0,
       carry: '', carryAmt: 0, anim: 'i', stuck: 0, px: x, pz: z, pathTick: -999,
     };
@@ -333,7 +333,10 @@ export class Sim {
   losOfUnit(u) { return losOf(u.type, u.owner >= 0 ? this.players[u.owner].age : 0); }
   buildingHp(owner, type) { return Math.round(BUILDINGS[type].hp * (this.hasTech(owner, 'masonry') ? 1.1 : 1)); }
   // armour from Chain Mail (infantry), Barding (cavalry) and Masonry (buildings), against melee and arrows alike
-  armorBonus(t) {
+  // Loom: villagers +15 HP
+  unitHp(owner, type) { return UNITS[type].hp + (type === 'villager' && owner >= 0 && this.hasTech(owner, 'loom') ? 15 : 0); }
+  armorBonus(t, ranged = false) {
+    if (t.kind === 'unit' && t.type === 'villager' && t.owner >= 0 && this.hasTech(t.owner, 'loom')) return ranged ? 2 : 1;
     if (t.kind === 'building') return this.hasTech(t.owner, 'masonry') ? 1 : 0;
     if (t.kind !== 'unit' || t.owner < 0) return 0;
     const cls = UNITS[t.type].cls;
@@ -1133,7 +1136,7 @@ export class Sim {
   damage(owner, srcId, t, atk, ranged, bonus) {
     if (t.hp <= 0) return;
     const tdef = defOf(t.type);
-    const armor = (tdef.armor ? tdef.armor[ranged ? 1 : 0] : 0) + this.armorBonus(t) +
+    const armor = (tdef.armor ? tdef.armor[ranged ? 1 : 0] : 0) + this.armorBonus(t, ranged) +
       (ranged && t.kind === 'unit' && tdef.line === 'militia' && this.hasTech(t.owner, 'gambesons') ? 1 : 0);
     let extra = 0;
     if (bonus) {
@@ -1636,6 +1639,7 @@ export class Sim {
             if (item.type === 'masonry') {
               for (const o of this.buildings) if (o.owner === b.owner) { const m = this.buildingHp(o.owner, o.type); o.hp = Math.round(o.hp * m / o.maxHp); o.maxHp = m; }
             }
+            if (item.type === 'loom') for (const u of this.units) if (u.owner === b.owner && u.type === 'villager') { u.maxHp += 15; u.hp += 15; }
             if (TECHS[item.type].advance) p.age = TECHS[item.type].advance;
             this.events.push({ e: 'tech', p: b.owner, t: item.type });
           }

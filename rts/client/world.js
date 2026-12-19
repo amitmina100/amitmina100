@@ -152,6 +152,7 @@ export class World {
   // full hit points: Masonry adds 10% to buildings
   maxHp(e) {
     const def = defOf(e.t);
+    if (e.t === 'villager' && this.players[e.o]?.techs?.includes('loom')) return def.hp + 15; // Loom
     return e.kind === 'building' && this.players[e.o]?.techs?.includes('masonry') ? Math.round(def.hp * 1.1) : def.hp;
   }
 

@@ -193,6 +193,8 @@ export class AI {
       const c = Object.fromEntries(Object.entries(td.cost).map(([k, v]) => [k, v + buffer]));
       if (canAfford(res, c)) this.cmd({ c: 'research', id: b.id, tech });
     };
+    // Loom before the Feudal Age, as players do: tougher villagers against raids
+    if (p.age === 0 && vilN >= 17 && !agingUp) tryTech('town_center', 'loom', 0);
     if (p.age >= 1 || vilN >= 20) {
       tryTech('lumber_camp', 'double_axe');
       tryTech('lumber_camp', 'bow_saw', 150);

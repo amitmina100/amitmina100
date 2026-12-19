@@ -9,6 +9,7 @@ import { Sim } from '../shared/sim.js';
 import { BUILDINGS, TECHS, TICK_RATE, ageRequirement } from '../shared/defs.js';
 
 const TARGET = 24; // population (villagers) when Feudal is clicked
+const LOOM = !process.argv.includes('--no-loom'); // research Loom between the last villager and Feudal, as players do
 // what the n-th villager does (1-based, the 3 starting villagers are 1-3)
 const ROLE = (n) => (n <= 6 ? 'food' : n <= 9 ? 'wood' : 'food'); // a straight Feudal needs little wood
 
@@ -109,7 +110,9 @@ export function fastFeudal(seed, { log = false } = {}) {
         if (last && last.why === why && sim.tickN - last.end <= 5) last.end = sim.tickN;
         else idleSpans.push({ why, start: sim.tickN, end: sim.tickN, food: vils.filter((v) => ['gather', 'hunt'].includes(v.order.type) && (v.order.res === 'food' || v.order.type === 'hunt')).length, vils: vils.length });
       }
-    } else if (clickTick < 0 && !tc.queue.length && p.res.food >= TECHS.feudal_age.cost.food &&
+    } else if (LOOM && !p.techs.has('loom') && !p.researching.has('loom') && !tc.queue.length && p.res.gold >= 50) {
+      cmd({ c: 'research', id: tc.id, tech: 'loom' }); note('Loom');
+    } else if (clickTick < 0 && !tc.queue.length && (!LOOM || p.techs.has('loom')) && p.res.food >= TECHS.feudal_age.cost.food &&
       ageRequirement(1, (ty) => sim.finishedCount(P, ty)).ok) {
       cmd({ c: 'research', id: tc.id, tech: 'feudal_age' });
       if (p.researching.has('feudal_age')) { clickTick = sim.tickN; note(`Feudal clicked at ${vils.length} villagers`); }
@@ -181,12 +184,12 @@ export function fastFeudal(seed, { log = false } = {}) {
     click: clickTick < 0 ? null : clickTick / TICK_RATE,
     feudal: doneTick < 0 ? null : doneTick / TICK_RATE,
     tcIdle: idleTicks / TICK_RATE, housed: housedTicks / TICK_RATE,
-    floor: (TARGET - 3) * 25 + TECHS.feudal_age.time,
+    floor: (TARGET - 3) * 25 + (LOOM ? TECHS.loom.time : 0) + TECHS.feudal_age.time,
   };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const seeds = process.argv.slice(2).map(Number);
+  const seeds = process.argv.slice(2).filter((a) => !a.startsWith('--')).map(Number);
   const fmt = (s) => (s == null ? 'never' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`);
   for (const seed of seeds.length ? seeds : [1, 2, 3, 4, 5]) {
     const r = fastFeudal(seed, { log: seeds.length === 1 });
