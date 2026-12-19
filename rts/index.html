@@ -64,27 +64,25 @@
 
   <div id="screens" class="screen">
     <div class="embers"></div>
-    <div id="menu" class="panel leaf">
+    <div id="menu" class="panel leaf landing">
       <div class="leaf-border" aria-hidden="true"></div>
       <h1 class="title" aria-label="The Long Reign"><span class="initial" aria-hidden="true"><svg viewBox="0 0 100 100"><rect x="3" y="3" width="94" height="94" rx="3" class="gl"/><rect x="9" y="9" width="82" height="82" rx="2" class="az"/><path class="vine" d="M14 86c10-6 8-20 18-24s14 8 22 2 4-20 14-24 14 6 18 2M20 22c6 4 4 12 10 12M72 80c-6-2-6-10-12-10"/><circle class="gl" cx="20" cy="22" r="3"/><circle class="gl" cx="86" cy="42" r="3"/><circle class="gl" cx="72" cy="80" r="3"/><text x="50" y="76" text-anchor="middle">T</text></svg></span><span class="rest" aria-hidden="true">he Long Reign</span></h1>
       <p class="sub">From a camp of tents to a crown of stone.</p>
       <svg class="fleuron" viewBox="0 0 300 18" aria-hidden="true"><path d="M0 9h118M182 9h118"/><path class="fl" d="M150 1c4 4 4 6 0 8-4-2-4-4 0-8zM150 17c4-4 4-6 0-8-4 2-4 4 0 8zM132 9c4-4 8-4 12 0-4 4-8 4-12 0zM168 9c-4-4-8-4-12 0 4 4 8 4 12 0z"/><circle class="fl" cx="122" cy="9" r="2"/><circle class="fl" cx="178" cy="9" r="2"/></svg>
-      <label class="field" for="name">Thy name<input id="name" maxlength="16" placeholder="Player" autocomplete="off" /></label>
-      <fieldset class="mapsize"><legend>Map</legend>
-        <label><input type="radio" name="map" value="2" checked /><span>2 players</span></label>
-        <label><input type="radio" name="map" value="4" /><span>4 players</span></label>
-        <label><input type="radio" name="map" value="8" /><span>8 players</span></label>
-      </fieldset>
-      <button id="play-ai" class="primary big">Play against the Computer</button>
-      <p id="ai-note" class="note"></p>
-      <button id="play-solo" class="big" title="Just you on the map: no computer opponent, no attacks. Build, explore and try things out.">Test Single Game</button>
-      <div class="online">
-        <button id="host" class="big">Multiplayer games</button>
-        <div class="join"><input id="code" maxlength="4" placeholder="CODE" aria-label="Game code" /><button id="join">Join</button></div>
-        <p id="online-note" class="dim note"></p>
-      </div>
-      <p id="menu-msg" class="msg"></p>
-      <div class="leaf-foot">
+      <div class="landing-body">
+        <section class="landing-left">
+          <label class="field" for="name">Thy name<input id="name" maxlength="16" placeholder="Player" autocomplete="off" /></label>
+          <div class="modes" role="radiogroup" aria-label="How to play">
+            <button id="mode-single" class="mode" role="radio" aria-checked="true">
+              <svg viewBox="0 0 64 64" aria-hidden="true"><path class="sh" d="M10 8h26v14c0 11-6 17-13 20C16 39 10 33 10 22z" fill="#2f6fe0"/><path class="ch" d="M15 26l-1-8 4 3 5-6 5 6 4-3-1 8z"/><path class="sh" d="M30 22h24v13c0 10-6 15-12 18-6-3-12-8-12-18z" fill="#8a8f99"/><path class="ch" d="M36 46V33h2.5v2.5H41V33h3v2.5h2.5V33H49v13z"/></svg>
+              <span><b>Single player</b><small>You against computer lords, on this device</small></span>
+            </button>
+            <button id="mode-multi" class="mode" role="radio" aria-checked="false">
+              <svg viewBox="0 0 64 64" aria-hidden="true"><path class="pole" d="M12 6v52M32 4v54M52 6v52"/><path d="M13 9h15l-4 6 4 6H13z" fill="#2f6fe0"/><path d="M33 7h15l-4 6 4 6H33z" fill="#d23a32"/><path d="M53 9h-2 0" /><path d="M53 9h9l-3 6 3 6h-9z" fill="#3aa655"/><circle class="knob" cx="12" cy="6" r="2.5"/><circle class="knob" cx="32" cy="4" r="2.5"/><circle class="knob" cx="52" cy="6" r="2.5"/></svg>
+              <span><b>Multiplayer</b><small>Friends online: join a game or host your own</small></span>
+            </button>
+          </div>
+          <div class="leaf-foot">
         <button id="menu-hotkeys" class="link">Hotkeys</button>
         <details class="help">
           <summary>How to play</summary>
@@ -99,24 +97,62 @@
           </ul>
         </details>
       </div>
+        </section>
+        <section class="landing-right">
+          <div id="setup-single">
+            <h3>Choose your map</h3>
+        <div class="maptiles" role="radiogroup" aria-label="Map">
+          <label><input type="radio" name="map" value="2" checked /><span class="tile"><svg data-mini="2" viewBox="0 0 200 200" aria-hidden="true"></svg><b>2 players</b><small>Duel</small></span></label>
+          <label><input type="radio" name="map" value="4" /><span class="tile"><svg data-mini="4" viewBox="0 0 200 200" aria-hidden="true"></svg><b>4 players</b><small>Four kingdoms</small></span></label>
+          <label><input type="radio" name="map" value="8" /><span class="tile"><svg data-mini="8" viewBox="0 0 200 200" aria-hidden="true"></svg><b>8 players</b><small>Great war</small></span></label>
+        </div>
+            <p id="ai-note" class="herald"></p>
+            <button id="play-ai" class="primary big start"><svg class="bico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l10 10M3 4l1-1M14 13l-2 2 4 1zM20 3L10 13M21 4l-1-1M10 13l2 2-4 1M6 17l-3 3M18 17l3 3"/></svg><span>Start</span></button>
+          </div>
+          <div id="setup-multi" class="hidden">
+            <h3>Play online</h3>
+            <p class="lead">See every open game, join one with a click, or raise your own banner and wait in its hall for others to join.</p>
+            <button id="host" class="primary big start"><svg class="bico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V3M5 4h12l-3 4 3 4H5"/></svg><span>Find or create a game</span></button>
+            <p class="or">or join with a code from a friend</p>
+            <div class="join"><input id="code" maxlength="4" placeholder="CODE" aria-label="Game code" /><button id="join">Join</button></div>
+            <p id="online-note" class="note"></p>
+          </div>
+          <p id="menu-msg" class="msg"></p>
+        </section>
+      </div>
       <svg class="seal" viewBox="0 0 120 120" aria-hidden="true"><path class="wax" d="M60 4c9 0 12 7 20 9s15-2 20 5 0 13 4 20 11 10 9 19-9 10-10 18 4 15-3 21-13 1-20 6-8 13-17 14-11-6-19-8-15 4-20-3 1-13-4-20-12-10-12-19 8-10 8-18-5-14 1-20 14-1 20-6 6-12 13-12z"/><circle class="rim" cx="60" cy="61" r="34"/><path class="crown" d="M38 72l-4-24 13 11 13-19 13 19 13-11-4 24zM38 77h44v6H38z"/><circle class="crown" cx="34" cy="46" r="3"/><circle class="crown" cx="60" cy="38" r="3.4"/><circle class="crown" cx="86" cy="46" r="3"/></svg>
     </div>
-    <div id="browser" class="panel roomy hidden">
+    <div id="browser" class="panel muster hidden">
       <div class="leaf-border" aria-hidden="true"></div>
-      <h2>Multiplayer</h2>
-      <p class="lead">Open games appear here as soon as someone creates one. Pick a game to join, or create your own and wait for others to find it.</p>
-      <div id="games" class="games" aria-live="polite"></div>
-      <h3>Create a game</h3>
-      <label class="field" for="game-name">Game name<input id="game-name" maxlength="32" autocomplete="off" /></label>
-      <fieldset class="mapsize"><legend>Map</legend>
-        <label><input type="radio" name="cmap" value="2" checked /><span>2 players</span></label>
-        <label><input type="radio" name="cmap" value="4" /><span>4 players</span></label>
-        <label><input type="radio" name="cmap" value="8" /><span>8 players</span></label>
-      </fieldset>
-      <label class="check"><input id="game-private" type="checkbox" /> Private: only players with the code can join</label>
-      <button id="create" class="primary big">Create game</button>
+      <header class="muster-head">
+        <svg class="banner-ico" viewBox="0 0 64 64" aria-hidden="true"><path class="pole" d="M14 4v58"/><path class="flag" d="M15 8h38l-8 11 8 11H15z"/><circle class="knob" cx="14" cy="5" r="3"/></svg>
+        <div>
+          <h2>Multiplayer</h2>
+          <p class="lead">Join an open game, or raise your own banner and wait for others to answer.</p>
+        </div>
+      </header>
+      <svg class="fleuron" viewBox="0 0 300 18" aria-hidden="true"><path d="M0 9h118M182 9h118"/><path class="fl" d="M150 1c4 4 4 6 0 8-4-2-4-4 0-8zM150 17c4-4 4-6 0-8-4 2-4 4 0 8zM132 9c4-4 8-4 12 0-4 4-8 4-12 0zM168 9c-4-4-8-4-12 0 4 4 8 4 12 0z"/><circle class="fl" cx="122" cy="9" r="2"/><circle class="fl" cx="178" cy="9" r="2"/></svg>
+      <div class="muster-body">
+        <section>
+          <h3>Open games</h3>
+          <div id="games" class="games" aria-live="polite"></div>
+          <p class="or">Have a code from a friend?</p>
+          <div class="join"><input id="code2" maxlength="4" placeholder="CODE" aria-label="Game code" /><button id="join2">Join</button></div>
+        </section>
+        <aside>
+          <h3>Raise your own banner</h3>
+          <label class="field" for="game-name">Game name<input id="game-name" maxlength="32" autocomplete="off" /></label>
+          <div class="maptiles" role="radiogroup" aria-label="Map">
+          <label><input type="radio" name="cmap" value="2" checked /><span class="tile"><svg data-mini="2" viewBox="0 0 200 200" aria-hidden="true"></svg><b>2 players</b><small>Duel</small></span></label>
+          <label><input type="radio" name="cmap" value="4" /><span class="tile"><svg data-mini="4" viewBox="0 0 200 200" aria-hidden="true"></svg><b>4 players</b><small>Four kingdoms</small></span></label>
+          <label><input type="radio" name="cmap" value="8" /><span class="tile"><svg data-mini="8" viewBox="0 0 200 200" aria-hidden="true"></svg><b>8 players</b><small>Great war</small></span></label>
+        </div>
+          <label class="check"><input id="game-private" type="checkbox" /> Private: only players with the code can join</label>
+          <button id="create" class="primary big start"><svg class="bico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V3M5 4h12l-3 4 3 4H5"/></svg><span>Create game</span></button>
+        </aside>
+      </div>
       <p id="browser-msg" class="msg"></p>
-      <button id="browser-back" class="link">Back to the main menu</button>
+      <button id="browser-back" class="link leave"><svg class="hico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>Back to the title page</button>
     </div>
     <div id="lobby" class="panel muster hidden">
       <div class="leaf-border" aria-hidden="true"></div>

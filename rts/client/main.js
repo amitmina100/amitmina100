@@ -19,7 +19,7 @@ import { setGraphicsHigh } from './render/post.js';
 import { MouseLock } from './mouselock.js';
 import { audio } from './audio.js';
 import { VilDebug } from './vildebug.js';
-import { UNITS, BUILDINGS, TECHS, AGES, defOf, GAME_SPEED } from '../shared/defs.js';
+import { UNITS, BUILDINGS, TECHS, AGES, defOf, GAME_SPEED, PLAYER_COLORS } from '../shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -484,7 +484,7 @@ function showGames(list) {
     el.innerHTML = '<div class="empty">No open games right now. Create one below and it shows up here for everyone.</div>';
     return;
   }
-  el.innerHTML = list.map((g) => `<div class="game"><div><b>${escapeHtml(g.name)}</b><small>Host ${escapeHtml(g.host)} · ${MAP_LABEL[g.map] || ''}</small></div>
+  el.innerHTML = list.map((g) => `<div class="game"><svg viewBox="0 0 200 200" aria-hidden="true">${miniMap(g.map)}</svg><div><b>${escapeHtml(g.name)}</b><small>Host ${escapeHtml(g.host)} · ${MAP_LABEL[g.map] || ''}</small></div>
     <span class="count" title="Players in the game / places">${g.players} / ${g.players + g.open}</span>
     <button data-code="${escapeHtml(g.code)}" ${g.open ? '' : 'disabled'}>${g.open ? 'Join' : 'Full'}</button></div>`).join('');
   for (const b of el.querySelectorAll('button[data-code]')) b.onclick = () => conn.raw({ t: 'join', code: b.dataset.code, name: playerName() });
@@ -514,6 +514,16 @@ function startSpots(n) {
   const a0 = n === 8 ? Math.PI * 1.25 + Math.PI / 8 : Math.PI * 1.25;
   const r = n === 8 ? 0.44 : n === 4 ? 0.53 : 0.457;
   return Array.from({ length: n }, (_, k) => [0.5 + Math.cos(a0 + k * step) * r, 0.5 + Math.sin(a0 + k * step) * r]);
+}
+
+// A small map of the starts for the map choice tiles and the games list.
+function miniMap(n) {
+  const P = (v) => 14 + v * 172;
+  let g = '<rect x="6" y="6" width="188" height="188" rx="8" fill="#d6c493" stroke="#6b4a24" stroke-width="4"/>';
+  for (const [x, z] of startSpots(n)) g += `<path d="M${P(x)} ${P(z)}L100 100" stroke="rgba(107,74,36,.5)" stroke-width="4" stroke-dasharray="9 7"/>`;
+  g += '<path d="M88 88l24 24M112 88l-24 24" stroke="#6b4a24" stroke-width="5" stroke-linecap="round"/>';
+  startSpots(n).forEach(([x, z], i) => { g += `<path transform="translate(${P(x)} ${P(z)}) scale(${n === 8 ? 1.15 : 1.5})" d="M-10-11h20v8c0 7-5 11-10 13-5-2-10-6-10-13z" fill="${PLAYER_COLORS[i % PLAYER_COLORS.length]}" stroke="#2b1b0f" stroke-width="1.6"/>`; });
+  return g;
 }
 
 function drawLobbyMap(m) {
@@ -609,7 +619,7 @@ function initMenu() {
   for (const r of document.querySelectorAll('input[name="map"], input[name="cmap"]')) if (r.value === saved) r.checked = true;
   const aiNote = () => {
     const n = picked('map');
-    $('ai-note').textContent = n === 2 ? 'One computer opponent.' : `${n - 1} computer opponents, every one for itself.`;
+    $('ai-note').textContent = n === 2 ? 'You against one computer lord.' : `You against ${n - 1} computer lords, every one for himself.`;
   };
   aiNote();
   for (const r of document.querySelectorAll('input[name="map"]')) r.onchange = () => { store.set('roe-map', r.value); aiNote(); };
@@ -618,10 +628,18 @@ function initMenu() {
     conn = new LocalConnection(handlers, { name: playerName(), mapPlayers: n, computers: n - 1 });
     conn.start();
   };
-  $('play-solo').onclick = () => {
-    conn = new LocalConnection(handlers, { name: playerName(), solo: true, mapPlayers: picked('map') });
-    conn.start();
+  // single player or multiplayer: the right-hand side shows that mode's setup
+  const setMode = (mode) => {
+    $('mode-single').setAttribute('aria-checked', String(mode === 'single'));
+    $('mode-multi').setAttribute('aria-checked', String(mode === 'multi'));
+    $('setup-single').classList.toggle('hidden', mode !== 'single');
+    $('setup-multi').classList.toggle('hidden', mode !== 'multi');
+    store.set('roe-mode', mode);
   };
+  $('mode-single').onclick = () => setMode('single');
+  $('mode-multi').onclick = () => setMode('multi');
+  setMode(store.get('roe-mode') === 'multi' ? 'multi' : 'single');
+  for (const svg of document.querySelectorAll('svg[data-mini]')) svg.innerHTML = miniMap(+svg.dataset.mini);
   $('host').onclick = () => online((c) => {
     showScreen('browser');
     $('game-name').placeholder = `${playerName()}'s game`;
@@ -638,6 +656,12 @@ function initMenu() {
     online((c) => c.raw({ t: 'join', code, name: playerName() }));
   };
   $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join').click(); });
+  $('join2').onclick = () => {
+    const code = $('code2').value.trim().toUpperCase();
+    if (code.length !== 4) { $('browser-msg').textContent = 'Enter the 4-letter game code.'; return; }
+    conn.raw({ t: 'join', code, name: playerName() });
+  };
+  $('code2').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join2').click(); });
   $('lobby-start').onclick = () => conn.raw({ t: 'start' });
   $('lobby-ready').onclick = () => conn.raw({ t: 'ready', v: !lobbyState?.slots[lobbyState.you]?.ready });
   $('lobby-leave').onclick = () => { showScreen('browser'); conn.raw({ t: 'browse' }); };

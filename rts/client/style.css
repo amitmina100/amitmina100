@@ -268,6 +268,50 @@ body.mlock, body.mlock * { cursor: none !important; }
 #screens .chatrow { display: flex; gap: 8px; align-items: center; }
 #screens .chatrow input { flex: 1; min-width: 0; }
 #screens .chatrow button { width: auto; margin: 0; padding: 8px 14px; }
+/* title page: a wide leaf, name and mode on the left, the chosen mode's setup on the right */
+#screens .panel.landing { width: min(1120px, 100%); padding: 38px 46px 34px; }
+#screens .landing .title { font-size: clamp(52px, 6vw, 76px); }
+#screens .landing .sub { font-size: 21px; }
+#screens .landing-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 36px; align-items: start; }
+#screens .landing input#name { font-size: 22px; }
+#screens .modes { display: grid; gap: 10px; margin: 4px 0 8px; }
+#screens .panel button.mode { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 16px; align-items: center; text-align: left; margin: 0; padding: 14px 16px; min-height: 92px;
+  background: linear-gradient(#f6ead0, #e9d8b2); border: 1.5px solid #8a6a3a; }
+#screens .panel button.mode b { display: block; font-size: 22px; color: var(--ink); }
+#screens .panel button.mode small { display: block; font-family: 'IM Fell English', Georgia, serif; font-weight: 400; font-size: 16px; letter-spacing: 0; color: var(--ink-2); margin-top: 2px; }
+#screens .panel button.mode svg { width: 60px; height: 60px; }
+#screens .mode .sh { stroke: #c79a3c; stroke-width: 2; }
+#screens .mode .ch { fill: #f3d27a; stroke: #6b4a12; stroke-width: .8; }
+#screens .mode .pole { stroke: var(--ink-2); stroke-width: 2.4; stroke-linecap: round; fill: none; }
+#screens .mode .knob { fill: var(--leafgold); }
+#screens .panel button.mode[aria-checked="true"] { background: linear-gradient(#fff6e2, #f3e4bf); border-color: var(--verm); box-shadow: inset 0 0 0 2px rgba(163,39,26,.35), 0 4px 12px rgba(60,35,10,.3); }
+#screens .panel button.mode[aria-checked="true"] b { color: var(--verm); }
+#screens .panel button.mode:disabled { opacity: .5; }
+#screens .landing-left .leaf-foot { margin-top: 18px; padding-right: 0; }
+#screens .landing-right { background: rgba(120,80,30,.08); border: 1px solid rgba(138,106,58,.4); padding: 18px 20px 20px; min-height: 100%; }
+#screens .maptiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
+#screens .maptiles label { cursor: pointer; }
+#screens .maptiles input { position: absolute; opacity: 0; pointer-events: none; }
+#screens .maptiles .tile { display: block; text-align: center; padding: 10px 8px 9px; border: 1.5px solid #8a6a3a; background: rgba(255,250,235,.45); border-radius: 2px; transition: transform .08s; }
+#screens .maptiles .tile svg { display: block; width: 100%; height: auto; aspect-ratio: 1; max-width: 120px; margin: 0 auto 6px; }
+#screens .maptiles .tile b { display: block; font-family: 'Cinzel', Georgia, serif; font-size: 15px; color: var(--ink); }
+#screens .maptiles .tile small { display: block; color: var(--ink-2); font-size: 14px; font-style: italic; }
+#screens .maptiles input:checked + .tile { border-color: var(--lapis); background: rgba(34,64,122,.1); box-shadow: inset 0 0 0 2px var(--lapis); }
+#screens .maptiles input:checked + .tile b { color: var(--lapis); }
+#screens .maptiles input:focus-visible + .tile { outline: 2px solid var(--verm); outline-offset: 2px; }
+#screens .maptiles label:hover .tile { transform: translateY(-1px); }
+#screens .panel button.start { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 21px; padding: 16px 10px; margin: 6px 0 0; }
+#screens .or { margin: 16px 0 4px; color: var(--ink-2); font-style: italic; }
+#screens #browser .games { max-height: 420px; }
+#screens #browser .game { grid-template-columns: 46px minmax(0, 1fr) auto auto; padding: 10px 12px; }
+#screens #browser .game svg { width: 44px; height: 44px; }
+#screens #browser .game b { font-size: 18px; }
+#screens #browser .empty { padding: 26px 16px; text-align: center; font-size: 17px; }
+@media (max-width: 860px) {
+  #screens .landing-body { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  #screens .panel.landing { padding: 30px 22px 28px; }
+}
+@media (max-width: 480px) { #screens .maptiles .tile small { display: none; } }
 /* waiting room ("the muster"): a wide leaf, the lords as heraldic shields, the map and the herald's scroll */
 #screens .panel.muster { width: min(1120px, 100%); padding: 34px 44px 28px; }
 #screens .muster-head { display: flex; align-items: center; gap: 16px; }
@@ -335,3 +379,4 @@ body.mlock, body.mlock * { cursor: none !important; }
   #screens .panel { padding: 28px 24px 26px; }
 }
 @media (prefers-reduced-motion: reduce) { #screens .embers { animation: none; display: none; } }
+#screens .landing-right h3, #screens .landing-right h3:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
