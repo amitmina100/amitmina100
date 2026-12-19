@@ -113,11 +113,12 @@ class Game {
     this.lastAlarm = -1e9;
     this.ended = false;
     this.menuOpen = false;
-    if (this.world.you === 1) this.s3d.cam.yaw = Math.PI / 4;
-    const start = this.world.map.starts[this.world.you];
-    // look at the Town Center from the side the starting villagers and scout are on
+    // face the map centre from behind the Town Center, on the side the starting villagers and scout are on
+    const start = this.world.homes[this.world.you];
     const half = this.world.size / 2;
-    this.s3d.focus(start.x + Math.sign(start.x - half) * 1.5, start.z + Math.sign(start.z - half) * 1.5);
+    const ax = start.x - half, az = start.z - half, al = Math.hypot(ax, az) || 1;
+    this.s3d.cam.yaw = Math.atan2(ax, az); // the camera sits at target + (sin yaw, cos yaw) * distance
+    this.s3d.focus(start.x + (ax / al) * 2.1, start.z + (az / al) * 2.1);
     setTimeout(() => this.hud.notify('Your Scout is ready. Press , to select it and right-click to explore.', 'good'), 1500);
 
     this.world.on('remove', (e) => {
@@ -453,14 +454,19 @@ const handlers = {
   onStart: (info) => startGame(info),
   onSnap: (s) => (game ? game.world.apply(s) : pendingSnaps.push(s)),
   onLobby: (m) => showLobby(m),
+  onGames: (list) => showGames(list),
+  onKicked: (msg) => { showScreen('browser'); $('browser-msg').textContent = msg; conn?.raw({ t: 'browse' }); },
   onError: (msg) => {
-    if (game) game.hud.notify(msg, 'warn');
-    else { $('menu-msg').textContent = msg; showScreen('menu'); }
+    if (game) { game.hud.notify(msg, 'warn'); return; }
+    if (msg.startsWith('Disconnected')) { conn = null; showScreen('menu'); $('menu-msg').textContent = msg; return; }
+    const where = !$('lobby').classList.contains('hidden') ? 'lobby-msg' : !$('browser').classList.contains('hidden') ? 'browser-msg' : 'menu-msg';
+    $(where).textContent = msg;
   },
 };
 
 function showScreen(id) {
-  for (const s of ['menu', 'lobby']) $(s).classList.toggle('hidden', s !== id);
+  for (const s of ['menu', 'browser', 'lobby']) $(s).classList.toggle('hidden', s !== id);
+  for (const m of ['menu-msg', 'browser-msg', 'lobby-msg']) $(m).textContent = '';
 }
 
 function playerName() {
@@ -469,18 +475,60 @@ function playerName() {
   return n;
 }
 
+const picked = (name) => +(document.querySelector(`input[name="${name}"]:checked`)?.value || 2);
+const MAP_LABEL = { 2: '2-player map', 4: '4-player map', 8: '8-player map' };
+
+function showGames(list) {
+  const el = $('games');
+  if (!list.length) {
+    el.innerHTML = '<div class="empty">No open games right now. Create one below and it shows up here for everyone.</div>';
+    return;
+  }
+  el.innerHTML = list.map((g) => `<div class="game"><div><b>${escapeHtml(g.name)}</b><small>Host ${escapeHtml(g.host)} · ${MAP_LABEL[g.map] || ''}</small></div>
+    <span class="count" title="Players in the game / places">${g.players} / ${g.players + g.open}</span>
+    <button data-code="${escapeHtml(g.code)}" ${g.open ? '' : 'disabled'}>${g.open ? 'Join' : 'Full'}</button></div>`).join('');
+  for (const b of el.querySelectorAll('button[data-code]')) b.onclick = () => conn.raw({ t: 'join', code: b.dataset.code, name: playerName() });
+}
+
+let lobbyState = null;
 function showLobby(m) {
-  showScreen('lobby');
-  $('lobby-code').textContent = m.code;
-  $('lobby-players').innerHTML = m.players.map((p, i) => `<li><span class="dot" style="background:${p.color}"></span>${escapeHtml(p.name)}${i === 0 ? ' <span class="dim">(host)</span>' : ''}${i === m.you ? ' <span class="dim">— you</span>' : ''}</li>`).join('');
-  const host = m.you === 0;
-  $('lobby-start').classList.toggle('hidden', !host);
-  $('lobby-start-ai').classList.toggle('hidden', !host || m.players.length > 1);
-  $('lobby-start').disabled = m.players.length < 2;
-  $('lobby-wait').textContent = host ? (m.players.length < 2 ? 'Share the code with a friend. Waiting for them to join…' : 'Ready!') : 'Waiting for the host to start…';
+  if ($('lobby').classList.contains('hidden')) showScreen('lobby');
+  lobbyState = m;
+  $('lobby-name').textContent = m.name;
+  $('lobby-info').textContent = `${MAP_LABEL[m.map]} · ${m.public ? 'listed for everyone' : 'private'} · code ${m.code}`;
+  const me = m.slots[m.you];
+  $('lobby-slots').innerHTML = m.slots.map((sl, i) => {
+    const dot = sl.color ? `<span class="dot" style="background:${sl.color}"></span>` : '<span class="dot none"></span>';
+    let who, tags = '', ctl = '';
+    if (sl.k === 'human') {
+      who = escapeHtml(sl.name) + (i === m.you ? ' <span class="tag">(you)</span>' : '');
+      tags = sl.host ? '<span class="tag">Host</span>' : `<span class="tag ${sl.ready ? 'ok' : ''}">${sl.ready ? 'Ready' : 'Not ready'}</span>`;
+      if (m.host && i !== m.you) ctl = `<button data-kick="${i}">Remove</button>`;
+    } else {
+      who = sl.k === 'ai' ? 'Computer' : sl.k === 'open' ? 'Open' : 'Closed';
+      if (m.host) ctl = `<select data-slot="${i}" aria-label="Place ${i + 1}">${['open', 'ai', 'closed'].map((k) => `<option value="${k}" ${k === sl.k ? 'selected' : ''}>${{ open: 'Open', ai: 'Computer', closed: 'Closed' }[k]}</option>`).join('')}</select>`;
+    }
+    return `<li class="${sl.k === 'human' || sl.k === 'ai' ? '' : 'free'}">${dot}<span class="who">${who}</span>${tags}${ctl}</li>`;
+  }).join('');
+  for (const sel of $('lobby-slots').querySelectorAll('select[data-slot]')) sel.onchange = () => conn.raw({ t: 'slot', i: +sel.dataset.slot, k: sel.value });
+  for (const b of $('lobby-slots').querySelectorAll('button[data-kick]')) b.onclick = () => conn.raw({ t: 'kick', i: +b.dataset.kick });
+  const inGame = m.slots.filter((x) => x.k === 'human' || x.k === 'ai').length;
+  $('lobby-start').classList.toggle('hidden', !m.host);
+  $('lobby-start').disabled = !m.canStart;
+  $('lobby-ready').classList.toggle('hidden', m.host);
+  $('lobby-ready').textContent = me?.ready ? 'Not ready after all' : "I'm ready";
+  $('lobby-wait').textContent = m.host
+    ? inGame < 2 ? `Waiting for players. ${m.public ? 'Your game is in everyone\'s list; ' : ''}friends can also join with the code ${m.code}. Or set a place to Computer.`
+      : m.canStart ? 'Everyone is ready. Start when you like.' : 'Waiting for every player to press Ready.'
+    : 'Press Ready when you are set. The host starts the game.';
+  const log = $('lobby-chat');
+  const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
+  log.innerHTML = m.chat.map((c) => c.from ? `<p><b>${escapeHtml(c.from)}:</b> ${escapeHtml(c.text)}</p>` : `<p class="sys">${escapeHtml(c.text)}</p>`).join('');
+  if (atEnd) log.scrollTop = log.scrollHeight;
 }
 
 async function online(action) {
+  if (conn && conn.ws && conn.ws.readyState === 1) { action(conn); return; }
   $('menu-msg').textContent = 'Connecting…';
   conn = new NetConnection(handlers);
   try {
@@ -500,15 +548,34 @@ function initMenu() {
   const wake = () => { audio.init(); audio.resume(); };
   addEventListener('pointerdown', wake, true);
   addEventListener('keydown', wake, true);
+  // the map size is remembered, and the note under the button says who you will face
+  const saved = store.get('roe-map');
+  for (const r of document.querySelectorAll('input[name="map"], input[name="cmap"]')) if (r.value === saved) r.checked = true;
+  const aiNote = () => {
+    const n = picked('map');
+    $('ai-note').textContent = n === 2 ? 'One computer opponent.' : `${n - 1} computer opponents, every one for itself.`;
+  };
+  aiNote();
+  for (const r of document.querySelectorAll('input[name="map"]')) r.onchange = () => { store.set('roe-map', r.value); aiNote(); };
   $('play-ai').onclick = () => {
-    conn = new LocalConnection(handlers, { name: playerName() });
+    const n = picked('map');
+    conn = new LocalConnection(handlers, { name: playerName(), mapPlayers: n, computers: n - 1 });
     conn.start();
   };
   $('play-solo').onclick = () => {
-    conn = new LocalConnection(handlers, { name: playerName(), solo: true });
+    conn = new LocalConnection(handlers, { name: playerName(), solo: true, mapPlayers: picked('map') });
     conn.start();
   };
-  $('host').onclick = () => online((c) => c.raw({ t: 'create', name: playerName() }));
+  $('host').onclick = () => online((c) => {
+    showScreen('browser');
+    $('game-name').placeholder = `${playerName()}'s game`;
+    c.raw({ t: 'browse' });
+  });
+  $('create').onclick = () => {
+    store.set('roe-map', String(picked('cmap')));
+    conn.raw({ t: 'create', name: playerName(), game: $('game-name').value.trim(), map: picked('cmap'), public: !$('game-private').checked });
+  };
+  $('browser-back').onclick = () => { conn?.close(); conn = null; showScreen('menu'); };
   $('join').onclick = () => {
     const code = $('code').value.trim().toUpperCase();
     if (code.length !== 4) { $('menu-msg').textContent = 'Enter the 4-letter game code.'; return; }
@@ -516,8 +583,14 @@ function initMenu() {
   };
   $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join').click(); });
   $('lobby-start').onclick = () => conn.raw({ t: 'start' });
-  $('lobby-start-ai').onclick = () => conn.raw({ t: 'start', ai: true });
-  $('lobby-leave').onclick = () => location.reload();
+  $('lobby-ready').onclick = () => conn.raw({ t: 'ready', v: !lobbyState?.slots[lobbyState.you]?.ready });
+  $('lobby-leave').onclick = () => { showScreen('browser'); conn.raw({ t: 'browse' }); };
+  $('chat-form').onsubmit = (e) => {
+    e.preventDefault();
+    const text = $('chat-in').value.trim();
+    if (text) conn.raw({ t: 'chat', text });
+    $('chat-in').value = '';
+  };
 
   $('im-resume').onclick = () => game.toggleMenu(false);
   $('im-speed').onclick = () => {

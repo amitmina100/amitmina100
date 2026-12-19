@@ -13,7 +13,7 @@ export const START_RES = { food: 200, wood: 200, gold: 100, stone: 150 };
 
 export const AGES = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
 
-export const PLAYER_COLORS = ['#2f6fe0', '#d23a32', '#e3b72a', '#3aa655'];
+export const PLAYER_COLORS = ['#2f6fe0', '#d23a32', '#e3b72a', '#3aa655', '#8e44c8', '#22b5c4', '#e8772a', '#8a8f99'];
 
 // armor: [melee, pierce]
 // Training times are in game seconds (1x speed), after the classic RTS reference values.
