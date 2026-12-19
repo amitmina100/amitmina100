@@ -171,7 +171,7 @@ export const BUILDINGS = {
   town_center: {
     name: 'Town Center', icon: '🏰', size: 4, hp: 2400, armor: [3, 8], los: 8, pop: 5,
     cost: { wood: 275, stone: 100 }, time: 150, drop: ['food', 'wood', 'gold', 'stone'],
-    trains: ['villager'], research: ['feudal_age', 'castle_age', 'imperial_age', 'loom', 'wheelbarrow'],
+    trains: ['villager'], research: ['feudal_age', 'castle_age', 'imperial_age', 'loom', 'wheelbarrow', 'hand_cart'],
     attack: { atk: 5, range: 7, cd: 2 }, garrison: 15, age: 2,
     desc: 'Trains villagers, accepts all resources and advances your age. Ring the Town Bell (B) to shelter villagers inside: each one adds an arrow.',
   },
@@ -221,7 +221,7 @@ export const BUILDINGS = {
   },
   dock: {
     name: 'Dock', icon: '⚓', size: 3, hp: 1800, armor: [1, 7], los: 6, dock: true,
-    cost: { wood: 150 }, time: 35, drop: ['food'], trains: ['fishing_ship'],
+    cost: { wood: 150 }, time: 35, drop: ['food'], trains: ['fishing_ship'], research: ['gillnets'],
     desc: 'Built on water at the shore. Trains Fishing Ships, which bring their catch here.',
   },
   blacksmith: {
@@ -281,7 +281,7 @@ export const BUILD_LIST = [...BUILD_MENU.eco, ...BUILD_MENU.mil];
 // Train hotkeys: C for a building's first unit, S for its second (shift = 5 at once).
 export const TRAIN_KEYS = ['C', 'S', 'V', 'X'];
 export const TECH_KEYS = {
-  feudal_age: 'A', castle_age: 'A', imperial_age: 'A', loom: 'L', wheelbarrow: 'W', double_axe: 'D', bow_saw: 'B', two_man_saw: 'T', horse_collar: 'C', heavy_plow: 'P', crop_rotation: 'R', gold_mining: 'G', gold_shaft_mining: 'G', stone_mining: 'S', stone_shaft_mining: 'S',
+  feudal_age: 'A', castle_age: 'A', imperial_age: 'A', loom: 'L', wheelbarrow: 'W', hand_cart: 'R', gillnets: 'G', double_axe: 'D', bow_saw: 'B', two_man_saw: 'T', horse_collar: 'C', heavy_plow: 'P', crop_rotation: 'R', gold_mining: 'G', gold_shaft_mining: 'G', stone_mining: 'S', stone_shaft_mining: 'S',
   forging: 'F', fletching: 'T', chain_mail: 'C', bodkin_arrow: 'B', barding: 'R', blast_furnace: 'U', bracer: 'E',
   masonry: 'M', treadmill_crane: 'T', chemistry: 'C',
   men_at_arms_up: 'E', long_swordsman_up: 'E', two_handed_up: 'E', champion_up: 'E', pikeman_up: 'P', halberdier_up: 'P',
@@ -348,8 +348,16 @@ export const TECHS = {
     name: 'Loom', icon: '🧶', cost: { gold: 50 }, time: 25,
     desc: 'Villagers +15 HP, +1 melee armour and +2 pierce armour.',
   },
+  hand_cart: {
+    name: 'Hand Cart', icon: '🛞', cost: { food: 300, wood: 200 }, time: 55, age: 2, req: 'wheelbarrow',
+    desc: 'Villagers move a further 10% faster and carry 2 more.',
+  },
+  gillnets: {
+    name: 'Gillnets', icon: '🎣', cost: { food: 150, wood: 200 }, time: 45, age: 2,
+    desc: 'Fishing Ships work 15% faster.',
+  },
   wheelbarrow: {
-    name: 'Wheelbarrow', icon: '🛒', cost: { food: 150, wood: 50 }, time: 75,
+    name: 'Wheelbarrow', icon: '🛒', cost: { food: 175, wood: 50 }, time: 75,
     desc: 'Villagers move 10% faster and carry 3 more.',
   },
   // Lumber Camp: each makes woodcutters faster (they multiply)
@@ -388,11 +396,11 @@ export const TECHS = {
     desc: 'Improved stone extraction tools: villagers mine stone 15% faster.',
   },
   gold_shaft_mining: {
-    name: 'Gold Shaft Mining', icon: '⚒️', cost: { food: 175, wood: 75 }, time: 75, age: 2, req: 'gold_mining', rate: { gold: 0.15 },
+    name: 'Gold Shaft Mining', icon: '⚒️', cost: { food: 200, wood: 100 }, time: 75, age: 2, req: 'gold_mining', rate: { gold: 0.15 },
     desc: 'More advanced mining techniques: villagers mine gold a further 15% faster.',
   },
   stone_shaft_mining: {
-    name: 'Stone Shaft Mining', icon: '🏔️', cost: { food: 175, wood: 75 }, time: 75, age: 2, req: 'stone_mining', rate: { stone: 0.15 },
+    name: 'Stone Shaft Mining', icon: '🏔️', cost: { food: 200, wood: 100 }, time: 75, age: 2, req: 'stone_mining', rate: { stone: 0.15 },
     desc: 'Advanced quarrying techniques: villagers mine stone a further 15% faster.',
   },
   forging: {
@@ -486,7 +494,7 @@ export const TECHS = {
     desc: 'Buildings get +10% hit points and +1 armour against melee and arrows.',
   },
   treadmill_crane: {
-    name: 'Treadmill Crane', icon: '🏗️', cost: { food: 300, wood: 200 }, time: 40, age: 2,
+    name: 'Treadmill Crane', icon: '🏗️', cost: { wood: 300, stone: 200 }, time: 40, age: 2,
     desc: 'Villagers construct buildings 20% faster.',
   },
   chemistry: {

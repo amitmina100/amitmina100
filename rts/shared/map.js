@@ -281,11 +281,11 @@ function tryGenerate(seed, size, n) {
   const jit = (a) => (rnd() - 0.5) * 2 * a;
   const anyway = () => rnd() * Math.PI * 2;
   tryCluster('berry', jit(0.6), 6.5 + rnd() * 2.5, 6, 5, 0.2);
-  tryCluster('gold', 1.9 + jit(0.6), 8 + rnd() * 3, 6, 6, 0.2);
+  tryCluster('gold', 1.9 + jit(0.6), 8 + rnd() * 3, 7, 6, 0.2);
   tryCluster('stone', 3.2 + jit(0.6), 9 + rnd() * 3, 5, 6, 0.2);
   tryCluster('tree', 4.4 + jit(0.5), 10 + rnd() * 3, 45, 7, 0.6);
   tryCluster('tree', 1.0 + jit(0.6), 12 + rnd() * 3, 25, 8, 0.6);
-  tryCluster('gold', anyway(), 17 + rnd() * 5, 5, 10, 0.2);
+  tryCluster('gold', anyway(), 17 + rnd() * 5, 4, 10, 0.2);
 
   // Animals, copied to every start like everything else. AoE2-style: 4 sheep at home, more sheep
   // further out for the scout to find, two boars and a small deer herd.
@@ -347,7 +347,7 @@ function tryGenerate(seed, size, n) {
   }
 
   // Contested resources in the middle (one pile per start's share of it).
-  cluster('gold', c - 4, c + 6, 5, 0, 0.2);
+  cluster('gold', c - 4, c + 6, 4, 0, 0.2);
   cluster('stone', c + 6, c + 3, 4, 0, 0.2);
 
   // Forests spread over the rest of the map.

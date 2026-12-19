@@ -250,6 +250,7 @@ export class Sim {
   speed(u) {
     let s = UNITS[u.type].speed;
     if (u.type === 'villager' && this.hasTech(u.owner, 'wheelbarrow')) s *= 1.1;
+    if (u.type === 'villager' && this.hasTech(u.owner, 'hand_cart')) s *= 1.1;
     if (UNITS[u.type].cls.includes('infantry') && this.hasTech(u.owner, 'squires')) s *= 1.1;
     if (u.garrison?.length) s *= 1 + 0.08 * u.garrison.length; // infantry inside push the ram along
     return s;
@@ -266,7 +267,7 @@ export class Sim {
   }
   carryCap(u) {
     if (u.type !== 'villager') return UNITS[u.type].carry || 10;
-    return UNITS.villager.carry + (this.hasTech(u.owner, 'wheelbarrow') ? 3 : 0) +
+    return UNITS.villager.carry + (this.hasTech(u.owner, 'wheelbarrow') ? 3 : 0) + (this.hasTech(u.owner, 'hand_cart') ? 2 : 0) +
       (u.order?.farm && this.hasTech(u.owner, 'heavy_plow') ? 1 : 0);
   }
   // Food in a farm planted now: the base plus every Mill technology researched.
@@ -349,6 +350,7 @@ export class Sim {
     let r = WORK_SPEED * (farm ? GATHER_RATE.farm : hunt === 'sheep' ? GATHER_RATE.shepherd : hunt ? GATHER_RATE.hunt : isNaval(u) ? GATHER_RATE.fish : GATHER_RATE[res]);
     // Lumber Camp and Mining Camp technologies: each multiplies its resource's rate
     if (u.owner >= 0) for (const t of this.players[u.owner].techs) r *= 1 + (TECHS[t].rate?.[res] || 0);
+    if (isNaval(u) && this.hasTech(u.owner, 'gillnets')) r *= 1.15;
     return r;
   }
 
