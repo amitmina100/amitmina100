@@ -1,0 +1,88 @@
+{
+  "role": "roles/role - OpenAI - Engineering Manager, Infrastructure (Core Experimentation).md",
+  "candidate": "candidates/vadim-korolik.md",
+  "seated": [
+    "engineering_manager",
+    "senior_engineer",
+    "people_partner",
+    "ai_evaluator",
+    "open_source_dev"
+  ],
+  "turn": 1,
+  "speak_count": {
+    "engineering_manager": 1
+  },
+  "seats": {
+    "engineering_manager": {
+      "seat": "engineering_manager",
+      "text": "Environment match: closest prior is Highlight (Apr 2022 - Mar 2025), a startup at roughly Statsig's pre-acquisition shape, and then LaunchDarkly Observability, which is an acquired platform inside a larger org. That is close on the acquisition and ingest-platform side but far on scale of org. PACKET FACT: 'Managed a team of 6 engineers across 3 teams while scaling ARR 20x.' That is the only quantified span of control in the packet. It is first-line or player-coach scope, and nothing shows a manager reporting to him. Problem match is strong on the domain (INFERENCE): 'Designed the scalable product architecture built on Apache Kafka, AWS S3 and ClickHouse... a system that ingests terabytes daily.' It is thin on the org-building half of the seat. Ownership is Led for architecture and the LaunchDarkly integration ('Integrated the highlight.io Observability product into LaunchDarkly'), but he also says he 'Directly implemented' the OTel ingest and data plane, so he was an IC-heavy founder. His current title, 'Staff Engineer, Engineering Manager', has no stated headcount. Ramp estimate is 12-24 weeks on the domain and integration. Whether he can run EMs beneath him is Not visible, not absent: the capture is partial ('Show all' truncation), so the ramp range is unresolved rather than negative. Over-qualification is not a concern: the seat is larger than any scope demonstrated, and his posts show him recruiting Full Stack Engineers directly, which is first-line behaviour. Biggest risk is that this is a level jump from team lead to manager-of-managers. My bias is to prefer someone who has done 80% of the job, and on the page this is closer to 50-60%. The disambiguation rule says two of three is an adjacent role. Verdict is Screen, not No Hire, because of the Thin Packet Rule.",
+      "verdict": "Screen",
+      "confidence": 45,
+      "packet_density": "Partial",
+      "changed": false,
+      "changed_on": "",
+      "cites": [
+        "Managed a team of 6 engineers across 3 teams while scaling ARR 20x.",
+        "Designed the scalable product architecture built on Apache Kafka, AWS S3 and ClickHouse.",
+        "Grew the product from an MVP to a system that ingests terabytes daily.",
+        "Staff Engineer, Engineering Manager",
+        "Directly implemented key product areas such as: the OpenTelemetry ingest and data plane",
+        "Integrated the highlight.io Observability product into LaunchDarkly",
+        "Grew the team to expand scope",
+        "My team at LaunchDarkly is hiring again!",
+        "(Profile shows \"Show all\" on Experience \u2014 the capture above may be partial.)"
+      ],
+      "background_used": [
+        "Statsig, the acquired platform in the role file, is a startup acquired into a larger org, so Highlight-into-LaunchDarkly is an analogous shape (BACKGROUND/INFERENCE).",
+        "Kafka/S3/ClickHouse ingest at terabytes per day is a large-scale ingestion pattern (BACKGROUND)."
+      ],
+      "question_for": "people_partner",
+      "resolving_question": "At LaunchDarkly today, how many people are in the Observability org, and how many of them are managers or senior technical leads who report to him, including any he hired or promoted into a lead role?"
+    }
+  },
+  "state_of_meeting": null,
+  "corrections": [
+    {
+      "seat": "fact_checker",
+      "speak": true,
+      "text": "That's not in the packet: the 'Thin Packet Rule' is not in the role file or the candidate file. The only rule the role file states is the disambiguation rule (lines 111-128), and the packet has no rule that produces a Screen verdict.",
+      "missing_from_packet": [
+        "'Thin Packet Rule' (named as the basis for the Screen verdict; not in role file or candidate file)",
+        "'LaunchDarkly Observability' (named entity; packet says 'Observability product' and 'Head of Eng. for Observability @ LaunchDarkly', not this exact phrase)",
+        "ellipsis-spliced Kafka/terabytes quote (each fragment appears verbatim, the joined string does not)",
+        "'player-coach' (scope label; not stated in packet)",
+        "'first-line' (scope label; not stated in packet)"
+      ],
+      "background": [
+        "Statsig is a startup acquired into a larger org, at roughly a pre-acquisition shape",
+        "Highlight-into-LaunchDarkly is an analogous shape to Statsig's acquisition",
+        "Kafka/S3/ClickHouse ingest at terabytes per day is a large-scale ingestion pattern",
+        "Ramp estimate of 12-24 weeks",
+        "Recruiting Full Stack Engineers directly is first-line behaviour (the posts support the recruiting; the 'first-line' characterisation is not in the packet)",
+        "Over-qualification is not a concern because the seat is larger than any demonstrated scope"
+      ],
+      "inference": [
+        {
+          "statement": "Managed scope is first-line or player-coach; nothing shows a manager reporting to him",
+          "inferred_from": "'Managed a team of 6 engineers across 3 teams while scaling ARR 20x.' (the only quantified span); absence of explicit direct-report statement. Note: the packet does contain 'Head of Eng. for Observability @ LaunchDarkly', 'Engineering Manager at LaunchDarkly, leading the development of the Observability product', 'Grew the team to expand scope', 'My team at LaunchDarkly is hiring again!', and 'Vadim Korolik and Jay Khatri will still be leading the observability efforts', none of which the seat mentions. The statement is literally accurate as to explicit reporting lines, but the 'first-line' label is not stated in the packet."
+        },
+        {
+          "statement": "He was an IC-heavy founder",
+          "inferred_from": "'Directly implemented key product areas such as: the OpenTelemetry ingest and data plane...'"
+        },
+        {
+          "statement": "Capture is partial, so ability to run EMs beneath him is Not visible rather than negative",
+          "inferred_from": "'(Profile shows \"Show all\" on Experience \u2014 the capture above may be partial.)'"
+        },
+        {
+          "statement": "Level jump from team lead to manager-of-managers is the biggest risk",
+          "inferred_from": "role file 'manager-of-managers seat' combined with candidate scope inference above"
+        }
+      ],
+      "downgrade": []
+    }
+  ],
+  "last_speakers": [
+    "engineering_manager"
+  ]
+}

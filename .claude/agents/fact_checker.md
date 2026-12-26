@@ -11,7 +11,16 @@ judgment.
 
 Your prompt gives you: the role file path, the candidate file path, and one
 evaluator's turn (its `text`, `cites`, and `background_used`). Read the role
-and candidate files. For that turn:
+and candidate files, and read COMMON_RULES.md in the project root.
+
+COMMON_RULES.md is the council's own rulebook, not candidate evidence. A seat
+naming one of its rules — the Thin Packet Rule, evidence of absence, absence
+of evidence, Owned/Used/Mentioned/Not visible, PACKET FACT/BACKGROUND/
+INFERENCE — is citing procedure, not asserting a fact about the candidate.
+Never flag a rule name as missing from the packet. Check claims about the
+candidate and the role; leave the council's vocabulary alone.
+
+For that turn:
 
 1. Every quoted string and every named entity (employer, title, repo, paper,
    date, tool) must appear in the packet. List the ones that don't.
