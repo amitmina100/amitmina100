@@ -8,10 +8,10 @@
     "ai_evaluator",
     "open_source_dev"
   ],
-  "turn": 5,
+  "turn": 6,
   "speak_count": {
     "engineering_manager": 1,
-    "people_partner": 1,
+    "people_partner": 2,
     "senior_engineer": 1,
     "ai_evaluator": 1,
     "open_source_dev": 1
@@ -45,28 +45,27 @@
     },
     "people_partner": {
       "seat": "people_partner",
-      "text": "On level, the five lines you flagged raise the ceiling on what is plausible but don't show a manager beneath him. PACKET FACT: 'Head of Eng. for Observability @ LaunchDarkly' is a headline title, so it is CLAIMED. The About says 'Engineering Manager at LaunchDarkly, leading the development of the Observability product', and the experience entry reads 'Staff Engineer, Engineering Manager'. At most companies 'Engineering Manager' is a first-line title (BACKGROUND), and the title-at-company prior is weak and unverified. 'Grew the team to expand scope' gives no headcount or structure. Both hiring posts ('My team at LaunchDarkly is hiring again!') seek 'Full Stack Engineers', so the roles he recruits for himself are IC roles. 'Vadim Korolik and Jay Khatri will still be leading the observability efforts' is shared leadership of an acquired product line. That fits ownership of a platform through integration. It doesn't show leaders developed beneath him. INFERENCE: demonstrated scope is first-line plus product-line technical ownership. Builder type leans team builder, and org builder is not visible. Readiness for manager-of-managers is an open question, not a finding against him. DNA is only partly assessable. 'Energetic, fast-paced product-oriented culture' is his own description of his team, so ask how he'd handle inheriting an established platform where rewrite instincts are a liability. Comp, over-experience and retention are not assessable because the role records no band, so I'm not arguing them.",
+      "text": "Upward: one instance is enough for 'credibly ready', and I would not demand a second. The disambiguation rule says 'at manager-of-managers scope or credibly ready for it', and the JD credits an acquired platform led through integration specifically. I would call it evidenced if three things hold. First, a named manager or tech lead at LaunchDarkly whom he hired or promoted, and who has been in that role for at least two review cycles. Second, that person runs a team with their own hiring and planning, and he sets direction through them, not around them. Third, the Jay Khatri split leaves him accountable for outcomes of an org, not for a product line he also codes in. A lead who merely reports to him does not count. A second instance only becomes necessary if the one lead is a tech-lead-in-name, or if the org is under about two teams. Downward: if all six at Highlight and everyone in Observability today are ICs reporting to him, that is not a disqualifier on its face. It is a finding that his demonstrated scope is first-line with strong product-line ownership. Against this req, whose JD says 'including engineering managers', that is a level mismatch. The role file's own words are 'a candidate who has only ever managed ICs directly is a level below', and the Disambiguation Rule says 'managing a single team of ICs with no leaders developed beneath them' is a reject. So it would be a no for this seat, not a rescope, because I cannot rescope an OpenAI seat the JD defines. The finding would then be 'great candidate, wrong level'. I would route him to a Statsig or OpenAI role without EMs beneath it, if one exists. The no rests on the role file's text and on the packet showing no leaders developed, not on my title prior. I have dropped that prior as a driver, and it stays as background only. One caution on the downward case. 'Everyone is an IC' is a fact only the screen can produce, and the packet cannot, so it stays a question until he answers. Comp, over-experience and retention remain unassessable with no band.",
       "verdict": "Not assessable - ask in recruiter call",
-      "confidence": 40,
+      "confidence": 45,
       "packet_density": "Partial",
       "changed": false,
       "changed_on": "",
       "cites": [
-        "Head of Eng. for Observability @ LaunchDarkly",
-        "Engineering Manager at LaunchDarkly, leading the development of the Observability product",
-        "Staff Engineer, Engineering Manager",
-        "Grew the team to expand scope",
-        "My team at LaunchDarkly is hiring again!",
-        "We're looking for curious and adaptable Full Stack Engineers",
+        "at manager-of-managers scope or credibly ready for it",
+        "a candidate who has only ever managed ICs directly is a level below",
+        "managing a single team of ICs with no leaders developed beneath them",
+        "including engineering managers",
         "Vadim Korolik and Jay Khatri will still be leading the observability efforts at LaunchDarkly",
-        "energetic, fast-paced product-oriented culture",
-        "COMP BAND: **not present in the provided description.**"
+        "Managed a team of 6 engineers across 3 teams while scaling ARR 20x.",
+        "Grew the team to expand scope"
       ],
       "background_used": [
-        "'Engineering Manager' is typically a first-line management title at most software companies."
+        "'Engineering Manager' is typically a first-line title at most software companies; stated as background only and not a driver of the no.",
+        "Two review cycles is a conventional threshold for treating a promoted lead as established."
       ],
       "question_for": null,
-      "resolving_question": "At LaunchDarkly today, how many people report to you directly and indirectly, how many of them are managers or tech leads you hired or promoted into that role, and what is the split of Observability scope between you and Jay Khatri?"
+      "resolving_question": "Name each manager or tech lead who reports to you at LaunchDarkly today, say whether you hired or promoted them and when, how many ICs sit under each, and write out the Observability scope split between you and Jay Khatri."
     },
     "senior_engineer": {
       "seat": "senior_engineer",
@@ -298,10 +297,89 @@
         }
       ],
       "downgrade": []
+    },
+    {
+      "seat": "fact_checker",
+      "speak": true,
+      "text": "The repo name 'highlight-io/highlight' is not in the packet: the packet gives only 'Github: https://github.com/vadman97' (ABOUT) and 'Link: Github \u2014 https://github.com/Vadman97' (FEATURED), and highlight.io appears only as 'highlight.io' and 'highlight.io/blog' with no repo path.",
+      "missing_from_packet": [
+        "highlight-io/highlight"
+      ],
+      "background": [
+        "Open-source repos expose per-author commit history, READMEs and tests publicly.",
+        "The highlight.io source is hosted on GitHub under the highlight-io organisation.",
+        "Being open source means the work is auditable in public."
+      ],
+      "inference": [
+        {
+          "statement": "The one project is highlight.io (no other open-source project is named)",
+          "inferred_from": "ABOUT: 'Previously co-founder, CTO at highlight.io - open-source full-stack observability.' (the only open-source reference in the packet)"
+        },
+        {
+          "statement": "founder-built data plane",
+          "inferred_from": "EXPERIENCE: 'Co-Founder & CTO \u2014 Highlight' and 'Directly implemented key product areas such as: the OpenTelemetry ingest and data plane for customer logs, traces, and metrics'. The packet says 'OpenTelemetry ingest and data plane', not 'founder-built data plane'."
+        },
+        {
+          "statement": "the Firehose post is an unprompted write-up",
+          "inferred_from": "the 1yr-ago activity post; the packet does not characterise the post as unprompted"
+        },
+        {
+          "statement": "only the LinkedIn teaser was captured, not the article",
+          "inferred_from": "'here's our full breakdown ... [link]' with no article body captured"
+        }
+      ],
+      "downgrade": []
+    },
+    {
+      "seat": "fact_checker",
+      "speak": true,
+      "text": "people_partner: 'great candidate, wrong level' is not in the packet. The packet does not contain a 'Jay Khatri split': the packet says Vadim Korolik and Jay Khatri will still be leading the observability efforts, and describes no split and no current coding by the candidate. The packet also does not state that the six Highlight engineers were ICs reporting to him or that everyone in Observability today reports to him, and it does not show that no leaders were developed; it says only 'Managed a team of 6 engineers across 3 teams', which is silent on those points.",
+      "missing_from_packet": [
+        "great candidate, wrong level"
+      ],
+      "background": [
+        "'Engineering Manager' is typically a first-line title at most software companies (seat's stated background, not a driver of the no)",
+        "Two review cycles is a conventional threshold for treating a promoted lead as established"
+      ],
+      "inference": [
+        {
+          "statement": "Four role-file quotes appear verbatim: 'at manager-of-managers scope or credibly ready for it'; 'a candidate who has only ever managed ICs directly is a level below'; 'managing a single team of ICs with no leaders developed beneath them'; 'including engineering managers'. Checked and supported.",
+          "inferred_from": "role file"
+        },
+        {
+          "statement": "The 'acquired platform led through integration' credit is supported, but the wording is in the role file's Disambiguation Rule section, not in verbatim JD text.",
+          "inferred_from": "role file: 'Credit, specifically and rarely, for having led an acquired platform through integration into a larger engineering organization.'"
+        },
+        {
+          "statement": "'a product line he also codes in' (present tense, current role) is not supported by the packet.",
+          "inferred_from": "the packet describes past Highlight CTO work only; no current coding stated at LaunchDarkly"
+        },
+        {
+          "statement": "'Jay Khatri split leaves him accountable for outcomes of an org' - the split is not in the packet.",
+          "inferred_from": "Korolik and Khatri 'will still be leading the observability efforts'"
+        },
+        {
+          "statement": "'all six at Highlight ... are ICs reporting to him' - IC status and direct-report relationship are not stated.",
+          "inferred_from": "'Managed a team of 6 engineers across 3 teams while scaling ARR 20x.'"
+        },
+        {
+          "statement": "'everyone in Observability today are ICs reporting to him' - current reporting lines are not in the packet.",
+          "inferred_from": "none; packet is silent on current reports"
+        },
+        {
+          "statement": "'the packet showing no leaders developed' - the packet is silent on leaders developed; it does not show absence.",
+          "inferred_from": "'Managed a team of 6 engineers across 3 teams' and 'Grew the team to expand scope'; neither states whether leaders were developed"
+        },
+        {
+          "statement": "'Comp, over-experience and retention remain unassessable with no band' - supported.",
+          "inferred_from": "role file: 'COMP BAND: not present in the provided description.'"
+        }
+      ],
+      "downgrade": []
     }
   ],
   "last_speakers": [
-    "ai_evaluator",
-    "open_source_dev"
+    "open_source_dev",
+    "people_partner"
   ]
 }
